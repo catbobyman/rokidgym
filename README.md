@@ -38,7 +38,7 @@ lib/session.js       跟练状态机，墙钟补算
 lib/gridnav.js       动作库网格导航
 lib/editor.js        编排页调值 + 保存/删除逻辑
 lib/navflow.test.js 页面跳转流自检（死循环/返回键/保存删除）
-lib/*.test.js        for t in session pages editor navflow; do node lib/$t.test.js; done
+lib/*.test.js        for t in inkcheck session pages editor navflow; do node lib/$t.test.js; done
 pages/index|library|builder|train/
 assets/*.png         雪碧图：16 帧单行，200×200/帧，纯黑底绿色小人
 tools/make_sheets.py 源视频 → 雪碧图（MediaPipe 骨架重绘），--only a,b 指定动作
