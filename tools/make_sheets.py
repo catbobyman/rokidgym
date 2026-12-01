@@ -9,22 +9,8 @@ from mediapipe.tasks.python import vision
 W, H, FRAMES, SS = 200, 200, 16, 2
 GREEN, LIMBS = (64, 255, 94), [(11, 12), (11, 13), (13, 15), (12, 14), (14, 16), (23, 24), (23, 25), (25, 27),
                                (24, 26), (26, 28), (27, 31), (28, 32)]
-MOVES = {
-    "cardio-jumping-jacks": ("开合跳", "全身", "入门", "落地轻，手臂过头"),
-    "bodyweight-squat": ("徒手深蹲", "腿", "入门", "膝盖与脚尖同向，起身夹臀"),
-    "incline-push-up": ("上斜俯卧撑", "胸", "入门", "身体一条直线，肘约45度"),
-    "forward-arm-circle": ("手臂画圈", "肩", "入门", "肩放松不耸，小圈向前"),
-    "crunches": ("卷腹", "腹", "入门", "下背贴地，卷起肩胛"),
-    "cardio-sprint-in-place": ("原地高抬腿", "全身", "中等", "膝盖冲髋高，前脚掌落地"),
-    "forward-lunges": ("前箭步蹲", "腿", "中等", "躯干竖直，后膝轻触地"),
-    "bodyweight-knee-push-ups": ("跪姿俯卧撑", "胸", "中等", "核心收紧，肘贴身"),
-    "forearm-plank": ("平板支撑", "腹", "中等", "夹臀收腹，不塌腰"),
-    "jump-squats": ("深蹲跳", "腿", "进阶", "落地缓冲，膝盖跟脚尖"),
-}
-# 周期检测不稳的动作手动指定(源视频帧数); None=用自动检测
-PERIOD = {"cardio-jumping-jacks": 56, "bodyweight-squat": 110, "incline-push-up": 115,
-          "forward-arm-circle": 48, "crunches": 101, "cardio-sprint-in-place": 32,
-          "forward-lunges": 130, "bodyweight-knee-push-ups": 124, "forearm-plank": 60, "jump-squats": 110}
+MOVES = {x["slug"]: (x["name"], x["part"], x["level"], x["cue"])
+         for x in json.load(open(os.path.join(os.path.dirname(__file__), "mapping.json"), encoding="utf-8"))}
 
 
 def extract(path, det):
@@ -55,19 +41,33 @@ def smooth(P):
     return P
 
 
-def period(P, override=None):
-    """用腕/踝离散度的自相关找动作周期, 返回周期帧数(找不到就整段)。"""
+def _angle(a, b, c):
+    v1, v2 = a - b, c - b
+    cos = (v1 * v2).sum(1) / (np.linalg.norm(v1, axis=1) * np.linalg.norm(v2, axis=1) + 1e-6)
+    return np.arccos(np.clip(cos, -1, 1))
+
+
+def period(P):
+    """膝角+肘角+髋高的自相关找周期。关节角信号比坐标离散度稳得多。返回周期帧数(找不到就整段)。"""
     n = len(P)
-    if override and override < n:
-        return override
-    sig = np.abs(P[:, 15, 0] - P[:, 16, 0]) + np.abs(P[:, 27, 0] - P[:, 28, 0]) + np.abs(P[:, 15, 1] - P[:, 16, 1])
-    d = sig - sig.mean()
-    ac = np.correlate(d, d, "full")[n - 1:]
-    lo, hi = max(6, n // 12), max(10, n // 2)
-    if hi <= lo:
-        return n
-    lag = lo + int(np.argmax(ac[lo:hi]))
-    return lag if ac[lag] > 0.2 * ac[0] else n
+    knee = (_angle(P[:, 23], P[:, 25], P[:, 27]) + _angle(P[:, 24], P[:, 26], P[:, 28])) / 2
+    elbow = (_angle(P[:, 11], P[:, 13], P[:, 15]) + _angle(P[:, 12], P[:, 14], P[:, 16])) / 2
+    hipY = (P[:, 23, 1] + P[:, 24, 1]) / 2
+    best_lag, best_score = None, 0.15
+    for sig in (knee, elbow, hipY):
+        d = sig - sig.mean()
+        if d.std() < 1e-3:
+            continue
+        ac = np.correlate(d, d, "full")[n - 1:]
+        ac = ac / (ac[0] + 1e-9)
+        lo, hi = max(6, n // 12), max(10, n // 2)
+        if hi <= lo:
+            continue
+        lag = lo + int(np.argmax(ac[lo:hi]))
+        # 真周期的 lag/2 处不应也是峰(排除半周期/倍周期)
+        if ac[lag] > best_score and (lag % 2 or ac[lag // 2] < ac[lag] * 0.85):
+            best_lag, best_score = lag, ac[lag]
+    return best_lag or n
 
 
 def draw(j):
@@ -94,7 +94,7 @@ def draw(j):
 
 def sheet(path, det, out):
     P = smooth(extract(path, det))
-    T = period(P, PERIOD.get(os.path.basename(path)[:-4]))
+    T = period(P)
     seg = P[:T] if T < len(P) else P
     # 用整段动作的全身包围盒居中缩放：站立/地面/前倾姿态都成立
     cx = (seg[:, :, 0].min() + seg[:, :, 0].max()) / 2
@@ -107,12 +107,19 @@ def sheet(path, det, out):
     img = Image.new("RGB", (W * FRAMES, H), (0, 0, 0))
     for k, i in enumerate(xs):
         img.paste(draw(seg[i]), (k * W, 0))
-    img.save(out)
-    return T
+    # 侧躺/俯卧姿态(包围盒明显宽大于高)骨架 2D 不直观, 判定为不可动画
+    animatable = (seg[:, :, 0].max() - seg[:, :, 0].min()) < (seg[:, :, 1].max() - seg[:, :, 1].min()) * 1.3
+    if animatable:
+        img.save(out)
+    return T, animatable
 
 
 if __name__ == "__main__":
     src, out, model = sys.argv[1], sys.argv[2], sys.argv[3]
+    FORCE = "--force" in sys.argv
+    only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else None
+    if only:
+        MOVES = {k: v for k, v in MOVES.items() if k in only}; FORCE = True
     os.makedirs(out, exist_ok=True)
     det = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
         base_options=mpp.BaseOptions(model_asset_buffer=open(model, "rb").read()),
@@ -122,9 +129,21 @@ if __name__ == "__main__":
         p = os.path.join(src, slug + ".mp4")
         if not os.path.exists(p):
             print("缺源:", slug); continue
-        T = sheet(p, det, os.path.join(out, slug + ".png"))
+        if os.path.exists(os.path.join(out, slug + ".png")) and not FORCE:
+            fps = cv2.VideoCapture(p).get(cv2.CAP_PROP_FPS) or 30
+            data.append({"slug": slug, "name": name, "part": part, "level": level, "cue": cue,
+                         "frames": FRAMES, "cellW": W, "cellH": H, "cycleMs": 1000, "hasSprite": True})
+            print(f"{name:<10} {slug:<34} 已存在, 跳过"); continue
+        fps = cv2.VideoCapture(p).get(cv2.CAP_PROP_FPS) or 30
+        try:
+            T, ok = sheet(p, det, os.path.join(out, slug + ".png"))
+        except Exception as e:
+            print(f"{name:<10} {slug:<34} 失败: {str(e)[:40]}"); continue
+        cycleMs = int(round(T / fps * 1000 / 100.0) * 100) or 1000
         data.append({"slug": slug, "name": name, "part": part, "level": level, "cue": cue,
-                     "frames": FRAMES, "cellW": W, "cellH": H, "period": int(T)})
-        print(f"{name:<8} {slug:<30} 周期{T:>3}帧 ok")
+                     "frames": FRAMES if ok else 0, "cellW": W, "cellH": H,
+                     "cycleMs": cycleMs, "hasSprite": ok})
+        print(f"RESULT {T} {ok} {fps:.0f}")
+        print(f"{name:<10} {slug:<34} 周期{T:>3}帧 {cycleMs}ms {'动画' if ok else '文字'}", file=sys.stderr)
     json.dump(data, open(os.path.join(out, "moves.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print("done", len(data))

@@ -1,7 +1,9 @@
 {
   "pages": [
     "pages/index/index",
-    "pages/train/index"
+    "pages/train/index",
+    "pages/library/index",
+    "pages/builder/index"
   ],
   "window": {
     "navigationBarTitleText": "跟练教练"

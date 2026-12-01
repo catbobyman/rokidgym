@@ -5,7 +5,8 @@
 </script>
 
 <script setup>
-import { PLANS, MOVES } from '../../lib/data.js';
+import { PLANS } from '../../lib/data.js';
+import { MOVES } from '../../lib/moves.js';
 import { createSession } from '../../lib/session.js';
 
 // 跟练页：卡片(动作名/倒计时/组进度/要点) + 雪碧图动画 + 语音播报 + 镜腿控制。
@@ -17,7 +18,7 @@ export default {
   },
 
   onLoad() {
-    const plan = PLANS.find(p => p.id === getApp().globalData.planId) || PLANS[0];
+    const plan = getApp().globalData.plan || PLANS[0];
     this.plan = plan;
     this.session = createSession(plan, { moves: MOVES });
     this.apply(this.session.snapshot());
@@ -105,21 +106,55 @@ export default {
   position: absolute; left: 0; top: 0;
   background-repeat: no-repeat; background-position: 0 0;
 }
+/* SPRITE-CSS-BEGIN */
 .sprite.hidden { display: none; }
+.sprite-500 { width: 200px; height: 200px; animation: play-500 500ms steps(16) infinite; }
+@keyframes play-500 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-600 { width: 200px; height: 200px; animation: play-600 600ms steps(16) infinite; }
+@keyframes play-600 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-800 { width: 200px; height: 200px; animation: play-800 800ms steps(16) infinite; }
+@keyframes play-800 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-900 { width: 200px; height: 200px; animation: play-900 900ms steps(16) infinite; }
+@keyframes play-900 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-1100 { width: 200px; height: 200px; animation: play-1100 1100ms steps(16) infinite; }
+@keyframes play-1100 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
 .sprite-1200 { width: 200px; height: 200px; animation: play-1200 1200ms steps(16) infinite; }
 @keyframes play-1200 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
-.sprite-2200 { width: 200px; height: 200px; animation: play-2200 2200ms steps(16) infinite; }
-@keyframes play-2200 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
-.sprite-2000 { width: 200px; height: 200px; animation: play-2000 2000ms steps(16) infinite; }
-@keyframes play-2000 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
-.sprite-1000 { width: 200px; height: 200px; animation: play-1000 1000ms steps(16) infinite; }
-@keyframes play-1000 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
-.sprite-700 { width: 200px; height: 200px; animation: play-700 700ms steps(16) infinite; }
-@keyframes play-700 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
-.sprite-2600 { width: 200px; height: 200px; animation: play-2600 2600ms steps(16) infinite; }
-@keyframes play-2600 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-1300 { width: 200px; height: 200px; animation: play-1300 1300ms steps(16) infinite; }
+@keyframes play-1300 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
 .sprite-1800 { width: 200px; height: 200px; animation: play-1800 1800ms steps(16) infinite; }
 @keyframes play-1800 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2000 { width: 200px; height: 200px; animation: play-2000 2000ms steps(16) infinite; }
+@keyframes play-2000 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2200 { width: 200px; height: 200px; animation: play-2200 2200ms steps(16) infinite; }
+@keyframes play-2200 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2300 { width: 200px; height: 200px; animation: play-2300 2300ms steps(16) infinite; }
+@keyframes play-2300 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2400 { width: 200px; height: 200px; animation: play-2400 2400ms steps(16) infinite; }
+@keyframes play-2400 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2700 { width: 200px; height: 200px; animation: play-2700 2700ms steps(16) infinite; }
+@keyframes play-2700 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2800 { width: 200px; height: 200px; animation: play-2800 2800ms steps(16) infinite; }
+@keyframes play-2800 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-3000 { width: 200px; height: 200px; animation: play-3000 3000ms steps(16) infinite; }
+@keyframes play-3000 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-3100 { width: 200px; height: 200px; animation: play-3100 3100ms steps(16) infinite; }
+@keyframes play-3100 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-3200 { width: 200px; height: 200px; animation: play-3200 3200ms steps(16) infinite; }
+@keyframes play-3200 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-3300 { width: 200px; height: 200px; animation: play-3300 3300ms steps(16) infinite; }
+@keyframes play-3300 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-3600 { width: 200px; height: 200px; animation: play-3600 3600ms steps(16) infinite; }
+@keyframes play-3600 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-3800 { width: 200px; height: 200px; animation: play-3800 3800ms steps(16) infinite; }
+@keyframes play-3800 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-4200 { width: 200px; height: 200px; animation: play-4200 4200ms steps(16) infinite; }
+@keyframes play-4200 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-5000 { width: 200px; height: 200px; animation: play-5000 5000ms steps(16) infinite; }
+@keyframes play-5000 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-5400 { width: 200px; height: 200px; animation: play-5400 5400ms steps(16) infinite; }
+@keyframes play-5400 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+/* SPRITE-CSS-END */
 .cue { color: #40FF5E; font-size: 12px; line-height: 16px; text-align: center; margin-top: 4px; }
 .progress { color: #40FF5E; opacity: 0.75; font-size: 12px; line-height: 16px; margin-top: 4px; }
 .hint { color: #40FF5E; opacity: 0.5; font-size: 10px; line-height: 14px; margin-top: auto; }

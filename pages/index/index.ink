@@ -5,12 +5,13 @@
 </script>
 
 <script setup>
-import { PLANS, MOVES } from '../../lib/data.js';
+import { PLANS } from '../../lib/data.js';
+import { MOVES } from '../../lib/moves.js';
 
 // 方案列表：镜腿前后滑动选中，单击开始。选中项亮，其余暗。
 export default {
   data: {
-    rows: PLANS.map((p, i) => ({
+    rows: [].map((p, i) => ({
       id: p.id, name: p.name, desc: p.desc, mins: p.mins + ' 分钟',
       sets: p.blocks.reduce((a, b) => a + b.sets, 0) + ' 组',
       moves: p.blocks.map(b => MOVES[b.slug].name).join(' · '),
@@ -19,15 +20,30 @@ export default {
     hint: '前后滑动选择 · 单击开始',
   },
 
-  onLoad() { this.idx = 0; },
+  onLoad() {
+    this.idx = 0;
+    const mine = wx.getStorageSync('myPlans') || [];
+    this.all = [...mine, ...PLANS];
+    const rows = this.all.map((p, i) => {
+      const sets = p.blocks.reduce((a, b) => a + b.sets, 0);
+      const sec = p.blocks.reduce((a, b) => a + b.sets * (b.workSec + b.restSec), 0);
+      return { id: p.id, name: p.name + (i < mine.length ? ' · 我的' : ''),
+        desc: p.blocks.map(b => MOVES[b.slug].name).join(' · '),
+        mins: Math.max(1, Math.round(sec / 60)) + ' 分钟', sets: sets + ' 组',
+        cls: i === 0 ? 'plan focused' : 'plan' };
+    });
+    rows.push({ id: '__new', name: '+ 新建方案', desc: '从动作库挑动作，自己定组数和时长', mins: '', sets: '', cls: rows.length ? 'plan' : 'plan focused' });
+    this.setData({ rows });
+  },
 
   refresh() {
     this.setData({ rows: this.data.rows.map((r, i) => ({ ...r, cls: i === this.idx ? 'plan focused' : 'plan' })) });
   },
 
   start() {
-    const app = getApp();
-    app.globalData.planId = PLANS[this.idx].id;
+    const r = this.data.rows[this.idx];
+    if (r.id === '__new') { wx.navigateTo({ url: '/pages/builder/index' }); return; }
+    getApp().globalData.plan = this.all[this.idx];
     wx.navigateTo({ url: '/pages/train/index' });
   },
 
