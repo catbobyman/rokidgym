@@ -20,7 +20,7 @@ with open(os.path.join(root, "lib", "moves.js"), "w", encoding="utf-8") as f:
     f.write("\n".join(L) + "\n")
 
 # 2) 跟练页 <style> 里标记区间的动画 CSS（运行时不支持 CSS 变量，数值必须写死）
-for page, cell in (("train", 160), ("library", 160)):
+for page, cell in (("library", 160),):
     css = ["/* SPRITE-CSS-BEGIN */", ".sprite.hidden { display: none; }"]
     for c in cycles:
         css.append(".sprite-%d { width: %dpx; height: %dpx; animation: play-%d %dms steps(16) infinite; }" % (c, cell, cell, c, c))
