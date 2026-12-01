@@ -58,7 +58,7 @@ export default {
       noSprite: !m.hasSprite,
       spriteCls: m.hasSprite ? 'sprite sprite-' + m.cycleMs : 'sprite hidden',
       // 雪碧图每帧宽度 = cellW, 16 帧循环; 用 CSS 变量传帧宽和周期
-      spriteStyle: m.hasSprite ? `--fw:${m.cellW}px;--n:${m.frames};--ms:${m.cycleMs}ms;background-image:url(/assets/${s.slug}.png)` : '',
+      spriteStyle: m.hasSprite ? `background-image:url(/assets/${s.slug}.png)` : '',
     });
   },
 
@@ -102,13 +102,24 @@ export default {
 .rest .remain { opacity: 0.6; }
 .stage { position: relative; width: 200px; height: 200px; margin-top: 4px; }
 .sprite {
-  position: absolute; left: 0; top: 0; width: var(--fw); height: 200px;
+  position: absolute; left: 0; top: 0;
   background-repeat: no-repeat; background-position: 0 0;
-  animation-name: play; animation-timing-function: steps(var(--n)); animation-iteration-count: infinite;
-  animation-duration: var(--ms);
 }
 .sprite.hidden { display: none; }
-@keyframes play { from { background-position: 0 0; } to { background-position: calc(-1 * var(--fw) * var(--n)) 0; } }
+.sprite-1200 { width: 200px; height: 200px; animation: play-1200 1200ms steps(16) infinite; }
+@keyframes play-1200 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2200 { width: 200px; height: 200px; animation: play-2200 2200ms steps(16) infinite; }
+@keyframes play-2200 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2000 { width: 200px; height: 200px; animation: play-2000 2000ms steps(16) infinite; }
+@keyframes play-2000 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-1000 { width: 200px; height: 200px; animation: play-1000 1000ms steps(16) infinite; }
+@keyframes play-1000 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-700 { width: 200px; height: 200px; animation: play-700 700ms steps(16) infinite; }
+@keyframes play-700 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2600 { width: 200px; height: 200px; animation: play-2600 2600ms steps(16) infinite; }
+@keyframes play-2600 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-1800 { width: 200px; height: 200px; animation: play-1800 1800ms steps(16) infinite; }
+@keyframes play-1800 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
 .cue { color: #40FF5E; font-size: 12px; line-height: 16px; text-align: center; margin-top: 4px; }
 .progress { color: #40FF5E; opacity: 0.75; font-size: 12px; line-height: 16px; margin-top: 4px; }
 .hint { color: #40FF5E; opacity: 0.5; font-size: 10px; line-height: 14px; margin-top: auto; }
