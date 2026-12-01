@@ -1,0 +1,122 @@
+[
+ {
+  "slug": "cardio-jumping-jacks",
+  "name": "开合跳",
+  "part": "全身",
+  "level": "入门",
+  "cue": "落地轻，手臂过头",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 56,
+  "hasSprite": true
+ },
+ {
+  "slug": "bodyweight-squat",
+  "name": "徒手深蹲",
+  "part": "腿",
+  "level": "入门",
+  "cue": "膝盖与脚尖同向，起身夹臀",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 110,
+  "hasSprite": true
+ },
+ {
+  "slug": "incline-push-up",
+  "name": "上斜俯卧撑",
+  "part": "胸",
+  "level": "入门",
+  "cue": "身体一条直线，肘约45度",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 115,
+  "hasSprite": true
+ },
+ {
+  "slug": "forward-arm-circle",
+  "name": "手臂画圈",
+  "part": "肩",
+  "level": "入门",
+  "cue": "肩放松不耸，小圈向前",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 48,
+  "hasSprite": true
+ },
+ {
+  "slug": "crunches",
+  "name": "卷腹",
+  "part": "腹",
+  "level": "入门",
+  "cue": "下背贴地，卷起肩胛",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 101,
+  "hasSprite": false
+ },
+ {
+  "slug": "cardio-sprint-in-place",
+  "name": "原地高抬腿",
+  "part": "全身",
+  "level": "中等",
+  "cue": "膝盖冲髋高，前脚掌落地",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 32,
+  "hasSprite": true
+ },
+ {
+  "slug": "forward-lunges",
+  "name": "前箭步蹲",
+  "part": "腿",
+  "level": "中等",
+  "cue": "躯干竖直，后膝轻触地",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 130,
+  "hasSprite": true
+ },
+ {
+  "slug": "bodyweight-knee-push-ups",
+  "name": "跪姿俯卧撑",
+  "part": "胸",
+  "level": "中等",
+  "cue": "核心收紧，肘贴身",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 124,
+  "hasSprite": true
+ },
+ {
+  "slug": "forearm-plank",
+  "name": "平板支撑",
+  "part": "腹",
+  "level": "中等",
+  "cue": "夹臀收腹，不塌腰",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 60,
+  "hasSprite": false
+ },
+ {
+  "slug": "jump-squats",
+  "name": "深蹲跳",
+  "part": "腿",
+  "level": "进阶",
+  "cue": "落地缓冲，膝盖跟脚尖",
+  "frames": 16,
+  "cellW": 200,
+  "cellH": 200,
+  "period": 110,
+  "hasSprite": true
+ }
+]

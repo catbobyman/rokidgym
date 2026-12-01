@@ -1,0 +1,115 @@
+<script def>
+{
+  "navigationBarTitleText": "跟练中"
+}
+</script>
+
+<script setup>
+import { PLANS, MOVES } from '../../lib/data.js';
+import { createSession } from '../../lib/session.js';
+
+// 跟练页：卡片(动作名/倒计时/组进度/要点) + 雪碧图动画 + 语音播报 + 镜腿控制。
+// 播报策略：announce 用队列顺序播，count(读数) 用 immediate 插队；暂停时 cancel 清空。
+export default {
+  data: {
+    name: '', cue: '', remain: 0, phaseText: '', progress: '', spriteCls: '', spriteStyle: '',
+    phase: 'work', paused: false, done: false, noSprite: false,
+  },
+
+  onLoad() {
+    const plan = PLANS.find(p => p.id === getApp().globalData.planId) || PLANS[0];
+    this.plan = plan;
+    this.session = createSession(plan, { moves: MOVES });
+    this.apply(this.session.snapshot());
+    this.say(this.session.start());
+    this.timer = setInterval(() => this.say(this.session.tick()), 1000);
+  },
+
+  onUnload() {
+    clearInterval(this.timer);
+    this.timer = null;
+    speechSynthesis.cancel();
+  },
+
+  // 事件 -> 语音
+  say(events) {
+    for (const e of events) {
+      if (e.type === 'count') this.speak(e.text, true);
+      else if (e.type === 'announce') this.speak(e.text);
+      else if (e.type === 'pause') { speechSynthesis.cancel(); this.speak('已暂停', true); }
+      else if (e.type === 'resume') this.speak('继续', true);
+    }
+    this.apply(this.session.snapshot());
+  },
+
+  speak(text, immediate) {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    u.rate = 1.3;
+    speechSynthesis.speak(u, immediate ? 'immediate' : 'enqueue');
+  },
+
+  apply(s) {
+    const m = s.move;
+    this.setData({
+      name: m.name, cue: m.cue, remain: s.remain, phase: s.phase, paused: s.paused, done: s.done,
+      phaseText: s.done ? '完成' : s.paused ? '已暂停' : s.phase === 'rest' ? '休息' : '训练中',
+      progress: `${s.doneSets}/${s.total} 组`,
+      noSprite: !m.hasSprite,
+      spriteCls: m.hasSprite ? 'sprite sprite-' + m.cycleMs : 'sprite hidden',
+      // 雪碧图每帧宽度 = cellW, 16 帧循环; 用 CSS 变量传帧宽和周期
+      spriteStyle: m.hasSprite ? `--fw:${m.cellW}px;--n:${m.frames};--ms:${m.cycleMs}ms;background-image:url(/assets/${s.slug}.png)` : '',
+    });
+  },
+
+  
+
+  onKeyUp(event) {
+    if (event.code === 'Enter') {              // 单击: 暂停/继续
+      event.preventDefault();
+      this.say(this.session.state.paused ? this.session.resume() : this.session.pause());
+    } else if (event.code === 'Backspace') {   // 双击: 退出（接管默认返回，避免直接退出智能体）
+      event.preventDefault();
+      wx.navigateBack();
+    }
+  },
+};
+</script>
+
+<page>
+  <view class="container {{phase}}">
+    <view class="top">
+      <text class="name">{{name}}</text>
+      <text class="phase">{{phaseText}}</text>
+    </view>
+    <text class="remain">{{remain}}</text>
+    <view class="stage">
+      <view class="{{spriteCls}}" style="{{spriteStyle}}"></view>
+      <text class="cue" ink:if="{{noSprite}}">{{cue}}</text>
+    </view>
+    <text class="cue" ink:if="{{!noSprite}}">{{cue}}</text>
+    <text class="progress">{{progress}}</text>
+    <text class="hint">单击 暂停/继续 · 双击 退出</text>
+  </view>
+</page>
+
+<style>
+.container { display: flex; flex-direction: column; align-items: center; height: 100vh; padding: 8px 14px; box-sizing: border-box; background: #000; }
+.top { width: 100%; display: flex; justify-content: space-between; align-items: baseline; }
+.name { color: #40FF5E; font-size: 15px; line-height: 20px; }
+.phase { color: #40FF5E; opacity: 0.7; font-size: 11px; line-height: 14px; }
+.remain { color: #40FF5E; font-size: 40px; line-height: 44px; font-weight: bold; }
+.rest .remain { opacity: 0.6; }
+.stage { position: relative; width: 200px; height: 200px; margin-top: 4px; }
+.sprite {
+  position: absolute; left: 0; top: 0; width: var(--fw); height: 200px;
+  background-repeat: no-repeat; background-position: 0 0;
+  animation-name: play; animation-timing-function: steps(var(--n)); animation-iteration-count: infinite;
+  animation-duration: var(--ms);
+}
+.sprite.hidden { display: none; }
+@keyframes play { from { background-position: 0 0; } to { background-position: calc(-1 * var(--fw) * var(--n)) 0; } }
+.cue { color: #40FF5E; font-size: 12px; line-height: 16px; text-align: center; margin-top: 4px; }
+.progress { color: #40FF5E; opacity: 0.75; font-size: 12px; line-height: 16px; margin-top: 4px; }
+.hint { color: #40FF5E; opacity: 0.5; font-size: 10px; line-height: 14px; margin-top: auto; }
+</style>

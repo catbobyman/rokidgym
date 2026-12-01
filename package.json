@@ -1,0 +1,8 @@
+{
+  "name": "fitcoach",
+  "version": "0.1.0",
+  "description": "跟练教练：预设训练方案 + 语音唤起（Rokid Spatial Joy 2026 AI 赛道）",
+  "main": "app.js",
+  "scripts": { "test": "node lib/session.test.js" },
+  "dependencies": {}
+}

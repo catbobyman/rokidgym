@@ -1,0 +1,9 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/train/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "跟练教练"
+  }
+}
