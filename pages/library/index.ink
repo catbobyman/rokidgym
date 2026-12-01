@@ -28,8 +28,10 @@ export default {
     return Object.entries(MOVES).filter(([, m]) => m.part === (part || this.nav.part()) && m.level === (level || this.nav.level()));
   },
 
+  current() { return this.moves()[this.nav.index()]; },
+
   refresh() {
-    const [slug, m] = this.moves()[this.nav.index()];
+    const [slug, m] = this.current();
     const on = this.draft.blocks.some(b => b.slug === slug);
     this.setData({ slug, name: m.name, cue: m.cue,
       pos: `${this.nav.part()} · ${this.nav.level()} · 已选 ${this.draft.blocks.length} 个`,
@@ -43,9 +45,10 @@ export default {
     if (c === 'ArrowUp' || c === 'ArrowRight') this.nav.step(1);
     else if (c === 'ArrowDown' || c === 'ArrowLeft') this.nav.step(-1);
     else if (c === 'Enter') {
-      const i = this.draft.blocks.findIndex(b => b.slug === this.data.slug);
+      const slug = this.current()[0];              // 直接取当前动作，不用 data 里的旧值（滑完立刻按会加错）
+      const i = this.draft.blocks.findIndex(b => b.slug === slug);
       if (i >= 0) this.draft.blocks.splice(i, 1);
-      else this.draft.blocks.push({ slug: this.data.slug, sets: 2, workSec: 30, restSec: 15 });
+      else this.draft.blocks.push({ slug, sets: 2, workSec: 30, restSec: 15 });
     } else if (c === 'Backspace') { event.preventDefault(); wx.navigateBack(); return; }
     else return;
     event.preventDefault();

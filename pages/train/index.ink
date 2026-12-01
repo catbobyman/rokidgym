@@ -14,7 +14,7 @@ import { createSession } from '../../lib/session.js';
 export default {
   data: {
     name: '', cue: '', remain: 0, phaseText: '', progress: '', spriteCls: '', spriteStyle: '',
-    phase: 'work', paused: false, done: false, noSprite: false,
+    phase: 'work', paused: false, done: false, noSprite: false, hint: '单击 暂停/继续 · 双击 退出',
   },
 
   onLoad() {
@@ -23,7 +23,7 @@ export default {
     this.session = createSession(plan, { moves: MOVES });
     this.apply(this.session.snapshot());
     this.say(this.session.start());
-    this.startTimer();
+    // 定时器由 onShow 启动（首次 onLoad→onShow 必触发，避免起两个定时器跑双倍速）
   },
 
   // 运行时要求：页面不可见时停掉可见期定时器；回来时重建（先清再设，幂等）
@@ -37,7 +37,11 @@ export default {
     speechSynthesis.cancel();                 // 切走时停播报，避免回来后积压的语音一起涌出
   },
 
-  onShow() { if (this.session && !this.session.state.done) this.startTimer(); },
+  onShow() {
+    if (!this.session) return;
+    if (this.session.state.done) { this.setData({ hint: '训练完成 · 双击返回' }); return; }
+    this.startTimer();
+  },
 
   onUnload() {
     clearInterval(this.timer);
@@ -71,7 +75,6 @@ export default {
       progress: `${s.doneSets}/${s.total} 组`,
       noSprite: !m.hasSprite,
       spriteCls: m.hasSprite ? 'sprite sprite-' + m.cycleMs : 'sprite hidden',
-      // 雪碧图每帧宽度 = cellW, 16 帧循环; 用 CSS 变量传帧宽和周期
       spriteStyle: m.hasSprite ? `background-image:url(/assets/${s.slug}.png)` : '',
     });
   },
@@ -103,7 +106,7 @@ export default {
     </view>
     <text class="cue" ink:if="{{!noSprite}}">{{cue}}</text>
     <text class="progress">{{progress}}</text>
-    <text class="hint">单击 暂停/继续 · 双击 退出</text>
+    <text class="hint">{{hint}}</text>
   </view>
 </page>
 

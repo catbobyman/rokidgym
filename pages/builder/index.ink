@@ -6,7 +6,7 @@
 
 <script setup>
 import { MOVES } from '../../lib/moves.js';
-import { createEditor } from '../../lib/editor.js';
+import { createEditor, persist } from '../../lib/editor.js';
 
 // 编排页：只负责调数值和保存（加动作在动作库页点"加入"）。
 // 镜腿：上下 = 选动作；左右 = 调当前行高亮项（组数/时长/休息）；单击 = 切换调哪项；双击 = 保存并返回首页。
@@ -29,7 +29,7 @@ export default {
   goLibrary() { wx.navigateTo({ url: '/pages/library/index' }); },
 
   refresh() {
-    const blocks = this.draft.blocks;
+    const blocks = this.draft.blocks, saved = (wx.getStorageSync('myPlans') || []).some(p => p.id === this.draft.id);
     const rows = blocks.map((b, i) => {
       const vals = [b.sets + '组', b.workSec + '秒', b.restSec + '秒'];
       const { row, f } = this.editor.state;
@@ -40,23 +40,20 @@ export default {
     const total = blocks.reduce((a, b) => a + b.sets * (b.workSec + b.restSec), 0);
     this.setData({ rows, empty: !rows.length, field: rows.length ? '调整：' + LABELS[this.editor.state.f] : '',
       total: rows.length ? `共 ${Math.ceil(total / 60)} 分钟 · ${blocks.reduce((a, b) => a + b.sets, 0)} 组` : '',
-      hint: rows.length ? '上下选动作 · 左右调数值 · 单击换项 · 双击保存' : '方案是空的，按任意键去动作库挑动作' });
+      hint: rows.length ? '上下选动作 · 左右调数值 · 单击换项 · 双击保存'
+                         : (saved ? '方案已清空，双击删除这个方案，其他键去动作库' : '方案是空的，按任意键去动作库挑动作') });
   },
 
   onKeyUp(event) {
     event.preventDefault();
-    if (event.code === 'Backspace') {            // 返回键永远优先, 空列表也要能退出去
+    if (event.code === 'Backspace') {            // 返回键永远优先
+      wx.setStorageSync('myPlans', persist(wx.getStorageSync('myPlans') || [], this.draft));   // 空方案 = 删除
       getApp().globalData.draft = null;
       wx.navigateBack(); return;
     }
     const r = this.editor.key(event.code);
     if (r === 'library') this.goLibrary();
-    else if (r === 'saved') {
-      const saved = (wx.getStorageSync('myPlans') || []).filter(p => p.id !== this.draft.id);
-      wx.setStorageSync('myPlans', saved.concat([this.draft]));
-      getApp().globalData.draft = null;
-      wx.navigateBack();
-    } else if (r) this.refresh();
+    else if (r) this.refresh();
   },
 
 };
