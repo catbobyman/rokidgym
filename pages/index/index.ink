@@ -33,13 +33,16 @@ export default {
 
   refresh() {
     this.idx = Math.min(this.idx || 0, this.data.rows.length - 1 || 0);
-    const rows = this.load().map((r, i) => ({ ...r, cls: i === this.idx ? 'plan focused' : 'plan' }));
-    this.setData({ rows, hint: '前后滑动选择 · 单击开始（我的方案可修改）' });
+    const rows = this.load().map((r, i) => ({ ...r, cls: i === this.idx ? 'row on' : 'row' }));
+    const seen = wx.getStorageSync('hint.index') || 0;
+    this.setData({ rows, tipCls: seen >= 3 ? 'tip hide' : 'tip', hint: '滑动选择 · 单击开始' });
   },
 
   onKeyUp(event) {
     const c = event.code;
     event.preventDefault();
+    const seen = wx.getStorageSync('hint.index') || 0;
+    if (seen < 3) { wx.setStorageSync('hint.index', seen + 1); if (this.data.tipCls !== 'tip hide') this.setData({ tipCls: 'tip hide' }); }
     const n = this.data.rows.length;
     if (c === 'ArrowUp' || c === 'ArrowRight') { this.idx = (this.idx + 1) % n; this.refresh(); }
     else if (c === 'ArrowDown' || c === 'ArrowLeft') { this.idx = (this.idx - 1 + n) % n; this.refresh(); }
@@ -61,27 +64,28 @@ export default {
 </script>
 
 <page>
-  <view class="container">
-    <text class="title">跟练教练 · 今天练什么</text>
+  <view class="root">
+    <view class="hdr"><text>跟练教练</text><text class="r">{{rows.length}} 个方案</text></view>
     <view class="list">
       <view ink:for="{{rows}}" ink:key="id" class="{{item.cls}}">
-        <text class="name">{{item.name}}</text>
-        <text class="meta">{{item.meta}}</text>
-        <text class="desc">{{item.desc}}</text>
+        <view class="t2"><text class="t">{{item.name}}</text><text class="s">{{item.meta}}</text></view>
+        <text class="s" ink:if="{{item.cls == 'row on'}}">{{item.desc}}</text>
       </view>
     </view>
-    <text class="hint">{{hint}}</text>
+    <text class="{{tipCls}}">{{hint}}</text>
   </view>
 </page>
 
 <style>
-.container { display: flex; flex-direction: column; height: 100vh; padding: 10px 18px; box-sizing: border-box; background: #000; }
-.title { color: #40FF5E; font-size: 15px; line-height: 20px; margin: 2px 0 8px; }
-.list { flex: 1; display: flex; flex-direction: column; gap: 8px; }
-.plan { display: flex; flex-direction: column; padding: 8px 10px; border: 1px solid #40FF5E; border-radius: 8px; opacity: 0.45; }
-.plan.focused { opacity: 1; }
-.name { color: #40FF5E; font-size: 14px; line-height: 18px; }
-.meta { color: #40FF5E; opacity: 0.75; font-size: 11px; line-height: 14px; margin-top: 2px; }
-.desc { color: #40FF5E; opacity: 0.6; font-size: 11px; line-height: 14px; margin-top: 4px; }
-.hint { color: #40FF5E; opacity: 0.55; font-size: 10px; line-height: 14px; text-align: center; margin-top: 6px; }
+.root { display: flex; flex-direction: column; height: 100vh; padding: 28px 16px 18px; box-sizing: border-box; background: #000; color: #40FF5E; }
+.hdr { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 10px; }
+.r { font-variant-numeric: tabular-nums; }
+.list { flex: 1; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.row { border: 1px solid #40FF5E; border-radius: 10px; padding: 6px 12px; opacity: 0.32; }
+.row.on { border-width: 2px; padding: 5px 11px; opacity: 1; }
+.t2 { display: flex; justify-content: space-between; align-items: baseline; }
+.t { font-size: 14px; line-height: 20px; }
+.s { font-size: 11px; line-height: 15px; opacity: 0.7; margin-top: 2px; }
+.tip { font-size: 11px; line-height: 15px; opacity: 0.5; text-align: center; margin-top: 8px; }
+.tip.hide { display: none; }
 </style>
