@@ -97,13 +97,20 @@ export default {
 
   
 
+  toggle() { this.say(this.session.state.paused ? this.session.resume() : this.session.pause()); },
+  exit() { wx.navigateBack(); },
+
+  // 手机：点屏幕任意处暂停/继续，底部两个按钮
+  tapToggle() { this.toggle(); },
+  tapExit() { this.exit(); },
+
   onKeyUp(event) {
     if (event.code === 'Enter') {              // 单击: 暂停/继续
       event.preventDefault();
-      this.say(this.session.state.paused ? this.session.resume() : this.session.pause());
+      this.toggle();
     } else if (event.code === 'Backspace') {   // 双击: 退出（接管默认返回，避免直接退出智能体）
       event.preventDefault();
-      wx.navigateBack();
+      this.exit();
     }
   },
 };
@@ -129,6 +136,10 @@ export default {
     </view>
 
     <view class="flash"></view>
+    <view class="btns">
+      <view class="tb" bindtap="tapToggle"><text>暂停 / 继续</text></view>
+      <view class="tb" bindtap="tapExit"><text>退出</text></view>
+    </view>
     <text class="tip">{{hint}}</text>
   </view>
 </page>
@@ -147,8 +158,8 @@ export default {
 .warn-on .warn { animation: blink 1s steps(1) infinite; }
 .warn-off .warn { opacity: 0; }
 .rem { font-size: 60px; line-height: 62px; font-weight: bold; font-variant-numeric: tabular-nums; }
-.stage { position: relative; width: 110px; height: 110px; margin-top: 2px; display: flex; align-items: center; justify-content: center; }
-.sprite { width: 160px; height: 160px; background-repeat: no-repeat; background-position: 0 0; transform: scale(0.6875); transform-origin: center center; flex-shrink: 0; }
+.stage { position: relative; width: 100px; height: 100px; margin-top: 2px; display: flex; align-items: center; justify-content: center; }
+.sprite { width: 160px; height: 160px; background-repeat: no-repeat; background-position: 0 0; transform: scale(0.625); transform-origin: center center; flex-shrink: 0; }
 .sprite.hidden { display: none; }
 /* SPRITE-CSS-BEGIN */
 .sprite.hidden { display: none; }
@@ -205,7 +216,9 @@ export default {
 .flash-on .flash { animation: boxblink 0.6s steps(1) 2; }
 @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 @keyframes boxblink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
-.tip { font-size: 10px; line-height: 14px; opacity: 0.45; text-align: center; margin-top: 6px; }
+.btns { display: flex; gap: 8px; margin-top: 6px; flex-shrink: 0; }
+.tb { flex: 1; border: 1px solid #40FF5E; border-radius: 10px; text-align: center; padding: 6px 0; font-size: 12px; line-height: 16px; }
+.tip { font-size: 10px; line-height: 14px; opacity: 0.45; text-align: center; margin-top: 4px; }
 
 /* 休息：整体压暗，数字缩小 */
 .rest .nm, .rest .cue, .rest .stage, .rest .bar { opacity: 0.3; }
