@@ -7,8 +7,8 @@ Rokid Spatial Joy 2026 · AI 赛道参赛作品。预设训练方案 + 语音唤
 | 页面 | 内容 | 镜腿操作 |
 |---|---|---|
 | 首页 | 我的方案 + 预设方案 + 新建入口 | 前后滑动选择，单击开始 |
-| 动作库 | 45 个动作，按 5 部位 × 3 难度分格 | 滑动选动作，到边再滑切难度/部位，单击加入，双击完成 |
-| 编排 | 已选动作列表，设组数/时长/休息 | 上下选动作，左右调数值，单击切换调哪项（组数→时长→休息→添加），双击保存 |
+| 动作库 | 45 个动作，一屏一个（动画 + 要点），5 部位 × 3 难度 | 滑动切换，到边切难度/部位，单击加入/移出，双击完成 |
+| 编排 | 已选动作列表，调组数/时长/休息，保存 | 上下选动作，左右调数值，单击切换调哪项，双击保存；空列表自动去动作库 |
 | 跟练 | 动作名 / 倒计时 / 组进度 / 要点 / 雪碧图动画 + 语音播报 | 单击暂停/继续，双击退出 |
 
 语音：动作预告、最后 5 秒读数、组间休息与下一动作预告（`speechSynthesis`）。
@@ -21,7 +21,8 @@ lib/data.js          预设方案 + 部位/难度常量
 lib/moves.js         45 个动作（生成文件）
 lib/session.js       跟练状态机，墙钟补算
 lib/gridnav.js       动作库网格导航
-lib/*.test.js        node lib/session.test.js && node lib/pages.test.js
+lib/editor.js        编排页调值逻辑
+lib/*.test.js        node lib/session.test.js && node lib/pages.test.js && node lib/editor.test.js
 pages/index|library|builder|train/
 assets/*.png         雪碧图：16 帧单行，200×200/帧，纯黑底绿色小人
 tools/make_sheets.py 源视频 → 雪碧图（MediaPipe 骨架重绘），--only a,b 指定动作

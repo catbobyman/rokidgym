@@ -23,8 +23,21 @@ export default {
     this.session = createSession(plan, { moves: MOVES });
     this.apply(this.session.snapshot());
     this.say(this.session.start());
+    this.startTimer();
+  },
+
+  // 运行时要求：页面不可见时停掉可见期定时器；回来时重建（先清再设，幂等）
+  startTimer() {
+    clearInterval(this.timer);
     this.timer = setInterval(() => this.say(this.session.tick()), 1000);
   },
+
+  onHide() {
+    clearInterval(this.timer); this.timer = null;
+    speechSynthesis.cancel();                 // 切走时停播报，避免回来后积压的语音一起涌出
+  },
+
+  onShow() { if (this.session && !this.session.state.done) this.startTimer(); },
 
   onUnload() {
     clearInterval(this.timer);
@@ -35,7 +48,7 @@ export default {
   // 事件 -> 语音
   say(events) {
     for (const e of events) {
-      if (e.type === 'count') this.speak(e.text, true);
+      if (e.type === 'count') this.speak(e.text, true);   // 读秒用 immediate 插队，不入队列
       else if (e.type === 'announce') this.speak(e.text);
       else if (e.type === 'pause') { speechSynthesis.cancel(); this.speak('已暂停', true); }
       else if (e.type === 'resume') this.speak('继续', true);
