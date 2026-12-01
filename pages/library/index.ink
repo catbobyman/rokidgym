@@ -13,7 +13,7 @@ import { createGridNav } from '../../lib/gridnav.js';
 // 镜腿：向前滑 = 下一个（到边切难度，难度到头切部位）；向后滑 = 上一个；单击 = 加入/移出方案；双击 = 完成返回。
 // 已选动作放在 globalData.draft 里，编排页直接读，不靠页面栈调方法。
 export default {
-  data: { name: '', cue: '', pos: '', count: '', picked: '', pickedCls: '', tipCls: 'tip', spriteCls: '', spriteStyle: '', slug: '' },
+  data: { name: '', cue: '', pos: '', count: '', picked: '', pickedCls: '', tipCls: 'tip', spriteCls: '', spriteStyle: '', slug: '', list: [], parts: PARTS },
 
   onLoad(query) {
     const app = getApp();
@@ -30,11 +30,29 @@ export default {
 
   current() { return this.moves()[this.nav.index()]; },
 
+  // ---- 触屏（手机）：点列表项切到该动作并加入；点加入胶囊；点完成返回 ----
+  tapItem(e) { this.nav.state.idx = Number(e.currentTarget.dataset.i); this.togglePick(); },
+  tapPick() { this.togglePick(); },
+  tapDone() { wx.navigateBack(); },
+  tapPart(e) { const p = PARTS.indexOf(e.currentTarget.dataset.p); if (p >= 0) { this.nav.state.pi = p; this.nav.state.idx = 0; this.refresh(); } },
+  togglePick() {
+    const slug = this.current()[0];
+    const i = this.draft.blocks.findIndex(b => b.slug === slug);
+    if (i >= 0) this.draft.blocks.splice(i, 1);
+    else this.draft.blocks.push({ slug, sets: 2, workSec: 30, restSec: 15 });
+    this.refresh();
+  },
+
   refresh() {
     const [slug, m] = this.current();
     const on = this.draft.blocks.some(b => b.slug === slug);
     const seen = wx.getStorageSync('hint.library') || 0;
-    this.setData({ slug, name: m.name, cue: m.cue,
+    // 当前部位×难度下的全部动作，给手机列表用
+    const list = this.moves().map(([sl, mm], i) => ({
+      slug: sl, name: mm.name, i, cls: i === this.nav.index() ? 'li on' : 'li',
+      picked: this.draft.blocks.some(b => b.slug === sl) ? '✓' : '',
+    }));
+    this.setData({ slug, name: m.name, cue: m.cue, list,
       pos: `${this.nav.part()} · ${this.nav.level()}`,
       count: `已选 ${this.draft.blocks.length}`,
       picked: on ? '✓ 已加入 · 单击移出' : '单击加入',
@@ -51,10 +69,7 @@ export default {
     if (c === 'ArrowUp' || c === 'ArrowRight') this.nav.step(1);
     else if (c === 'ArrowDown' || c === 'ArrowLeft') this.nav.step(-1);
     else if (c === 'Enter') {
-      const slug = this.current()[0];              // 直接取当前动作，不用 data 里的旧值（滑完立刻按会加错）
-      const i = this.draft.blocks.findIndex(b => b.slug === slug);
-      if (i >= 0) this.draft.blocks.splice(i, 1);
-      else this.draft.blocks.push({ slug, sets: 2, workSec: 30, restSec: 15 });
+      this.togglePick();
     } else if (c === 'Backspace') { event.preventDefault(); wx.navigateBack(); return; }
     else return;
     event.preventDefault();
@@ -65,27 +80,43 @@ export default {
 
 <page>
   <view class="root">
-    <view class="hdr"><text>动作库</text><text class="r">{{pos}} · {{count}}</text></view>
+    <view class="hdr"><text>动作库</text><text class="r">{{count}}</text></view>
+
+    <view class="tabs">
+      <view ink:for="{{parts}}" ink:key="*this" class="{{item == pos ? 'tb on' : 'tb'}}" data-p="{{item}}" bindtap="tapPart"><text>{{item}}</text></view>
+    </view>
+
     <view class="main">
       <text class="nm">{{name}}</text>
       <view class="stage">
         <view class="{{spriteCls}}" style="{{spriteStyle}}"></view>
       </view>
       <text class="cue">{{cue}}</text>
-      <view class="{{pickedCls}}"><text>{{picked}}</text></view>
+      <view class="{{pickedCls}}" bindtap="tapPick"><text>{{picked}}</text></view>
     </view>
-    <text class="{{tipCls}}">滑动切换 · 单击加入 · 双击完成</text>
+
+    <scroll-view scroll-y class="ls">
+      <view ink:for="{{list}}" ink:key="slug" class="{{item.cls}}" data-i="{{index}}" bindtap="tapItem">
+        <text class="ln">{{item.name}}</text><text class="chk">{{item.picked}}</text>
+      </view>
+    </scroll-view>
+
+    <view class="done" bindtap="tapDone"><text>完成 · 返回编排</text></view>
+    <text class="{{tipCls}}">眼镜：滑动切换 · 单击加入 · 双击完成</text>
   </view>
 </page>
 
 <style>
-.root { display: flex; flex-direction: column; height: 100vh; padding: 28px 16px 18px; box-sizing: border-box; background: #000; color: #40FF5E; }
-.hdr { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; }
+.root { display: flex; flex-direction: column; height: 100vh; padding: 24px 16px 12px; box-sizing: border-box; background: #000; color: #40FF5E; max-width: 480px; margin: 0 auto; }
+.hdr { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; flex-shrink: 0; }
 .r { font-variant-numeric: tabular-nums; }
-.main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.nm { font-size: 18px; line-height: 24px; font-weight: bold; }
-.stage { position: relative; width: 160px; height: 160px; margin-top: 6px; }
-.sprite { position: absolute; left: 0; top: 0; background-repeat: no-repeat; background-position: 0 0; }
+.tabs { display: flex; gap: 4px; margin: 4px 0 2px; flex-shrink: 0; }
+.tb { flex: 1; border: 1px solid #40FF5E; border-radius: 8px; text-align: center; padding: 3px 0; font-size: 11px; line-height: 14px; opacity: 0.4; }
+.tb.on { background: #40FF5E; color: #000; opacity: 1; font-weight: bold; }
+.main { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; padding: 2px 0; }
+.nm { font-size: 15px; line-height: 18px; font-weight: bold; }
+.stage { position: relative; width: 70px; height: 70px; margin-top: 0; display: flex; align-items: center; justify-content: center; }
+.sprite { width: 160px; height: 160px; background-repeat: no-repeat; background-position: 0 0; transform: scale(0.44); transform-origin: center center; flex-shrink: 0; }
 .sprite.hidden { display: none; }
 /* SPRITE-CSS-BEGIN */
 .sprite.hidden { display: none; }
@@ -136,9 +167,16 @@ export default {
 .sprite-5400 { width: 160px; height: 160px; animation: play-5400 5400ms steps(16) infinite; }
 @keyframes play-5400 { from { background-position: 0 0; } to { background-position: -2560px 0; } }
 /* SPRITE-CSS-END */
-.cue { font-size: 12px; line-height: 16px; opacity: 0.7; margin-top: 6px; text-align: center; }
-.pk { margin-top: 10px; padding: 4px 14px; border: 1px solid #40FF5E; border-radius: 14px; opacity: 0.5; font-size: 12px; line-height: 16px; }
-.pk.on { border-width: 2px; padding: 3px 13px; opacity: 1; }
-.tip { font-size: 11px; line-height: 15px; opacity: 0.5; text-align: center; margin-top: 8px; }
+.stage .sprite { width: 160px; height: 160px; }
+.cue { font-size: 11px; line-height: 14px; opacity: 0.7; margin-top: 2px; text-align: center; }
+.chk { font-weight: bold; }
+.pk { margin-top: 2px; padding: 2px 10px; border: 1px solid #40FF5E; border-radius: 12px; opacity: 0.5; font-size: 11px; line-height: 14px; }
+.pk.on { background: #40FF5E; color: #000; border-width: 2px; padding: 2px 11px; opacity: 1; font-weight: bold; }
+.ls { flex: 1; min-height: 0; max-height: 110px; }
+.li { display: flex; justify-content: space-between; padding: 2px 10px; border-radius: 8px; font-size: 12px; line-height: 16px; opacity: 0.45; }
+.li.on { background: #40FF5E; color: #000; opacity: 1; font-weight: bold; }
+.ln { }
+.done { margin-top: 4px; border: 1px solid #40FF5E; border-radius: 10px; text-align: center; padding: 5px 0; font-size: 12px; flex-shrink: 0; }
+.tip { font-size: 10px; line-height: 14px; opacity: 0.45; text-align: center; margin-top: 4px; flex-shrink: 0; }
 .tip.hide { display: none; }
 </style>

@@ -31,6 +31,10 @@ export default {
     return rows.map((r, i) => ({ ...r, _plan: all[i] }));
   },
 
+  // 触屏（手机）：点哪项就选哪项并开始
+  tapRow(e) { this.idx = Number(e.currentTarget.dataset.i); this.refresh(); this.start(); },
+  tapNew() { this.idx = this.data.rows.length - 1; this.start(); },
+
   refresh() {
     this.idx = Math.min(this.idx || 0, this.data.rows.length - 1 || 0);
     const rows = this.load().map((r, i) => ({ ...r, cls: i === this.idx ? 'row on' : 'row' }));
@@ -66,22 +70,22 @@ export default {
 <page>
   <view class="root">
     <view class="hdr"><text>跟练教练</text><text class="r">{{rows.length}} 个方案</text></view>
-    <view class="list">
-      <view ink:for="{{rows}}" ink:key="id" class="{{item.cls}}">
+    <scroll-view scroll-y class="list">
+      <view ink:for="{{rows}}" ink:key="id" class="{{item.cls}}" data-i="{{index}}" bindtap="tapRow">
         <view class="t2"><text class="t">{{item.name}}</text><text class="s">{{item.meta}}</text></view>
         <text class="s" ink:if="{{item.cls == 'row on'}}">{{item.desc}}</text>
       </view>
-    </view>
+    </scroll-view>
     <text class="{{tipCls}}">{{hint}}</text>
   </view>
 </page>
 
 <style>
-.root { display: flex; flex-direction: column; height: 100vh; padding: 28px 16px 18px; box-sizing: border-box; background: #000; color: #40FF5E; }
+.root { display: flex; flex-direction: column; height: 100vh; padding: 28px 16px 18px; box-sizing: border-box; background: #000; color: #40FF5E; max-width: 480px; margin: 0 auto; }
 .hdr { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 10px; }
 .r { font-variant-numeric: tabular-nums; }
-.list { flex: 1; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
-.row { border: 1px solid #40FF5E; border-radius: 10px; padding: 6px 12px; opacity: 0.32; }
+.list { flex: 1; min-height: 0; }
+.row { border: 1px solid #40FF5E; border-radius: 10px; padding: 6px 12px; opacity: 0.32; margin-bottom: 6px; }
 .row.on { border-width: 2px; padding: 5px 11px; opacity: 1; }
 .t2 { display: flex; justify-content: space-between; align-items: baseline; }
 .t { font-size: 14px; line-height: 20px; }
