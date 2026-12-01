@@ -27,6 +27,7 @@ export default {
         meta: `${Math.max(1, Math.round(sec / 60))} 分钟 · ${sets} 组` };
     });
     rows.push({ id: '__new', name: '+ 新建方案', desc: '从动作库挑动作，自己定组数和时长', meta: '', mine: false });
+    rows.push({ id: '__sync', name: '同步测试', desc: '验证手机存的方案眼镜能否读到', meta: '', mine: false });
     this.all = all;
     return rows.map((r, i) => ({ ...r, _plan: all[i] }));
   },
@@ -52,6 +53,7 @@ export default {
     else if (c === 'ArrowDown' || c === 'ArrowLeft') { this.idx = (this.idx - 1 + n) % n; this.refresh(); }
     else if (c === 'Enter') {
       const r = this.data.rows[this.idx];
+      if (r.id === '__sync') { wx.navigateTo({ url: '/pages/synctest/index' }); return; }
       if (r.id === '__new') {
         getApp().globalData.draft = { id: 'mine-' + Date.now(), name: '我的方案 ' + new Date().toLocaleDateString(), blocks: [] };
         wx.navigateTo({ url: '/pages/builder/index' }); return;
