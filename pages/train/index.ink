@@ -94,7 +94,7 @@ export default {
   <view class="container {{phase}}">
     <view class="top">
       <text class="name">{{name}}</text>
-      <text class="phase">{{phaseText}}</text>
+      <text class="phase">跟练 · {{phaseText}}</text>
     </view>
     <text class="remain">{{remain}}</text>
     <view class="stage">

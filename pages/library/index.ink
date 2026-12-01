@@ -56,6 +56,7 @@ export default {
 
 <page>
   <view class="container">
+    <text class="title">动作库</text>
     <text class="pos">{{pos}}</text>
     <text class="name">{{name}}</text>
     <view class="stage">
@@ -69,6 +70,7 @@ export default {
 
 <style>
 .container { display: flex; flex-direction: column; align-items: center; height: 100vh; padding: 8px 14px; box-sizing: border-box; background: #000; }
+.title { color: #40FF5E; font-size: 15px; line-height: 20px; align-self: flex-start; }
 .pos { color: #40FF5E; opacity: 0.6; font-size: 11px; line-height: 14px; align-self: flex-start; }
 .name { color: #40FF5E; font-size: 18px; line-height: 24px; margin-top: 2px; }
 .stage { position: relative; width: 200px; height: 200px; margin-top: 4px; }

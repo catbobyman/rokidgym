@@ -24,7 +24,6 @@ export default {
       this.editor = createEditor(this.draft);
     }
     this.refresh();
-    if (!this.draft.blocks.length) this.goLibrary();
   },
 
   goLibrary() { wx.navigateTo({ url: '/pages/library/index' }); },
@@ -41,11 +40,15 @@ export default {
     const total = blocks.reduce((a, b) => a + b.sets * (b.workSec + b.restSec), 0);
     this.setData({ rows, empty: !rows.length, field: rows.length ? '调整：' + LABELS[this.editor.state.f] : '',
       total: rows.length ? `共 ${Math.ceil(total / 60)} 分钟 · ${blocks.reduce((a, b) => a + b.sets, 0)} 组` : '',
-      hint: '上下选动作 · 左右调数值 · 单击换项 · 双击保存' });
+      hint: rows.length ? '上下选动作 · 左右调数值 · 单击换项 · 双击保存' : '方案是空的，按任意键去动作库挑动作' });
   },
 
   onKeyUp(event) {
     event.preventDefault();
+    if (event.code === 'Backspace') {            // 返回键永远优先, 空列表也要能退出去
+      getApp().globalData.draft = null;
+      wx.navigateBack(); return;
+    }
     const r = this.editor.key(event.code);
     if (r === 'library') this.goLibrary();
     else if (r === 'saved') {
@@ -61,6 +64,7 @@ export default {
 
 <page>
   <view class="container">
+    <text class="title">编排方案</text>
     <text class="total">{{total}}</text>
     <text class="field">{{field}}</text>
     <view class="rows">
@@ -75,6 +79,7 @@ export default {
 
 <style>
 .container { display: flex; flex-direction: column; height: 100vh; padding: 10px 18px; box-sizing: border-box; background: #000; }
+.title { color: #40FF5E; font-size: 15px; line-height: 20px; }
 .total { color: #40FF5E; opacity: 0.75; font-size: 12px; line-height: 16px; }
 .field { color: #40FF5E; font-size: 12px; line-height: 16px; margin-bottom: 6px; }
 .rows { flex: 1; display: flex; flex-direction: column; gap: 6px; }
