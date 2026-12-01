@@ -21,6 +21,14 @@ Rokid Spatial Joy 2026 · AI 赛道参赛作品。预设训练方案 + 语音唤
 - 眼镜：前后滑动选择、单击确认、双击返回（逻辑不变）
 - 布局用 flex 自适应，眼镜 480×352 和手机尺寸都能正常显示
 
+## AIUI CSS 注意（已踩的坑）
+
+- `display: flex` **默认方向是 column**（与 Web 相反），横排必须显式写 `flex-direction: row`
+- `<text>` 是行内元素，要 `text-align` 生效需 `display: block` 或写在父级 `<view>` 上
+- `font-variant-numeric`、`word-break`、`position: sticky` 不支持
+- `calc()` 只支持两操作数 ± 且两侧有空格，不能混百分比和长度
+- 弹性区写 `flex: 1; min-height: 0;`，一屏只留一个弹性带，其余写死高度
+
 ## 结构
 
 ```

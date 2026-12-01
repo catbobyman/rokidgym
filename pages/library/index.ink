@@ -108,14 +108,14 @@ export default {
 
 <style>
 .root { display: flex; flex-direction: column; height: 100vh; padding: 24px 16px 12px; box-sizing: border-box; background: #000; color: #40FF5E; max-width: 480px; margin: 0 auto; }
-.hdr { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; flex-shrink: 0; }
-.r { font-variant-numeric: tabular-nums; }
-.tabs { display: flex; gap: 4px; margin: 4px 0 2px; flex-shrink: 0; }
+.hdr { display: flex; flex-direction: row; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; flex-shrink: 0; }
+.r { display: block; }
+.tabs { display: flex; flex-direction: row; gap: 4px; margin: 4px 0 2px; flex-shrink: 0; }
 .tb { flex: 1; border: 1px solid #40FF5E; border-radius: 8px; text-align: center; padding: 3px 0; font-size: 11px; line-height: 14px; opacity: 0.4; }
 .tb.on { background: #40FF5E; color: #000; opacity: 1; font-weight: bold; }
 .main { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; padding: 2px 0; }
-.nm { font-size: 15px; line-height: 18px; font-weight: bold; }
-.stage { position: relative; width: 70px; height: 70px; margin-top: 0; display: flex; align-items: center; justify-content: center; }
+.nm { display: block; font-size: 15px; line-height: 18px; font-weight: bold; }
+.stage { position: relative; width: 70px; height: 70px; margin-top: 0; display: flex; flex-direction: row; align-items: center; justify-content: center; }
 .sprite { width: 160px; height: 160px; background-repeat: no-repeat; background-position: 0 0; transform: scale(0.44); transform-origin: center center; flex-shrink: 0; }
 .sprite.hidden { display: none; }
 /* SPRITE-CSS-BEGIN */
@@ -168,15 +168,18 @@ export default {
 @keyframes play-5400 { from { background-position: 0 0; } to { background-position: -2560px 0; } }
 /* SPRITE-CSS-END */
 .stage .sprite { width: 160px; height: 160px; }
-.cue { font-size: 11px; line-height: 14px; opacity: 0.7; margin-top: 2px; text-align: center; }
+.cue { display: block; font-size: 11px; line-height: 14px; opacity: 0.7; margin-top: 2px; text-align: center; }
 .chk { font-weight: bold; }
 .pk { margin-top: 2px; padding: 2px 10px; border: 1px solid #40FF5E; border-radius: 12px; opacity: 0.5; font-size: 11px; line-height: 14px; }
 .pk.on { background: #40FF5E; color: #000; border-width: 2px; padding: 2px 11px; opacity: 1; font-weight: bold; }
 .ls { flex: 1; min-height: 0; max-height: 110px; }
-.li { display: flex; justify-content: space-between; padding: 2px 10px; border-radius: 8px; font-size: 12px; line-height: 16px; opacity: 0.45; }
+.li { display: flex; flex-direction: row; justify-content: space-between; padding: 2px 10px; border-radius: 8px; font-size: 12px; line-height: 16px; opacity: 0.45; }
 .li.on { background: #40FF5E; color: #000; opacity: 1; font-weight: bold; }
-.ln { }
+.ln { display: block; }
 .done { margin-top: 4px; border: 1px solid #40FF5E; border-radius: 10px; text-align: center; padding: 5px 0; font-size: 12px; flex-shrink: 0; }
-.tip { font-size: 10px; line-height: 14px; opacity: 0.45; text-align: center; margin-top: 4px; flex-shrink: 0; }
+.tip { display: block; font-size: 10px; line-height: 14px; opacity: 0.45; text-align: center; margin-top: 4px; flex-shrink: 0; }
 .tip.hide { display: none; }
+.tb text { display: block; }
+.done text { display: block; }
+.pk text { display: block; }
 </style>

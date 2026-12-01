@@ -114,23 +114,29 @@ export default {
 
 <style>
 .root { position: relative; display: flex; flex-direction: column; height: 100vh; padding: 28px 16px 112px; box-sizing: border-box; background: #000; color: #40FF5E; max-width: 480px; margin: 0 auto; }
-.hdr { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 8px; flex-shrink: 0; }
-.r { font-variant-numeric: tabular-nums; }
+.hdr { display: flex; flex-direction: row; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 8px; flex-shrink: 0; }
+.r { display: block; }
 .lswrap { flex: 1; min-height: 0; overflow: hidden; }
 .list { height: 100%; }
 .row { border: 1px solid #40FF5E; border-radius: 10px; padding: 6px 12px; opacity: 0.32; margin-bottom: 6px; }
 .row.on { border-width: 2px; padding: 5px 11px; opacity: 1; }
-.t2 { display: flex; justify-content: space-between; align-items: center; }
-.t { font-size: 14px; line-height: 20px; }
+.t2 { display: flex; flex-direction: row; justify-content: space-between; align-items: center; }
+.t { display: block; font-size: 14px; line-height: 20px; }
 .del { padding: 0 6px; opacity: 0.6; font-size: 14px; }
-.pills { display: flex; gap: 6px; margin-top: 4px; }
-.pill { border: 1px solid #40FF5E; border-radius: 10px; padding: 2px 10px; font-size: 12px; line-height: 16px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.pills { display: flex; flex-direction: row; gap: 6px; margin-top: 4px; }
+.pill { border: 1px solid #40FF5E; border-radius: 10px; padding: 2px 10px; font-size: 12px; line-height: 16px; opacity: 0.7; }
 .pill.on { background: #40FF5E; color: #000; opacity: 1; font-weight: bold; }
-.adj { display: flex; gap: 8px; margin-top: 6px; }
+.adj { display: flex; flex-direction: row; gap: 8px; margin-top: 6px; }
 .btn { flex: 1; border: 1px solid #40FF5E; border-radius: 8px; text-align: center; padding: 4px 0; font-size: 18px; line-height: 22px; }
 .btn.plus { background: #40FF5E; color: #000; font-weight: bold; }
 .add { position: absolute; left: 16px; right: 16px; bottom: 64px; border: 1px dashed #40FF5E; border-radius: 10px; text-align: center; padding: 7px 0; font-size: 13px; opacity: 0.6; }
 .save { position: absolute; left: 16px; right: 16px; bottom: 12px; background: #40FF5E; color: #000; border-radius: 10px; text-align: center; padding: 8px 0; font-size: 14px; font-weight: bold; flex-shrink: 0; }
-.tip { position: absolute; left: 16px; right: 16px; bottom: 100px; font-size: 10px; line-height: 13px; opacity: 0.45; text-align: center; }
+.tip { display: block; position: absolute; left: 16px; right: 16px; bottom: 100px; font-size: 10px; line-height: 13px; opacity: 0.45; text-align: center; }
 .tip.hide { display: none; }
+.tb text { display: block; }
+.btn text { display: block; }
+.add text { display: block; }
+.save text { display: block; }
+.del text { display: block; }
+.pill text { display: block; }
 </style>

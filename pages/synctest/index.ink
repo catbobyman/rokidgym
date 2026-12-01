@@ -97,12 +97,14 @@ export default {
 
 <style>
 .root { display: flex; flex-direction: column; height: 100vh; padding: 28px 16px 18px; box-sizing: border-box; background: #000; color: #40FF5E; max-width: 480px; margin: 0 auto; }
-.hdr { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 10px; }
-.r { opacity: 0.8; }
-.btns { display: flex; gap: 8px; }
+.hdr { display: flex; flex-direction: row; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 10px; }
+.r { display: block; opacity: 0.8; }
+.btns { display: flex; flex-direction: row; gap: 8px; }
 .tb { flex: 1; border: 1px solid #40FF5E; border-radius: 10px; text-align: center; padding: 10px 0; font-size: 14px; font-weight: bold; }
 .tb.w { background: #40FF5E; color: #000; }
-.log { flex: 1; margin-top: 12px; font-size: 12px; line-height: 18px; white-space: pre-wrap; opacity: 0.9; }
+.log { display: block; flex: 1; margin-top: 12px; font-size: 12px; line-height: 18px; white-space: pre-wrap; opacity: 0.9; }
 .back { margin-top: 8px; border: 1px solid #40FF5E; border-radius: 10px; text-align: center; padding: 8px 0; font-size: 13px; }
-.tip { font-size: 11px; line-height: 15px; opacity: 0.5; text-align: center; margin-top: 6px; }
+.tip { display: block; font-size: 11px; line-height: 15px; opacity: 0.5; text-align: center; margin-top: 6px; }
+.tb text { display: block; }
+.back text { display: block; }
 </style>

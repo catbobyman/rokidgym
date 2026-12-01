@@ -84,14 +84,14 @@ export default {
 
 <style>
 .root { display: flex; flex-direction: column; height: 100vh; padding: 28px 16px 18px; box-sizing: border-box; background: #000; color: #40FF5E; max-width: 480px; margin: 0 auto; }
-.hdr { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 10px; }
-.r { font-variant-numeric: tabular-nums; }
+.hdr { display: flex; flex-direction: row; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 10px; }
+.r { display: block; }
 .list { flex: 1; min-height: 0; }
 .row { border: 1px solid #40FF5E; border-radius: 10px; padding: 6px 12px; opacity: 0.32; margin-bottom: 6px; }
 .row.on { border-width: 2px; padding: 5px 11px; opacity: 1; }
-.t2 { display: flex; justify-content: space-between; align-items: baseline; }
-.t { font-size: 14px; line-height: 20px; }
-.s { font-size: 11px; line-height: 15px; opacity: 0.7; margin-top: 2px; }
-.tip { font-size: 11px; line-height: 15px; opacity: 0.5; text-align: center; margin-top: 8px; }
+.t2 { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; }
+.t { display: block; font-size: 14px; line-height: 20px; }
+.s { display: block; font-size: 11px; line-height: 15px; opacity: 0.7; margin-top: 2px; }
+.tip { display: block; font-size: 11px; line-height: 15px; opacity: 0.5; text-align: center; margin-top: 8px; }
 .tip.hide { display: none; }
 </style>
