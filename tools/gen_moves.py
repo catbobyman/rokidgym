@@ -25,13 +25,14 @@ for c in cycles:
     css.append(".sprite-%d { width: 200px; height: 200px; animation: play-%d %dms steps(16) infinite; }" % (c, c, c))
     css.append("@keyframes play-%d { from { background-position: 0 0; } to { background-position: -3200px 0; } }" % c)
 css.append("/* SPRITE-CSS-END */")
-pp = os.path.join(root, "pages", "train", "index.ink")
-t = open(pp, encoding="utf-8").read()
-B, E = "/* SPRITE-CSS-BEGIN */", "/* SPRITE-CSS-END */"
-if B in t and E in t:
-    a, b = t.index(B), t.index(E) + len(E)
-    with open(pp, "w", encoding="utf-8") as f:
-        f.write(t[:a] + "\n".join(css) + t[b:])
+for page in ("train", "library"):
+    pp = os.path.join(root, "pages", page, "index.ink")
+    t = open(pp, encoding="utf-8").read()
+    B, E = "/* SPRITE-CSS-BEGIN */", "/* SPRITE-CSS-END */"
+    if B in t and E in t:
+        a, b = t.index(B), t.index(E) + len(E)
+        with open(pp, "w", encoding="utf-8") as f:
+            f.write(t[:a] + chr(10).join(css) + t[b:])
 
 print("moves.js: %d 动作, %d 带动画, %d 种周期; 跟练页 CSS 已同步" % (
     len(moves), sum(m["hasSprite"] for m in moves), len(cycles)))

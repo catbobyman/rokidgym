@@ -42,7 +42,7 @@ export default {
 
   start() {
     const r = this.data.rows[this.idx];
-    if (r.id === '__new') { wx.navigateTo({ url: '/pages/builder/index' }); return; }
+    if (r.id === '__new') { getApp().globalData.draft = { id: 'mine-' + Date.now(), name: '我的方案', blocks: [] }; wx.navigateTo({ url: '/pages/builder/index' }); return; }
     getApp().globalData.plan = this.all[this.idx];
     wx.navigateTo({ url: '/pages/train/index' });
   },
