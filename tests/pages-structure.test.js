@@ -78,6 +78,9 @@ for (const pg of fs.readdirSync(dir)) {
   for (const m of s.matchAll(/<\w+[^>]*ink:for="[^"]*"[^>]*>/g)) {
     check(!/class="[^"]*\{\{/.test(m[0]), `${pg}: ink:for 的项 class 不能拼表达式: ${m[0].slice(0, 60)}`);
   }
+  // 列表的行上给点按用的序号 data-i 只能写 {{item.i}}（行在整张列表里的序号）。{{index}} 是屏幕上的第几行：
+  // 一屏放不下的列表开了窗以后两者不一样，会点错行。页面测试喂的是假事件、不走模板，这种错只有这里能抓
+  for (const m of s.matchAll(/data-i="\{\{([^}]*)\}\}"/g)) check(m[1] === 'item.i', `${pg}: 点按用的 data-i 写的是 {{${m[1]}}}，要用 {{item.i}}（列表里的序号，不是屏幕上的行号）`);
   for (const m of s.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (/display:\s*flex\b/.test(m[2])) {
       check(/flex-direction/.test(m[2]), `${pg}: display: flex 没写 flex-direction: ${m[1].trim().slice(0, 40)}`);
@@ -90,8 +93,8 @@ for (const pg of fs.readdirSync(dir)) {
     const hit = s.match(p);
     check(!hit, `${pg}: 页面直接调用了平台功能「${hit && hit[0]}」，应改用 platform/`);
   }
-  // 跳转的地址必须是 app.json 里注册过、而且文件确实存在的页面
-  for (const m of s.matchAll(/url:\s*['"](\/pages\/[^'"?]+)/g)) {
+  // 页面里出现的每一个页面地址（跳转的 url，或者「页面名 → 地址」对照表里的）都必须是 app.json 里注册过、而且文件确实存在的页面
+  for (const m of s.matchAll(/['"](\/pages\/[^'"?\s]+)['"]/g)) {
     check(registered.has(m[1]) && fs.existsSync(path.join(root, m[1] + '.ink')), `${pg}: 跳转地址 ${m[1]} 没有在 app.json 里注册，或页面文件不存在`);
   }
   // 界面文字不用被弃用的叫法（见 GLOSSARY.md 的 Avoid 和票 05）。看三处：页面标题、模板里的文字、脚本里带中文的字符串（比如首页每一行的名字）；不看注释

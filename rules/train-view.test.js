@@ -62,7 +62,7 @@ console.assert(trainView(snap({ remain: 65 }), plan).timerText === '01:05', '超
 console.assert(trainView(snap({ remain: 5 }), plan).timerText === '00:05', '个位数补零');
 console.assert(trainView(snap({ remain: 0 }), plan).timerText === '00:00', '归零显示 00:00');
 
-// ---- 示范动作：训练和暂停时是当前动作；休息时是接下来要做的那个动作；没有动画就什么都不显示 ----
+// ---- 示范动作：训练时是当前动作，暂停时小人停住（2026-12-02 小陈定：单击暂停，人物动作也要暂停）；休息时是接下来要做的那个动作；没有动画就什么都不显示 ----
 const real = { blocks: [{ slug: 'cardio-jumping-jacks', sets: 2, workSec: 30, restSec: 15 }, { slug: 'forearm-plank', sets: 1, workSec: 30, restSec: 15 }] };
 const rsnap = (over) => Object.assign({
   phase: 'work', block: 0, set: 1, remain: 30, done: false, paused: false, total: 3, doneSets: 0,
@@ -71,7 +71,7 @@ const rsnap = (over) => Object.assign({
 v = trainView(rsnap({}), real);
 console.assert(v.showSprite === true && v.spriteCls === 'sprite sprite-900' && v.spriteStyle === 'background-image:url(/assets/cardio-jumping-jacks.png)', '训练中显示当前动作的动画: ' + JSON.stringify([v.showSprite, v.spriteCls, v.spriteStyle]));
 v = trainView(rsnap({ paused: true }), real);
-console.assert(v.showSprite === true && v.spriteCls === 'sprite sprite-900', '暂停时动画还在');
+console.assert(v.showSprite === true && v.spriteCls === 'sprite' && v.spriteStyle === 'background-image:url(/assets/cardio-jumping-jacks.png)', '暂停时小人停住：还显示当前动作，但不带让它动起来的样式名: ' + v.spriteCls);
 v = trainView(rsnap({ phase: 'rest', set: 1, remain: 15, doneSets: 1 }), real);
 console.assert(v.showSprite === true && v.spriteStyle === 'background-image:url(/assets/cardio-jumping-jacks.png)', '两组之间的休息：下一个还是开合跳，动画不变');
 v = trainView(rsnap({ phase: 'rest', set: 2, remain: 15, doneSets: 2 }), real);

@@ -88,6 +88,27 @@
 - 模拟器里可能没有声音，语音只能在真机上验。【未验证】
 - 环境里没有语音合成的时候，调用它会抛错。跟练页每次刷新都要播报，它一抛错，倒计时就卡在第一秒。所以平台接口里的 `speak` 和 `stop` 先判断有没有语音合成，没有就什么都不做。语音是增强，不能让它拖垮计时。【实测】
 
+**听（语音识别）。** 2026-12-02 小陈问 Rokid 开发智能体回传，依据 ai.md、events.md、framework.md。
+
+- `new SpeechRecognition()`，`start()` 开始听，`stop()` 停下并尽量出结果，`abort()` 放弃。结果在 `onresult` 里（`resultIndex`、`results`、`sessionId`），识别出的文字在 `event.results[event.resultIndex][0].transcript`。属性 `lang`、`continuous`、`interimResults`、`maxAlternatives`，默认 `''`、false、false、1。【文档】
+- `interimResults` 必须保持 false。设成 true，眼镜会报 NotSupportedError（错误码是 network，真正的原因在 message 里）。只处理最终结果，不写 interim 分支。【校验规则】
+- 录麦克风要在 `app.json.permissions` 里声明 `RECORD_AUDIO` 并取得授权；语音识别本身不再需要单独的权限。不声明会怎样文档没细说，Rokid 推断 `start()` 会失败。【文档】+【推测】
+- 新的 `start()` 要求拥有它的页面保持可交互。【文档】
+- `onVoiceWakeup(event)`：被语音或触摸叫醒时页面会收到。`event.keyword` 的已知值有 乐奇、Hi Rokid、clickAiAssist（点按钮叫醒）。默认不要按 keyword 过滤；只有要替换宿主的默认动作时才 `preventDefault()`。叫醒之后用户说的那句话在不在这个事件里，文档没写，只列了 keyword。【文档】+【未验证】
+- `enableWorldAwareness()` 只能在 Page 里调，小组件和 Agent Worker 里不行。叫醒和手势回调是「可选信号」，要保留别的可用的交互路径。【文档】
+- `speechSynthesis` 和 `SpeechRecognition` 同时工作会不会冲突：文档没说互斥。扬声器的声音被麦克风收进去（回声）是硬件上可能的问题，没人验证过。【未验证】
+- 模拟器里哪些能测：Rokid 猜模拟器能模拟叫醒、识别、大模型、播报，回声和真麦克风只能真机。全是推测；我们自己的观察是模拟器里可能没有声音。见第 6 节上面。【推测】
+
+**问大模型。**
+
+- `import { LanguageModel } from 'language-model'`。`LanguageModel.availability()` 返回 'available' 或 'unavailable'，不暴露厂商、型号、接口地址。`LanguageModel.create({ model, initialPrompts, tools })` 返回一个会话；`model` 不传就用宿主的默认模型；两样都没有、或宿主给不出运行时配置时，`create` 会 reject。`session.prompt(一句话)` 返回 Promise<string>；请求中途失败会 reject；会话已销毁、或同一会话已有请求在跑，会 throw。【文档】
+- 可以声明 tools（`type: 'function'`、名字、JSON 参数）。模型不会自动执行函数，只发 `toolcall` 事件（callId、functionName、arguments 等），要自己接、自己调。【文档】
+- 可用的 `model` 名单文档没列。没有超时机制，要自己加兜底（比如 Promise.race）。【文档没有】
+
+**Agent Worker。** 页面或小组件打开时运行（`onOpen`，异步的活用 `event.waitUntil(promise)` 等着）。它碰不到页面：没有页面对象、window、document、路由、渲染、录音。有没有 `fetch`：2026-11 的回答说没有、外部请求必须在页面层发；2026-12-02 的回答说有。两次冲突，按「没验证」处理。我们的外部请求都从页面经 `platform/` 发，不依赖它。
+
+**AGENTS.md 定义的那个智能体，听懂之后怎么把结果交给页面代码：文档里没有这个机制。** framework.md 只有 `onLoad(query)` 收路由参数、`onVoiceWakeup(event)` 收唤醒事件。所以语音这条路走「页面自己听、自己问模型」，不靠那条链路。【文档没有】
+
 ## 7. 存储、账号接口、网络
 
 - `wx.setStorageSync` 能持久化，能存对象数组。文档只说作用域是「当前上下文」。手机存的值眼镜读不读得到，没有人验证过。Rokid 助手先说是「运行时硬限制」，被追问后承认那是推测。仓库里的同步测试页就是为实测这个准备的。【文档】【未验证】
@@ -125,3 +146,4 @@
 - 首页标题加过 `letter-spacing` 想拉开字距，平台静默忽略，已去掉。以后小字想要字距，只有 canvas 一条路：绘制时设置 `ctx.letterSpacing`。【教训】
 - 2026-12-02：重做的首页和跟练页，小陈第一眼就看出三个问题：方案名和时长贴在一起、整屏内容缩在中间；跟练页倒计时停在第一秒；跟练页没有示范动作。根因依次是：竖排容器没写 `align-items`（见第 2 节）、定时器只在 `onShow` 启动而且语音一抛错就卡住（见第 5、6 节）、设计时我以「做动作时看不了」为由把动画去掉了。他一句话说明：一组刚开始和休息的时候，人是会看一眼示范的。现在动画放在倒计时右边，休息时显示下一个动作。【教训】
 - 2026-12-02：小陈在模拟器里看完五个屏幕，判断全部有问题，决定全部删除重做。具体哪里不对，等他补截图后记在这里。【待补】
+- 2026-12-02：AI 排课页底部那一行「放宽说明」可能很长（放宽得多的方案有三四句，比如「加入了肩入门动作；加入了肩进阶动作；加入了胸的动作；动作不够，只排到 54 分钟」）。`<text>` 写了 `display: block; width: 100%`，会不会自动折成两行没人验证过；不折行的话会被屏幕右边截断。【未验证】

@@ -24,7 +24,7 @@ global.getApp = () => app;
     return p;
   };
   const names = (p) => p.data.rows.map((r) => r.name).join(',');
-  const durs = (p) => p.data.rows.map((r) => r.duration).join(',');
+  const durs = (p) => p.data.rows.map((r) => r.value).join(',');
   const key = (code) => ({ code, prevented: false, preventDefault() { this.prevented = true; } });
   const tap = (i) => ({ currentTarget: { dataset: { i: String(i) } } });
   const page = await open();
@@ -64,22 +64,24 @@ global.getApp = () => app;
   console.assert(!e.prevented && page.data.title === '跟练教练' && global.wx.navigated.length === 1, '第一层双击不拦（交给系统退出智能体）');
   console.assert(page.data.showHint === false, '操作过三次以后提示不再显示');
 
-  // ---- 手机：点哪行进哪行 ----
+  // ---- 第一层点「AI 排课」去排课页；其余的点哪行进哪行 ----
   page.tapRow(tap(1));
-  console.assert(page.data.title === '跟练教练' && page.data.pos === '2/2' && page.data.rows[1].sel === true && global.wx.navigated.length === 1, '点「AI 排课」是占位，留在第一层，选中移到它上面');
+  console.assert(page.data.title === '跟练教练' && global.wx.navigated.join() === '/pages/train/index,/pages/ai-plan/index', '点「AI 排课」→ 去排课页');
+  page.onShow();                                                     // 从排课页回来
+  console.assert(page.data.title === '跟练教练' && page.data.pos === '2/2' && page.data.rows[1].sel === true, '回来时首页还在第一层，选中在「AI 排课」');
   page.tapRow(tap(0));
   console.assert(page.data.title === '预设方案', '点「预设方案」进第二层');
   page.tapRow(tap(1));
   console.assert(page.data.title === '我的方案' && names(page) === '下一版提供', '还没有自己的方案 → 占位行: ' + names(page));
   page.tapRow(tap(0));
-  console.assert(page.data.title === '我的方案' && global.wx.navigated.length === 1, '占位行点了没反应');
+  console.assert(page.data.title === '我的方案' && global.wx.navigated.length === 2 && page.data.rows[0].sel === true, '占位行点了没反应');
 
   // ---- 有了自己排的方案：列出来，点了开练 ----
   global.wx.store.myPlans = [{ id: 'm1', name: '周日胸肩', blocks: [{ sets: 2, workSec: 30, restSec: 15 }] }];
   page.onShow();
   console.assert(names(page) === '周日胸肩' && durs(page) === '2 分钟', '我的方案列出存着的方案: ' + names(page) + ' / ' + durs(page));
   page.tapRow(tap(0));
-  console.assert(app.globalData.plan.id === 'm1' && global.wx.navigated.length === 2, '点自己排的方案 → 开练');
+  console.assert(app.globalData.plan.id === 'm1' && global.wx.navigated.length === 3, '点自己排的方案 → 开练');
 
   // ---- 另开一个首页：全身入门是出厂自带的那套；别的部位不带「要哑铃」 ----
   delete global.wx.store.myPlans;
@@ -92,7 +94,7 @@ global.getApp = () => app;
     const p = await open();
     p.tapRow(tap(0)); p.tapRow(tap(0));
     p.tapRow(tap(['全身', '肩', '胸', '腹', '腿'].indexOf(part)));
-    console.assert(p.data.title === part && p.data.rows.length === 3 && p.data.rows.every((r) => r.duration), part + ' 那一层不带「要哑铃」，三行都有时长');
+    console.assert(p.data.title === part && p.data.rows.length === 3 && p.data.rows.every((r) => r.value), part + ' 那一层不带「要哑铃」，三行都有时长');
   }
 
   console.done('home-page.test.js');

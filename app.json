@@ -2,6 +2,7 @@
   "pages": [
     "pages/index/index",
     "pages/train/index",
+    "pages/ai-plan/index",
     "pages/fonttest/index"
   ],
   "window": {

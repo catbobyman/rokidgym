@@ -7,17 +7,22 @@
 <script setup>
 import { loadPlans, hintSeen, bumpHint } from '../../platform/storage.js';
 import { setCurrentPlan } from '../../platform/appstate.js';
-import { menuAction, menuView, createMenu } from '../../rules/home.js';
+import { menuAction, menuView } from '../../rules/menu.js';
+import { createHomeMenu } from '../../rules/home.js';
+
+// 行上的 go 写的是页面名，地址只在这里写
+const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index' };
 
 // 首页是一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下，不用滚动：
 //   跟练教练 → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
+// 第一层另有「AI 排课」，单击去排课页。菜单的机制在 rules/menu.js，每一层显示什么在 rules/home.js。
 // 眼镜：向前滑下一行、向后滑上一行、单击进入（最后一层是开练）、双击回上一层；第一层双击不拦，就是退出智能体。
 // 手机：点哪行进哪行。
 export default {
   data: { title: '跟练教练', pos: '', rows: [], showHint: true },
 
   // 走到哪一层、选中第几行记在菜单里。从跟练页返回时页面还在，所以还停在刚才那一层
-  onLoad() { this.menu = createMenu(() => loadPlans()); },
+  onLoad() { this.menu = createHomeMenu(() => loadPlans()); },
   onShow() { this.refresh(); },
 
   // 这一层显示什么、每一行进去是哪，全在 rules/home.js 里定
@@ -27,12 +32,12 @@ export default {
     this.setData(menuView(menu.level(), menu.sel(), hintSeen('home') < 3));
   },
 
-  // 进入选中的那一行：进下一层，或者开练
+  // 进入选中的那一行：去别的页面，进下一层，或者什么也不发生
   enter() {
     const res = this.menu.enter();
-    if (res && res !== 'down') {                    // 一套方案：开练
-      setCurrentPlan(res);
-      wx.navigateTo({ url: '/pages/train/index' });
+    if (res && res.go) {                            // 方案行带着方案去跟练页；「AI 排课」去排课页
+      if (res.plan) setCurrentPlan(res.plan);
+      wx.navigateTo({ url: PAGES[res.go] });
       return;
     }
     this.refresh();                                 // 进了下一层；或者点到的是占位行，没反应，只把选中移过去
@@ -63,12 +68,12 @@ export default {
     </view>
 
     <view class="list">
-      <view ink:for="{{rows}}" ink:key="id" class="row" data-i="{{index}}" bindtap="tapRow">
+      <view ink:for="{{rows}}" ink:key="id" class="row" data-i="{{item.i}}" bindtap="tapRow">
         <text class="mark">{{item.mark}}</text>
         <text class="name-on" ink:if="{{item.sel}}">{{item.name}}</text>
         <text class="name-off" ink:if="{{item.off}}">{{item.name}}</text>
-        <text class="dur-on" ink:if="{{item.sel}}">{{item.duration}}</text>
-        <text class="dur-off" ink:if="{{item.off}}">{{item.duration}}</text>
+        <text class="dur-on" ink:if="{{item.sel}}">{{item.value}}</text>
+        <text class="dur-off" ink:if="{{item.off}}">{{item.value}}</text>
       </view>
     </view>
 

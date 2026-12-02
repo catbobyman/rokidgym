@@ -25,6 +25,7 @@
 pages/                  界面：每一屏长什么样、怎么操作。一个文件夹一屏，里面只有 index.ink
   index/                  首页：四层菜单
   train/                  跟练页
+  ai-plan/                AI 排课页：条件 → 选值 → 排出来的方案
   library/                动作库页
   plan/                   排课页
   synctest/               同步测试页（临时，票 23 拿掉）
@@ -35,7 +36,10 @@ rules/                 规则：产品自己的规矩。不碰设备，都能在
   navigation.js           浏览动作库：到边换难度，到头换部位
   library.js              按部位、难度、哑铃、跳跃、排除项筛动作
   builtin-plans.js        内置方案：按「部位 × 难度」从动作库派生，组数和时长按难度定
-  home.js                 首页的四层菜单：每一层显示什么、单击进哪、双击回哪
+  planner.js              排课器：排课条件 → 一套方案，只按规则算
+  menu.js                 通用菜单机制：走到哪层、选中怎么移、按键、开窗（一屏 5 行，放了按钮的层 4 行）、列表下面的按钮（首页和 AI 排课页共用）
+  home.js                 首页的四层菜单：每一层显示什么、每一行通向哪
+  ai-plan.js              AI 排课页的三层：每一层显示什么、选了值怎样
   input.js                输入约定：单击、双击、前后滑各是什么意思
   *.test.js               规则的测试，放在被测的规则旁边
 platform/              平台接口：全项目只有这里调用平台的功能
@@ -50,6 +54,7 @@ tests/                 跨页面、查结构、查页面本身的测试
   pages-structure.test.js 查每个页面的结构合不合法，查三条禁令
   flow.test.js            查页面之间的跳转流
   home-page.test.js       首页的页面测试：把页面的脚本段放到假的平台上真跑
+  ai-plan-page.test.js    AI 排课页的页面测试
   platform.test.js        查平台接口在假的平台上的行为
   page.js                 把页面的脚本段抽出来加载，给页面测试用
   tap.js                  测试兜底，断言失败时退出码非 0
@@ -130,7 +135,7 @@ data：rules 和 pages 都可以读
 | 票 | 加什么 | 放哪 |
 |---|---|---|
 | 04 | 首页的四层菜单「点哪行去哪」的规则；内置方案怎么从动作库派生 | `rules/home.js`、`rules/builtin-plans.js` |
-| 08 | 排课器，和 AI 排课这一屏 | `rules/planner.js`、`pages/ai-plan/` |
+| 08 | 排课器，和 AI 排课这一屏 | `rules/planner.js`、`rules/ai-plan.js`、`pages/ai-plan/` |
 | 09 | 偏好记忆 | `rules/memory.js` |
 | 11 到 15 | 语音：把听到的话变成条件、编辑操作、指令 | `rules/` 下各一个文件；听和说走 `platform/speech.js` |
 
