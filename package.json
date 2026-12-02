@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "description": "跟练教练：预设训练方案 + 语音唤起（Rokid Spatial Joy 2026 AI 赛道）",
   "main": "app.js",
-  "scripts": { "test": "node tests/pages-structure.test.js && node rules/session.test.js && node rules/train-view.test.js && node rules/navigation.test.js && node rules/plan-edit.test.js && node rules/home.test.js && node tests/flow.test.js && node tests/platform.test.js" },
+  "scripts": { "test": "node tests/pages-structure.test.js && node rules/session.test.js && node rules/train-view.test.js && node rules/navigation.test.js && node rules/plan-edit.test.js && node rules/home.test.js && node rules/library.test.js && node tests/flow.test.js && node tests/platform.test.js" },
   "dependencies": {}
 }

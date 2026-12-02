@@ -42,6 +42,7 @@ pages/fonttest/       字体实验页，临时的，结论出来后删
                       其余屏幕（动作库、排课、同步测试）删除重做中，做完一屏加一屏
 rules/home.js        首页的规则：方案怎么排、每行写什么、选中怎么移、按键干什么
 rules/train-view.js  跟练页的规则：把会话快照翻译成四个状态要显示的字段
+rules/library.js     动作库的规则：按部位、难度、哑铃、跳跃、排除项筛动作（findMoves）
 rules/session.js      跟练会话，墙钟补算；trainKey 是跟练页的操作 → 动作
 rules/plan-edit.js    排课页调值 + 按键决策（planKey）+ 保存/删除
 rules/navigation.js   动作库网格导航
@@ -60,9 +61,9 @@ tests/tap.js          测试兜底：断言失败以非 0 退出
 assets/*.png          雪碧图：16 帧单行，200×200/帧，纯黑底绿色小人
 assets/fonts/         像素字体 Fusion Pixel 12px（开源 OFL），裁剪到只含界面用到的字，约 60KB
 tools/make_sheets.py  源视频 → 雪碧图（MediaPipe 骨架重绘），--only a,b 指定动作
-tools/gen_moves.py    moves.json → data/moves.js + 动作库页动画 CSS
+tools/gen_moves.py    moves.json + mapping.json 的标签 → data/moves.js + 页面动画 CSS；标签缺了会报错
 tools/subset_font.py  把像素字体裁剪到只含界面用到的字；界面文字变了要重跑
-tools/mapping.json    动作元数据（名称/部位/难度/要点）
+tools/mapping.json    动作元数据（名称/部位/难度/要哑铃/带跳跃）；要哑铃 5 个，带跳跃 9 个
 ```
 
 全项目只有 `platform/` 调用平台的存储、语音、全局对象和账号接口；页面只通过它，页面跳转留在页面里；`rules` 和 `data` 不碰平台功能，也不导入 `platform/` 和页面。这三条在 `tests/pages-structure.test.js` 里查，违反了测试就报错。
