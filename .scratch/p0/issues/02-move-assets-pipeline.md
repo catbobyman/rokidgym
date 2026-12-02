@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent（代码完成，等模拟器验收）
+**Status:** ready-for-agent（已完成，2026-12-02 小陈确认「要哑铃」5 个名单）
 
 **Spec:** `.scratch/p0/spec.md`（用户故事 11、28）
 

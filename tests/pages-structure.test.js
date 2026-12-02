@@ -3,7 +3,8 @@ require('./tap.js');
 // 页面里 this.foo() 调到的方法、模板里 bindtap/catchtap 绑定的方法，必须在页面里定义过
 // （曾因 tapRow 调了不存在的 this.start()，手机端点一下就报错）；
 // 反过来，定义了的触控入口（tap*）也必须在模板里绑定过（曾因重写模板丢了绑定，手机上点不到）。
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), execFileSync = require('child_process').execFileSync;
+const { setupScript } = require('./page.js');
 const dir = path.join(__dirname, '..', 'pages');
 let n = 0;
 const check = (c, m) => { console.assert(c, m); n++; };
@@ -18,6 +19,13 @@ check(compareInTpl('<page><view ink:if="{{item.sel}}"><text>{{item.text}}</text>
 check(compareInTpl('<page><view ink:if="{{selIdx === index}}"></view></page>').length === 1, '自检：模板里的 === 应被抓到');
 check(compareInTpl('<page><text ink:if="{{timer != \'\'}}"></text></page>').length === 1, '自检：模板里的 != 应被抓到');
 check(compareInTpl('<page><view>{{a > b ? 1 : 2}}</view></page>').length === 1, '自检：模板里的 > 应被抓到');
+// 脚本段必须能被解析。少一个逗号，模拟器里就是「渲染失败」，而下面其它检查都看不出来（票 04 改首页时真漏过一次）
+const scriptParses = (js) => {
+  try { execFileSync(process.execPath, ['--input-type=module', '--check'], { input: js, stdio: ['pipe', 'ignore', 'pipe'] }); return true; }
+  catch (e) { return String(e.stderr).split('\n').filter((l) => /Error/.test(l)).join(' '); }
+};
+check(scriptParses("import x from 'y.js';\nexport default { a() { return x; }, b() {} }") === true, '自检：正常的脚本应被放过');
+check(scriptParses("export default { a() {} b() {} }") !== true, '自检：方法之间漏逗号的脚本应被抓到');
 
 // 骨架文档 §3 的禁令，这里查：页面不直接碰平台功能（存储、语音、全局对象、账号接口），只通过 platform/；
 // 规则（rules/ 和 data/ 下的非测试文件）不碰平台功能，也不导入 platform/ 和页面；platform/ 不导入页面。
@@ -51,6 +59,8 @@ for (const pg of fs.readdirSync(dir)) {
   }
   const open = (s.match(/<script/g) || []).length, close = (s.match(/<\/script>/g) || []).length;
   check(open === close, `${pg}: <script> 开合不匹配 ${open}/${close}`);
+  const parsed = scriptParses(setupScript(s));
+  check(parsed === true, `${pg}: 脚本段有语法错误，模拟器会渲染失败: ${parsed}`);
 
   const defined = new Set([...s.matchAll(/^\s{2}(?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/gm)].map(m => m[1]));
   const BUILTIN = ['setData'];

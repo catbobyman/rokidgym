@@ -12,6 +12,7 @@
 - 不做设备类型判断：同一页面同时绑 `bindtap` 和 `onKeyUp`，两条输入路径共用一个处理函数。
 - 触控入口的方法名以 `tap` 开头（`tapXxx`）。定义了的触控入口必须在模板里绑定，模板里绑定的方法必须定义过，两个方向都有自检。镜腿键和点按共用的操作提示可以直接做成点按目标（如跟练页的「▶暂停 ◀退出」），不要为手机另加一行重复的按钮。
 - 不引第三方运行时依赖，不引测试框架。测试用 Node 自带断言：规则的测试放在规则旁边（`rules/<name>.test.js`，第一行 `require('../tests/tap.js')`）；跨页面、查结构、测平台接口的放 `tests/`（第一行 `require('./tap.js')`）。最后一行用 `console.done('文件名')`，有失败时它不会再说「全过」。
+- 每个页面配一个页面测试 `tests/<页面>-page.test.js`：用 `tests/page.js` 的 `loadPage('页面目录名')` 把页面的脚本段放到假的 `wx` / `getApp` 上真跑，把按键、点按、跳转都走到。规则测试测不到页面本身的接线，而以前的 bug 多半出在这里。新测试要登记进 `package.json` 的 `npm test`。
 
 ## .ink 页面
 
@@ -29,7 +30,7 @@
 - 写了会被平台静默忽略、不报错的样式，不要用：`letter-spacing`（做不了字距）；单侧的 `border-top` 这类（要分隔线就用一个 1px 高的 `<view>`）；`background-color` 的过渡和动画（不会渐变，只有 `opacity`、`color`、`border-color`、`transform` 会）；`text-shadow`（没人确认过）。模拟器不一定能复现这种「静默忽略」，所以别因为模拟器里看着生效就留下。
 - 眼镜端是执行显示器：纯文字、无边框、每屏四到五行；完整信息放手机端。
 - `onKeyUp` 里只对自己处理的键调 `event.preventDefault()`。双击（`Backspace`）不处理就不要拦，否则退不出智能体。读 `event.code`，不读 `event.key`。
-- 生命周期：`onHide` 清定时器并调 `platform/speech.js` 的 `stop()`，`onShow` 先清再设，定时器只在一个地方启动。
+- 生命周期：`onHide` 只停语音（调 `platform/speech.js` 的 `stop()`），不碰定时器；`onShow` 恢复语音。定时器只在 `onLoad` 启动一次，见上面定时器那条。（2026-12-02 之前这一条写的是「`onHide` 清定时器、`onShow` 先清再设」，那正是让倒计时停在第一秒的写法。）
 
 ## 命名
 
@@ -38,6 +39,6 @@
 
 ## 提交前
 
-- `npm test` 全过，六个测试文件，退出码为 0。
+- `npm test` 全过，退出码为 0。
 - `tests/pages-structure.test.js` 覆盖的结构规则不要绕过：要改规则就改检查本身，不要删检查。
 - UI 改动只在 AIUI Studio 模拟器里验收。浏览器能渲染不代表 AIUI 能渲染。

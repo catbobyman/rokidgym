@@ -4,7 +4,7 @@
 
 **Blocked by:** 00 项目骨架 + 第一条跟练通路
 
-**Status:** ready-for-agent（代码和测试已完成，等模拟器验收）
+**Status:** ready-for-agent（已完成，2026-12-02 小陈在模拟器验收通过）
 
 **Spec:** `.scratch/p0/spec.md`（用户故事 3、5、6、7、8、9）
 

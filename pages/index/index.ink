@@ -5,43 +5,50 @@
 </script>
 
 <script setup>
-import { PLANS } from '../../data/plans.js';
 import { loadPlans, hintSeen, bumpHint } from '../../platform/storage.js';
 import { setCurrentPlan } from '../../platform/appstate.js';
-import { homeRows, moveSel, homeAction, homeView } from '../../rules/home.js';
+import { menuAction, menuView, createMenu } from '../../rules/home.js';
 
-// 首页只回答两件事：今天练什么、怎么开始。所以整屏只有方案列表，一行一套，左边名字、右边时长。
-// 眼镜：向前滑下一行、向后滑上一行、单击开始；双击不处理也不拦，在首页双击就是退出智能体。
-// 手机：点哪行直接开练。
+// 首页是一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下，不用滚动：
+//   跟练教练 → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
+// 眼镜：向前滑下一行、向后滑上一行、单击进入（最后一层是开练）、双击回上一层；第一层双击不拦，就是退出智能体。
+// 手机：点哪行进哪行。
 export default {
-  data: { pos: '', rows: [], showHint: true },
+  data: { title: '跟练教练', pos: '', rows: [], showHint: true },
 
+  // 走到哪一层、选中第几行记在菜单里。从跟练页返回时页面还在，所以还停在刚才那一层
+  onLoad() { this.menu = createMenu(() => loadPlans()); },
   onShow() { this.refresh(); },
 
-  // 行的顺序和内容都在 rules/home.js 里定：自己排的在前，内置的在后
-  rows() { return homeRows({ mine: loadPlans(), builtin: PLANS }); },
-
+  // 这一层显示什么、每一行进去是哪，全在 rules/home.js 里定
   refresh() {
-    this.sel = moveSel(this.sel || 0, 0, this.rows().length);   // 方案变少时，把选中拉回范围内
-    this.setData(homeView(this.rows(), this.sel, hintSeen('home') < 3));
+    const menu = this.menu;
+    menu.select(menu.sel());                        // 行变少时，把选中拉回范围内
+    this.setData(menuView(menu.level(), menu.sel(), hintSeen('home') < 3));
   },
 
-  start() {
-    const row = this.rows()[this.sel];
-    if (!row) return;
-    setCurrentPlan(row.plan);
-    wx.navigateTo({ url: '/pages/train/index' });
+  // 进入选中的那一行：进下一层，或者开练
+  enter() {
+    const res = this.menu.enter();
+    if (res && res !== 'down') {                    // 一套方案：开练
+      setCurrentPlan(res);
+      wx.navigateTo({ url: '/pages/train/index' });
+      return;
+    }
+    this.refresh();                                 // 进了下一层；或者点到的是占位行，没反应，只把选中移过去
   },
 
-  // 手机：点哪行就开练哪行
-  tapRow(e) { this.sel = Number(e.currentTarget.dataset.i); this.start(); },
+  // 手机：点哪行就进哪行
+  tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
 
   onKeyUp(event) {
-    const act = homeAction(event.code);
-    if (!act) return;                       // 不处理的键（双击）不拦，交给系统
+    const menu = this.menu;
+    const act = menuAction(event.code, menu.path());
+    if (!act) return;                               // 不处理的键（第一层的双击）不拦，交给系统
     event.preventDefault();
-    if (act === 'start') { this.start(); return; }
-    this.sel = moveSel(this.sel, act === 'next' ? 1 : -1, this.rows().length);
+    if (act === 'enter') { this.enter(); return; }
+    if (act === 'back') menu.back();
+    else menu.move(act === 'next' ? 1 : -1);
     if (hintSeen('home') < 3) bumpHint('home');
     this.refresh();
   },
@@ -51,7 +58,7 @@ export default {
 <page>
   <view class="root">
     <view class="hdr">
-      <text class="title">跟练教练</text>
+      <text class="title">{{title}}</text>
       <text class="pos">{{pos}}</text>
     </view>
 
@@ -65,7 +72,7 @@ export default {
       </view>
     </view>
 
-    <text class="hint" ink:if="{{showHint}}">向前滑选择 · 单击开始</text>
+    <text class="hint" ink:if="{{showHint}}">向前滑选择 · 单击进入 · 双击退出</text>
   </view>
 </page>
 
@@ -81,11 +88,11 @@ export default {
 .hdr { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; width: 100%; }
 .title { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
 .pos { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-/* 列表在标题和提示之间垂直居中。方案不超过一屏时这样最稳；超过一屏的滚动归票 04 */
+/* 列表在标题和提示之间垂直居中。每一层最多 5 行（五个部位）= 250，眼镜高 352 去掉上下留白放得下，所以不用滚动 */
 .list { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
 .row { display: flex; flex-direction: row; align-items: center; width: 100%; height: 50px; }
 .mark { display: block; width: 34rpx; font-size: 20px; line-height: 50px; }
-/* 两栏：名字占剩下的宽度，时长固定宽度靠右。两栏宽度都写死，不依赖平台的伸展行为 */
+/* 两栏：名字占剩下的宽度，时长固定宽度靠右。两栏宽度都写死，不依赖平台的伸展行为。菜单行没有时长，右栏是空的 */
 .name-on { display: block; flex: 1; width: 250rpx; font-size: 24px; line-height: 50px; font-weight: bold; }
 .name-off { display: block; flex: 1; width: 250rpx; font-size: 24px; line-height: 50px; opacity: 0.35; }
 .dur-on { display: block; width: 148rpx; text-align: right; font-size: 20px; line-height: 50px; }

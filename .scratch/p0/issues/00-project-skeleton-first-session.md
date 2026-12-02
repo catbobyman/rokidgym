@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** ready-for-agent（已完成，2026-12-02 小陈在模拟器验收通过）
 
 **Spec:** `.scratch/p0/spec.md`（用户故事 1、2、4、9、16；实现决策的「结构」一条）
 

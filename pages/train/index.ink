@@ -5,7 +5,7 @@
 </script>
 
 <script setup>
-import { PLANS } from '../../data/plans.js';
+import { defaultPlan } from '../../rules/builtin-plans.js';
 import { MOVES } from '../../data/moves.js';
 import { createSession, trainKey } from '../../rules/session.js';
 import { trainView } from '../../rules/train-view.js';
@@ -21,7 +21,7 @@ export default {
     showCue: false, cueText: '', showNav: true, spriteCls: 'sprite hidden', spriteStyle: '' },
 
   onLoad() {
-    this.plan = currentPlan() || PLANS[0];          // 首页点「开始」时存下的方案；直接打开本页时用第一套内置方案
+    this.plan = currentPlan() || defaultPlan();      // 首页进到第四层单击的那套；直接打开本页时用出厂自带的「全身入门」
     this.session = createSession(this.plan, { moves: MOVES });
     this.hidden = false;
     this.apply();
