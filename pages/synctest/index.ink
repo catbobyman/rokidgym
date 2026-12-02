@@ -28,9 +28,10 @@ export default {
     if (this.data.busy) return;
     this.setData({ busy: true });
     const stamp = new Date().toLocaleTimeString();
-    const ua = (navigator.userAgent || '').slice(0, 40);
+    let ua = '未知';
+    try { ua = (navigator.userAgent || '').slice(0, 40); } catch (_) {}
     this.say('--- 写入 @ ' + stamp + ' ---');
-    this.say('设备: ' + (ua || '未知'));
+    this.say('设备: ' + ua);
     try {
       wx.setStorageSync(KEY, stamp);
       this.say('① wx.storage 写入 ✓ ' + stamp);
@@ -52,9 +53,10 @@ export default {
   async read() {
     if (this.data.busy) return;
     this.setData({ busy: true });
-    const ua = (navigator.userAgent || '').slice(0, 40);
+    let ua = '未知';
+    try { ua = (navigator.userAgent || '').slice(0, 40); } catch (_) {}
     this.say('--- 读取 ---');
-    this.say('设备: ' + (ua || '未知'));
+    this.say('设备: ' + ua);
     try {
       const v = wx.getStorageSync(KEY);
       this.say('① wx.storage: ' + (v ? '命中 → ' + v : '未命中（空）'));
@@ -76,9 +78,9 @@ export default {
   tapRead() { this.read(); },
   tapBack() { wx.navigateBack(); },
   onKeyUp(e) {
-    e.preventDefault();
-    if (e.code === 'Enter') this.write();
-    else if (e.code === 'Backspace') wx.navigateBack();
+    const c = e.code;
+    if (c === 'Enter') { e.preventDefault(); this.write(); }
+    else if (c === 'Backspace') { e.preventDefault(); wx.navigateBack(); }
   },
 };
 </script>
