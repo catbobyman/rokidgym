@@ -1,13 +1,15 @@
 // 跟练页要显示什么：把会话快照翻译成字段。模板不做比较，只看这些字段和开关。
-// 四个状态，三个位置固定：第一行是现在的事加操作，中间是最大的倒计时（上方小字写明是训练还是休息），最后一行是暗的进度。
-// 训练中不显示发力要点：人在做动作，读不了句子，要点由语音在一组开始时念。
-// 示范动画放在倒计时右边：训练和暂停时是当前动作，休息时是接下来要做的那个动作。一组刚开始、休息的时候看一眼就够。
+// 四个状态，三个位置固定：第一行是现在的事加操作，中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画，
+// 最后一行是暗的进度，右边是「跳过」「倒退」两个提示。
+// 发力要点只在休息时显示，连同下一个动作的名字：这时候人有空读。训练中不显示，要点由语音在一组开始时念。
+// 示范动画：训练和暂停时是当前动作，休息时是接下来要做的那个动作。
 import { MOVES } from '../data/moves.js';
 import { planMinutes } from './plan-edit.js';
 
 const mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 const progress = (s) => `第 ${s.doneSets + (s.phase === 'work' ? 1 : 0)}/${s.total} 组 · 进度 ${s.doneSets}/${s.total}`;
-
+// 跳过和倒退只在训练中、休息中显示；暂停和完成之后不显示
+const NAV = { showNav: true }, NO_NAV = { showNav: false };
 // 动画：有动画的动作给出样式名和图片地址；没有动画（或没有动作）就隐藏
 function spriteOf(slug) {
   const m = slug ? MOVES[slug] : null;
@@ -18,27 +20,30 @@ function spriteOf(slug) {
 export function trainView(s, plan) {
   if (s.done) {
     return { title: '训练完成', toggleText: '返回', showToggle: true, showExit: false,
-      showTimer: false, phaseLabel: '', timerText: '', metaText: `共 ${s.total} 组 · ${planMinutes(plan)} 分钟`, ...spriteOf('') };
+      showTimer: false, phaseLabel: '', timerText: '', metaText: `共 ${s.total} 组 · ${planMinutes(plan)} 分钟`,
+      showCue: false, cueText: '', ...NO_NAV, ...spriteOf('') };
   }
   if (s.paused) {
     return { title: '已暂停', toggleText: '继续', showToggle: true, showExit: true,
-      showTimer: false, phaseLabel: '', timerText: '', metaText: progress(s), ...spriteOf(s.slug) };
+      showTimer: false, phaseLabel: '', timerText: '', metaText: progress(s),
+      showCue: false, cueText: '', ...NO_NAV, ...spriteOf(s.slug) };
   }
   const rest = s.phase === 'rest';
   const next = rest ? nextInfo(s, plan) : null;
   return {
     title: rest ? (next ? `下一个：${next.name}` : '休息') : s.move.name,
-    toggleText: '暂停',          // 休息时单击也是暂停。「跳过休息」是票 01 的规则，到时在这里改
-    showToggle: true, showExit: true,
+    toggleText: '暂停',                         // 单击永远是暂停；跳过用向前滑，倒退用向后滑
+    showToggle: true, showExit: true, ...NAV,
     showTimer: true, phaseLabel: rest ? '休息' : '训练', timerText: mmss(Math.max(0, s.remain)),
     metaText: progress(s),
+    showCue: !!(rest && next), cueText: (rest && next && next.cue) || '',
     ...spriteOf(rest ? (next && next.slug) : s.slug),
   };
 }
 
 // 休息完接下来做什么：同一动作还有下一组就是它自己，否则是方案里的下一个动作；都没有就返回 null
 function nextInfo(s, plan) {
-  if (s.blockData && s.set < s.blockData.sets) return { slug: s.slug, name: s.move.name };
+  if (s.blockData && s.set < s.blockData.sets) return { slug: s.slug, name: s.move.name, cue: s.move.cue };
   const next = plan.blocks[s.block + 1];
-  return next ? { slug: next.slug, name: MOVES[next.slug].name } : null;
+  return next ? { slug: next.slug, name: MOVES[next.slug].name, cue: MOVES[next.slug].cue } : null;
 }

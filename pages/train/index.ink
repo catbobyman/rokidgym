@@ -12,13 +12,13 @@ import { trainView } from '../../rules/train-view.js';
 import { speak, stop } from '../../platform/speech.js';
 import { currentPlan } from '../../platform/appstate.js';
 
-// 跟练页：三个位置固定。第一行「现在的事  ▶操作  ◀退出」，中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画，
-// 最后一行是暗的进度。四个状态都占这三个位置，人记住一次位置就够。
-// 语音是主角：会话给什么口令就念什么。屏幕只负责被扫一眼，训练中不显示发力要点。
-// 眼镜：单击暂停/继续，双击回首页。手机：点第一行的 ▶暂停 ◀退出。
+// 跟练页：三个位置固定。第一行「现在的事  ▶暂停  ◀退出」，休息时在它下面多一行下一个动作的发力要点；
+// 中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画；最后一行是暗的进度，右边是「跳过」「倒退」。
+// 三个操作（决策在 rules/session.js 的 trainKey）：单击暂停/继续，向前滑跳过，向后滑倒退，双击退出。手机上点对应的文字。
+// 语音是主角：会话给什么口令就念什么。屏幕只负责被扫一眼。
 export default {
   data: { title: '', toggleText: '', showToggle: true, showExit: true, showTimer: true, phaseLabel: '', timerText: '', metaText: '',
-    spriteCls: 'sprite hidden', spriteStyle: '' },
+    showCue: false, cueText: '', showNav: true, spriteCls: 'sprite hidden', spriteStyle: '' },
 
   onLoad() {
     this.plan = currentPlan() || PLANS[0];          // 首页点「开始」时存下的方案；直接打开本页时用第一套内置方案
@@ -59,18 +59,32 @@ export default {
 
   apply() { this.setData(trainView(this.session.snapshot(), this.plan)); },
 
-  toggle() { this.say(this.session.state.paused ? this.session.resume() : this.session.pause()); },
-  exit() { wx.navigateBack(); },
+  // 四个动作，镜腿键和手机点按走同一套（决策在 rules/session.js 的 trainKey，看会话处在什么状态）
+  toggle() { this.say(this.session.state.paused ? this.session.resume() : this.session.pause()); },   // 单击：暂停 / 继续
+  skip() { this.say(this.session.skip()); },                                                          // 向前滑：跳过这一组，或跳过休息
+  back() { this.say(this.session.back()); },                                                          // 向后滑：回到上一组重做
+  exit() { wx.navigateBack(); },                                                                      // 双击，或做完之后的「返回」
 
-  // 手机：点第一行右边的两个提示
-  tapToggle() { this.toggle(); },
+  act(code) {
+    const a = trainKey(this.session.state, code);
+    if (a === 'toggle') this.toggle();
+    else if (a === 'skip') this.skip();
+    else if (a === 'back') this.back();
+    else if (a === 'exit') this.exit();
+    return a;
+  },
+
+  // 手机：点第一行的「▶暂停」「◀退出」，点最后一行的「跳过」「倒退」。点了做对应操作该做的事
+  tapToggle() { this.act('Enter'); },
   tapExit() { this.exit(); },
+  tapSkip() { this.act('ArrowUp'); },
+  tapBack() { this.act('ArrowDown'); },
 
   onKeyUp(event) {
-    const act = trainKey(event.code);              // 单击 = 暂停/继续，双击 = 退出；其余键不处理也不拦
-    if (!act) return;
+    const a = trainKey(this.session.state, event.code);
+    if (!a) return;                                // 不处理的键不拦
     event.preventDefault();
-    if (act === 'toggle') this.toggle(); else this.exit();
+    this.act(event.code);
   },
 };
 </script>
@@ -85,6 +99,8 @@ export default {
       </view>
     </view>
 
+    <text class="cue" ink:if="{{showCue}}">{{cueText}}</text>
+
     <view class="mid">
       <view class="mid-left">
         <text class="phase" ink:if="{{showTimer}}">{{phaseLabel}}</text>
@@ -93,26 +109,39 @@ export default {
       <view class="{{spriteCls}}" style="{{spriteStyle}}"></view>
     </view>
 
-    <text class="meta">{{metaText}}</text>
+    <view class="foot">
+      <text class="meta">{{metaText}}</text>
+      <view class="nav" ink:if="{{showNav}}">
+        <view class="navtap" bindtap="tapSkip"><text class="navtxt">跳过 ›</text></view>
+        <view class="navtap" bindtap="tapBack"><text class="navtxt">‹ 倒退</text></view>
+      </view>
+    </view>
   </view>
 </page>
 
 <style>
-/* 三个亮度：倒计时和操作提示全亮；动作名六成；标签和进度三成五。字号：倒计时 48，动作名 24，操作 20，标签 14。
+/* 三个亮度：倒计时、「训练 / 休息」和操作提示全亮；动作名和要点六成；进度三成五。
+   字号：倒计时 48，「训练 / 休息」24 粗体，动作名 22，操作 20，要点 18，进度和跳过倒退 14。
    平台事实（2026-12-02 模拟器实测）：竖排的弹性容器默认把子元素「按内容收缩、水平居中」。
    所以每个竖排容器都显式写 align-items: stretch，每个该占满一行的元素都显式写 width: 100%。 */
 .root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; padding: 24px 24rpx 20px; box-sizing: border-box; background: #000; color: #40FF5E; }   /* 横向用 rpx：屏幕宽 = 480rpx，全彩眼镜 448 宽时自动缩小 */
 .hdr { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
-.title { display: block; font-size: 24px; line-height: 32px; opacity: 0.6; }
+.title { display: block; font-size: 22px; line-height: 30px; opacity: 0.6; }   /* 动作名：比原来小一点 */
 .acts { display: flex; flex-direction: row; }
 .tap { margin-left: 16rpx; padding: 6px 0; }
 .act { display: block; font-size: 20px; line-height: 24px; }
 /* 中间一排：左边倒计时（固定宽度），右边示范动画。动画隐藏时左边位置不变 */
 .mid { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
 .mid-left { display: flex; flex-direction: column; align-items: flex-start; width: 200rpx; }   /* 倒计时一栏 200rpx + 动画 200px，在 448 宽的全彩眼镜上也放得下 */
-.phase { display: block; font-size: 14px; line-height: 20px; opacity: 0.35; }
+/* 「训练」「休息」是当前状态的标题：大、亮、粗。小陈 2026-12-02 要求比原来更显眼 */
+.phase { display: block; font-size: 24px; line-height: 30px; font-weight: bold; }
 .timer { display: block; font-size: 48px; line-height: 56px; font-weight: bold; }
-.meta { display: block; width: 100%; font-size: 14px; line-height: 20px; opacity: 0.35; }
+.cue { display: block; width: 100%; font-size: 18px; line-height: 24px; opacity: 0.6; margin-top: 4px; }   /* 休息时才显示：下一个动作的发力要点 */
+.foot { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
+.meta { display: block; font-size: 14px; line-height: 20px; opacity: 0.35; }
+.nav { display: flex; flex-direction: row; }
+.navtap { margin-left: 16rpx; padding: 6px 0; }
+.navtxt { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
 /* 示范动画：元素尺寸等于素材一帧的原始尺寸（200），只用 background-position 逐帧挪。元素比帧小会每步错位，画面发抖 */
 .sprite { width: 200px; height: 200px; background-repeat: no-repeat; background-position: 0 0; }
 .sprite.hidden { display: none; }

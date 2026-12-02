@@ -29,7 +29,7 @@ const p = createSession(plan, { moves: MOVES }); p.start(); let t2 = Date.now();
 console.assert(p.pause()[0].type === 'pause', '暂停要发 pause 事件');
 t2 += 5000; const e1 = p.tick(t2);
 console.assert(e1.length === 0 && p.snapshot().remain === 3, '暂停期间不掉秒');
-console.assert(p.resume()[0].type === 'resume', '继续要发 resume 事件');
+console.assert(p.resume(t2)[0].type === 'resume', '继续要发 resume 事件');   // 传入模拟时钟，不依赖真实时间，测试才稳定
 t2 += 1000; p.tick(t2);
 console.assert(p.snapshot().remain === 2, '恢复后每秒减 1，从暂停点接上');
 
@@ -43,10 +43,98 @@ const z = createSession(plan, { moves: MOVES }); z.start(); let t4 = Date.now();
 t4 += 12000; const ez = z.tick(t4);
 console.assert(ez.filter(e => e.type === 'announce').length <= 1, '补算只播最后一条: ' + ez.filter(e => e.type === 'announce').length);
 
-// 跟练页的镜腿键决策（页面和测试用同一份）：单击 = 暂停/继续，双击 = 退出（回首页，不退出智能体）
-console.assert(trainKey('Enter') === 'toggle' && trainKey('Backspace') === 'exit', '单击 = 暂停/继续，双击 = 退出');
-// 其余的键（含前后滑）跟练页不处理，页面也就不拦
-for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Whatever']) console.assert(trainKey(k) === null, '跟练页不处理的键: ' + k);
+// ---- 跟练页的三个操作（页面和测试用同一份决策）：单击 = 暂停/继续，向前滑 = 跳过，向后滑 = 倒退，双击 = 退出 ----
+const W = { phase: 'work', paused: false }, R = { phase: 'rest', paused: false };
+console.assert(trainKey(W, 'Enter') === 'toggle' && trainKey(R, 'Enter') === 'toggle', '单击在任何时候都是暂停，休息时也是');
+console.assert(trainKey({ phase: 'work', paused: true }, 'Enter') === 'toggle' && trainKey({ phase: 'rest', paused: true }, 'Enter') === 'toggle', '暂停中单击 = 继续');
+console.assert(trainKey(W, 'ArrowUp') === 'skip' && trainKey(R, 'ArrowUp') === 'skip', '向前滑 = 跳过（训练中跳过这一组，休息中跳过休息）');
+console.assert(trainKey(W, 'ArrowDown') === 'back' && trainKey(R, 'ArrowDown') === 'back', '向后滑 = 倒退');
+console.assert(trainKey(W, 'Backspace') === 'exit' && trainKey(R, 'Backspace') === 'exit', '双击 = 退出');
+console.assert(trainKey({ phase: 'work', paused: true }, 'ArrowUp') === null && trainKey({ phase: 'rest', paused: true }, 'ArrowDown') === null, '暂停中滑动不响应');
+console.assert(trainKey({ phase: 'done', done: true, paused: false }, 'Enter') === 'exit', '完成后单击 = 返回');
+console.assert(trainKey({ phase: 'done', done: true, paused: false }, 'ArrowUp') === null && trainKey({ phase: 'done', done: true, paused: false }, 'ArrowDown') === null, '完成后滑动不响应');
+for (const k of ['ArrowLeft', 'ArrowRight', 'Whatever']) console.assert(trainKey(W, k) === null, '跟练页不处理的键: ' + k);
+
+// ---- 跳过休息 ----
+const k = createSession(plan, { moves: MOVES }); k.start(); let t5 = Date.now();
+for (let i = 0; i < 3; i++) { t5 += 1000; k.tick(t5); }          // 第 1 组做完，进入休息
+console.assert(k.snapshot().phase === 'rest' && k.snapshot().remain === 2, '第 1 组 3 秒后进入休息，休息 2 秒');
+t5 += 1000; k.tick(t5);
+console.assert(k.snapshot().remain === 1, '休息过了 1 秒，还剩 1 秒');
+t5 += 30000;                                                    // 假设这 30 秒里定时器没跑（页面被切走），用户一回来就向前滑
+const ek = k.skip(t5);
+console.assert(k.snapshot().phase === 'work' && k.snapshot().remain === 3 && k.snapshot().set === 2, '休息时跳过：立刻开始下一组，计时回到 3 秒');
+console.assert(ek.length === 1 && ek[0].type === 'announce' && ek[0].text === '第2组，A，3秒。a1', '跳过时播下一组的开始口令: ' + JSON.stringify(ek));
+t5 += 1000; k.tick(t5);
+console.assert(k.snapshot().remain === 2 && k.snapshot().set === 2, '跳过之后下一组每秒减 1；跳过之前积压的时间不会算到新的一组头上: ' + JSON.stringify(k.snapshot()));
+
+// ---- 跳过当前这一组 ----
+const w = createSession(plan, { moves: MOVES }); w.start(); let tw = Date.now();
+tw += 1000; w.tick(tw);
+const ew = w.skip(tw);
+console.assert(w.snapshot().phase === 'rest' && w.snapshot().remain === 2 && w.snapshot().doneSets === 1, '训练中向前滑：这一组不做了，进入休息，进度算它完成');
+console.assert(ew.length === 1 && ew[0].text === '休息2秒。接下来是下一组A', '跳过这一组时播休息预告: ' + JSON.stringify(ew));
+tw += 1000; w.tick(tw);
+console.assert(w.snapshot().remain === 1, '跳进来的休息每秒减 1');
+// 最后一组向前滑：直接完成
+const w2 = createSession(plan, { moves: MOVES }); w2.start(); let tw2 = Date.now();
+for (let i = 0; i < 10 && !w2.state.done; i++) { tw2 += 1000; w2.tick(tw2); }
+console.assert(w2.snapshot().phase === 'work' && w2.snapshot().block === 1, '走到最后一个动作的第 1 组: ' + JSON.stringify(w2.snapshot().phase));
+const ew2 = w2.skip(tw2);
+console.assert(w2.snapshot().done && ew2.length === 1 && ew2[0].text === '训练完成，共3组。', '最后一组向前滑 = 直接完成: ' + JSON.stringify(ew2));
+// 暂停时不能跳
+const kp = createSession(plan, { moves: MOVES }); kp.start();
+kp.pause();
+console.assert(kp.skip().length === 0 && kp.snapshot().phase === 'work' && kp.snapshot().paused, '暂停中不能跳过');
+
+// ---- 倒退 ----
+// 休息中向后滑：重做刚做完的那一组
+const b1 = createSession(plan, { moves: MOVES }); b1.start(); let tb = Date.now();
+for (let i = 0; i < 3; i++) { tb += 1000; b1.tick(tb); }
+console.assert(b1.snapshot().phase === 'rest' && b1.snapshot().doneSets === 1, '先进入第 1 组后的休息');
+tb += 30000;                                                    // 假设这 30 秒里定时器没跑（页面被切走），用户一回来就向后滑
+const eb1 = b1.back(tb);
+console.assert(b1.snapshot().phase === 'work' && b1.snapshot().set === 1 && b1.snapshot().remain === 3 && b1.snapshot().doneSets === 0, '休息中向后滑：回到刚做完的那一组，从头做，进度退回去');
+console.assert(eb1.length === 1 && eb1[0].text === '第1组，A，3秒。a1', '倒退时播这一组的开始口令: ' + JSON.stringify(eb1));
+tb += 1000; b1.tick(tb);
+console.assert(b1.snapshot().remain === 2, '倒退回来的这一组每秒减 1；倒退之前积压的时间不会算到它头上');
+// 训练中向后滑：回到上一组，从头做（跨动作也一样）
+const b2 = createSession(plan, { moves: MOVES }); b2.start(); let tb2 = Date.now();
+for (let i = 0; i < 6 && !b2.state.done; i++) { tb2 += 1000; b2.tick(tb2); }   // 3 + 休 2 + 1：第 2 组做了 1 秒
+console.assert(b2.snapshot().set === 2 && b2.snapshot().phase === 'work', '正在做第 2 组');
+b2.back(tb2);
+console.assert(b2.snapshot().set === 1 && b2.snapshot().phase === 'work' && b2.snapshot().remain === 3 && b2.snapshot().doneSets === 0, '训练中向后滑：回到上一组从头做');
+tb2 += 1000; b2.tick(tb2);
+console.assert(b2.snapshot().remain === 2, '倒退回来的这一组每秒减 1，之前的时间不算到它头上');
+// 第 1 组向后滑：没有上一组，什么都不发生
+const b3 = createSession(plan, { moves: MOVES }); b3.start();
+console.assert(b3.back().length === 0 && b3.snapshot().set === 1 && b3.snapshot().phase === 'work' && b3.snapshot().remain === 3, '第 1 组向后滑：没有上一组，什么都不发生');
+// 跨动作：在做 B 的第 1 组时向后滑，回到 A 的最后一组
+const b4 = createSession(plan, { moves: MOVES }); b4.start(); let tb4 = Date.now();
+for (let i = 0; i < 11 && !b4.state.done; i++) { tb4 += 1000; b4.tick(tb4); }   // 10 秒后进入 B
+console.assert(b4.snapshot().block === 1 && b4.snapshot().phase === 'work', '正在做 B: ' + JSON.stringify([b4.snapshot().block, b4.snapshot().phase]));
+b4.back(tb4);
+console.assert(b4.snapshot().block === 0 && b4.snapshot().set === 2 && b4.snapshot().phase === 'work', '做 B 时向后滑：回到 A 的最后一组');
+// 暂停时不能倒退
+const b5 = createSession(plan, { moves: MOVES }); b5.start(); b5.pause();
+console.assert(b5.back().length === 0 && b5.snapshot().paused, '暂停中不能倒退');
+
+// ---- 最后一组做完直接完成，不再休息 ----
+const f = createSession(plan, { moves: MOVES }); f.start(); let t7 = Date.now(); const fev = []; let prev = 'work';
+for (let i = 0; i < 40 && !f.state.done; i++) { prev = f.state.phase; t7 += 1000; const e = f.tick(t7); fev.push(...e); }
+console.assert(prev === 'work', '结束前一刻一定在训练态，不能是从休息里结束的: ' + prev);
+const fa = fev.filter(e => e.type === 'announce').map(e => e.text);
+console.assert(!fa.some(a => a.includes('最后一个动作完成')), '最后一组之后没有休息，也就没有「最后一个动作完成」这句');
+console.assert(fa.at(-1) === '训练完成，共3组。', '最后一组做完直接播完成: ' + fa.at(-1));
+// 完成之后跳过、倒退、计时都什么都不做
+console.assert(f.skip().length === 0 && f.back().length === 0 && f.tick(t7 + 5000).length === 0 && f.snapshot().done, '完成之后不再响应');
+
+// ---- 休息预告的句式（票里逐字规定）----
+const r = createSession(plan, { moves: MOVES }); r.start(); let t8 = Date.now(); const rev = [];
+for (let i = 0; i < 3; i++) { t8 += 1000; rev.push(...r.tick(t8)); }
+console.assert(rev.some(e => e.text === '休息2秒。接下来是下一组A'), '两组之间的休息预告: ' + JSON.stringify(rev));
+for (let i = 0; i < 6; i++) { t8 += 1000; rev.push(...r.tick(t8)); }     // 休 2 + 第 2 组 3 秒 → 进入换动作的休息
+console.assert(rev.some(e => e.text === '休息2秒。接下来是B'), '换动作的休息预告: ' + JSON.stringify(rev.slice(-3)));
 
 // 放最后：中途打印「全过」的话，后面再有断言失败就自相矛盾
 console.done('session.test.js');

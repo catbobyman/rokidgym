@@ -1,8 +1,8 @@
-// 跟练状态机：纯逻辑，不碰界面和语音。
+// 跟练会话：纯逻辑，不碰界面和语音。
 // 用法: s = createSession(plan, {moves}); ev = s.start(); ev = s.tick()  // 每秒一次
 // tick 返回事件数组 [{type:'announce'|'count'|'pause'|'resume', text}]，由页面决定怎么播。
 // 时间用墙钟补算：页面被切走再回来，一次性把欠的秒数结算掉（每秒一步，不会跳组）。
-// trainKey(code) -> 'toggle' | 'exit' | null：跟练页的镜腿键决策，页面和测试用同一份。
+// trainKey(state, code) -> 'toggle' | 'skip' | 'exit' | null：跟练页的镜腿键决策，页面和测试用同一份。
 
 // 一次 tick 推进多步时（页面切走后补算），只保留最后一条播报，避免语音队列积压
 function compact(events) {
@@ -10,9 +10,15 @@ function compact(events) {
   return events.filter(e => e.type !== 'announce' || e === lastAnnounce);
 }
 
-// 跟练页的镜腿键决策：单击 = 暂停/继续，双击 = 退出（回首页，不退出智能体）。其余键不处理，页面也不拦。
-export function trainKey(code) {
+// 跟练页的三个操作（页面和测试用同一份决策）：
+//   单击 = 暂停/继续，向前滑 = 跳过，向后滑 = 倒退，双击 = 退出（回首页，不退出智能体）。做完之后单击 = 返回。
+// 暂停中只认单击（继续）。其余键不处理，页面也不拦。
+export function trainKey(s, code) {
+  if (s.done) return (code === 'Enter' || code === 'Backspace') ? 'exit' : null;
   if (code === 'Enter') return 'toggle';
+  if (s.paused) return null;
+  if (code === 'ArrowUp') return 'skip';
+  if (code === 'ArrowDown') return 'back';
   if (code === 'Backspace') return 'exit';
   return null;
 }
@@ -25,27 +31,58 @@ export function createSession(plan, opts) {
   const cur = () => blocks[s.block];
   const push = (type, text) => s._events.push({ type, text });
 
+  const totalSets = () => blocks.reduce((a, b) => a + b.sets, 0);
+  const hasNext = () => s.set < cur().sets || s.block < blocks.length - 1;
+
   function sayWork() { push('announce', `第${s.set}组，${name(cur())}，${cur().workSec}秒。${opts.moves[cur().slug].cue}`); }
+  // 休息只在「后面还有下一组或下一个动作」时出现，所以总能说出接下来是什么
   function sayRest() {
-    const next = s.set < cur().sets ? `下一组${name(cur())}` : (blocks[s.block + 1] ? name(blocks[s.block + 1]) : '');
-    push('announce', `休息${cur().restSec}秒。${next ? '接下来是' + next : '最后一个动作完成'}`);
+    const next = s.set < cur().sets ? `下一组${name(cur())}` : name(blocks[s.block + 1]);
+    push('announce', `休息${cur().restSec}秒。接下来是${next}`);
   }
-  // 推进一步：work→rest / rest→下一组或下一动作 / 结束
-  function step() {
-    if (s.phase === 'work') { s.phase = 'rest'; s.remain = cur().restSec; sayRest(); return; }
+  function finish() { s.done = true; s.phase = 'done'; s.remain = 0; push('announce', '训练完成，共' + totalSets() + '组。'); }
+  // 休息结束：下一组，或者下一个动作的第 1 组
+  function startNext() {
     if (s.set < cur().sets) s.set += 1;
-    else if (s.block < blocks.length - 1) { s.block += 1; s.set = 1; }
-    else { s.done = true; s.phase = 'done'; s.remain = 0; push('announce', '训练完成，共' + totalSets() + '组。'); return; }
+    else { s.block += 1; s.set = 1; }
     s.phase = 'work'; s.remain = cur().workSec; sayWork();
   }
-  const totalSets = () => blocks.reduce((a, b) => a + b.sets, 0);
+  // 推进一步。训练完：后面还有就进休息，最后一组做完直接完成，不再休息。休息完：开始下一组。
+  function step() {
+    if (s.phase === 'work') {
+      if (!hasNext()) { finish(); return; }
+      s.phase = 'rest'; s.remain = cur().restSec; sayRest(); return;
+    }
+    startNext();
+  }
   const doneSets = () => blocks.slice(0, s.block).reduce((a, b) => a + b.sets, 0) + (s.set - 1) + (s.phase === 'rest' ? 1 : 0);
 
   return {
     state: s,
     start() { s.lastTick = Date.now(); sayWork(); return s._events.splice(0); },
     pause() { if (!s.done && !s.paused) { s.paused = true; push('pause', ''); } return s._events.splice(0); },
-    resume() { if (s.paused) { s.paused = false; s.lastTick = Date.now(); push('resume', ''); } return s._events.splice(0); },
+    resume(now = Date.now()) { if (s.paused) { s.paused = false; s.lastTick = now; push('resume', ''); } return s._events.splice(0); },
+    // 跳过（向前滑）：休息中 = 立刻开始下一组；训练中 = 这一组不做了，进入休息（最后一组则直接完成）。
+    // 只在没有暂停、没有做完时有效，其余时候什么都不做。
+    skip(now = Date.now()) {
+      if (s.done || s.paused) return [];
+      s.lastTick = now;                       // 新的一段从现在开始计，补算不能把之前的时间算到它头上
+      if (s.phase === 'rest') startNext();
+      else step();
+      return s._events.splice(0);
+    },
+    // 倒退（向后滑）：休息中 = 重做刚做完的那一组；训练中 = 回到上一组从头做。第 1 组没有上一组，什么都不做。
+    back(now = Date.now()) {
+      if (s.done || s.paused) return [];
+      if (s.phase === 'work') {
+        if (s.set > 1) s.set -= 1;
+        else if (s.block > 0) { s.block -= 1; s.set = cur().sets; }
+        else return [];
+      }
+      s.lastTick = now;
+      s.phase = 'work'; s.remain = cur().workSec; sayWork();
+      return s._events.splice(0);
+    },
     tick(now = Date.now()) {
       if (s.done || s.paused || s.lastTick === null) return [];
       let secs = Math.floor((now - s.lastTick) / 1000);
