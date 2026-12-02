@@ -9,7 +9,7 @@ Rokid Spatial Joy 2026 · AI 赛道参赛作品。预设训练方案 + 语音唤
 | 首页 | 我的方案 + 预设方案 + 新建入口 | 眼镜：滑动选择、单击开始；手机：点哪项直接开始 |
 | 动作库 | 45 个动作（动画 + 要点），部位标签 + 动作列表 | 眼镜：滑动切换、单击加入、双击完成；手机：点标签切部位、点列表项加入、点完成返回 |
 | 排课 | 已选动作列表，每行三个数值胶囊 | 眼镜：前后滑选行、左右滑调数值、单击换项、双击保存；手机：点胶囊弹出 −/+、✕ 删行、点保存 |
-| 跟练 | 动作名 / 组数 / 倒计时 / 要点 / 进度（纯文字行）+ 语音播报 | 单击暂停/继续，双击退出 |
+| 跟练 | 动作名 / 组数 / 倒计时 / 要点 / 进度（纯文字行）+ 语音播报 | 单击暂停/继续，双击退出；手机：底行点按暂停/继续、退出 |
 
 语音：动作预告、最后 5 秒读数、组间休息与下一动作预告（`speechSynthesis`）。
 个人方案存 `wx.setStorageSync('myPlans')`，仅本机。
@@ -36,7 +36,7 @@ Rokid Spatial Joy 2026 · AI 赛道参赛作品。预设训练方案 + 语音唤
 ```
 lib/data.js          预设方案 + 部位/难度常量
 lib/moves.js         45 个动作（生成文件）
-lib/session.js       跟练状态机，墙钟补算
+lib/session.js       跟练状态机，墙钟补算；trainKey 是跟练页的按键决策
 lib/gridnav.js       动作库网格导航
 lib/editor.js        排课页调值 + 按键决策（builderKey）+ 保存/删除
 lib/keys.js          镜腿方向键约定（dirOf）
@@ -49,7 +49,7 @@ tools/gen_moves.py   moves.json → lib/moves.js + 动作库页动画 CSS
 tools/mapping.json   动作元数据（名称/部位/难度/要点）
 ```
 
-`inkcheck.test.js` 还查：每个 `.ink` 四段齐全、`this.xxx()` 和 `bindtap` 绑定的方法都定义过、列表项 class 不拼表达式、`display: flex` 都写了 `flex-direction`。
+`inkcheck.test.js` 还查：每个 `.ink` 四段齐全、`this.xxx()` 和 `bindtap` 绑定的方法都定义过、定义了的 `tap*` 触控入口都在模板里绑过（没绑的话手机上点不到）、列表项 class 不拼表达式、`display: flex` 都写了 `flex-direction`。
 页面里的决策逻辑尽量放进 `lib/*.js` 并在 Node 里测；`navflow.test.js` 用的是和页面同一份 `builderKey` / `editor`，只模拟页面层分发。
 
 ## 重新生成素材

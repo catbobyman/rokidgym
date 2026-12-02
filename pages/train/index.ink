@@ -7,12 +7,12 @@
 <script setup>
 import { PLANS } from '../../lib/data.js';
 import { MOVES } from '../../lib/moves.js';
-import { createSession } from '../../lib/session.js';
+import { createSession, trainKey } from '../../lib/session.js';
 
 // 跟练页：纯文字行（参考 Even Workout 眼镜端），无框无动画。语音是主角，屏幕只在需要看一眼时有几行字。
 // 播报策略：announce 用队列顺序播，count(读数) 用 immediate 插队；暂停时 cancel 清空。
 export default {
-  data: { name: '', remain: 0, phaseText: '', set: '', progress: '', timer: '', cue: '' },
+  data: { name: '', remain: 0, phaseText: '', set: '', progress: '', timer: '', cue: '', done: false, btn: '暂停' },
 
   onLoad() {
     const plan = getApp().globalData.plan || PLANS[0];
@@ -72,28 +72,28 @@ export default {
       phaseText: s.done ? '完成' : s.phase === 'rest' ? '跳过休息' : s.paused ? '继续' : '暂停',
       set: s.done ? '' : `第 ${s.doneSets + (s.phase === 'work' ? 1 : 0)}/${s.total} 组`,
       timer: s.done ? '' : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`,
-      progress: s.done ? '完成 · 双击返回' : `进度 ${s.doneSets}/${s.total}`,
+      progress: s.done ? `完成 · 共 ${s.total} 组` : `进度 ${s.doneSets}/${s.total}`,
       cue: s.phase === 'work' && !s.done ? m.cue : '',
+      // 手机点按入口：完成后不再显示暂停；文案只写暂停/继续，如实反映它做的事
+      done: s.done,
+      btn: s.paused ? '继续' : '暂停',
     });
   },
-
-  
 
   toggle() { this.say(this.session.state.paused ? this.session.resume() : this.session.pause()); },
   exit() { wx.navigateBack(); },
 
-  // 手机：点屏幕任意处暂停/继续，底部两个按钮
+  // 手机：底行两个纯文字入口，和镜腿键走同一个 toggle / exit
   tapToggle() { this.toggle(); },
   tapExit() { this.exit(); },
 
   onKeyUp(event) {
-    if (event.code === 'Enter') {              // 单击: 暂停/继续
-      event.preventDefault();
-      this.toggle();
-    } else if (event.code === 'Backspace') {   // 双击: 退出（接管默认返回，避免直接退出智能体）
-      event.preventDefault();
-      this.exit();
-    }
+    // 决策在 lib/session.js 的 trainKey：单击 = 暂停/继续，双击 = 退出；不处理的键不拦，交给系统
+    const act = trainKey(event.code);
+    if (!act) return;
+    event.preventDefault();
+    if (act === 'toggle') this.toggle();
+    else this.exit();
   },
 };
 </script>
@@ -109,7 +109,13 @@ export default {
     <text class="ln big" ink:if="{{timer != ''}}">{{timer}}</text>
     <text class="ln dim" ink:if="{{cue != ''}}">{{cue}}</text>
 
-    <text class="ln meta">{{progress}}</text>
+    <view class="meta">
+      <text>{{progress}}</text>
+      <view class="acts">
+        <view class="k" ink:if="{{done === false}}" bindtap="tapToggle"><text>{{btn}}</text></view>
+        <view class="k" bindtap="tapExit"><text>退出</text></view>
+      </view>
+    </view>
   </view>
 </page>
 
@@ -123,5 +129,8 @@ export default {
 .ln { display: block; font-size: 20px; line-height: 26px; margin-bottom: 10px; }
 .big { font-size: 26px; line-height: 34px; }
 .dim { opacity: 0.6; font-size: 17px; line-height: 22px; }
-.meta { display: block; margin-top: auto; font-size: 16px; line-height: 22px; opacity: 0.55; }
+/* 底行：左边进度，右边是给手机点的两个入口（纯文字、无框；眼镜上就是操作提示）。 */
+.meta { display: flex; flex-direction: row; justify-content: space-between; align-items: center; margin-top: auto; margin-bottom: 10px; font-size: 16px; line-height: 22px; opacity: 0.55; }
+.acts { display: flex; flex-direction: row; }
+.k { padding: 4px 0 4px 16px; }
 </style>

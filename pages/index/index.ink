@@ -35,7 +35,6 @@ export default {
 
   // 触屏（手机）：点哪项就选哪项并开始
   tapRow(e) { this.idx = Number(e.currentTarget.dataset.i); this.refresh(); this.activate(); },
-  tapNew() { this.activate(); },
 
   activate() {
     const r = this.data.rows[this.idx];
