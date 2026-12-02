@@ -12,7 +12,7 @@ import { createSession, trainKey } from '../../lib/session.js';
 // 跟练页：纯文字行（参考 Even Workout 眼镜端），无框无动画。语音是主角，屏幕只在需要看一眼时有几行字。
 // 播报策略：announce 用队列顺序播，count(读数) 用 immediate 插队；暂停时 cancel 清空。
 export default {
-  data: { name: '', remain: 0, phaseText: '', set: '', progress: '', timer: '', cue: '', done: false, btn: '暂停' },
+  data: { name: '', remain: 0, phaseText: '', set: '', progress: '', timer: '', cue: '', done: false, toggleText: '暂停' },
 
   onLoad() {
     const plan = getApp().globalData.plan || PLANS[0];
@@ -67,16 +67,17 @@ export default {
   apply(s) {
     const m = s.move;
     const mm = Math.floor(s.remain / 60), ss = s.remain % 60;
+    const toggleText = s.paused ? '继续' : '暂停';       // 顶部提示和手机入口共用这一个叫法
     this.setData({
       name: m.name,
-      phaseText: s.done ? '完成' : s.phase === 'rest' ? '跳过休息' : s.paused ? '继续' : '暂停',
+      phaseText: s.done ? '完成' : s.phase === 'rest' ? '跳过休息' : toggleText,
       set: s.done ? '' : `第 ${s.doneSets + (s.phase === 'work' ? 1 : 0)}/${s.total} 组`,
       timer: s.done ? '' : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`,
       progress: s.done ? `完成 · 共 ${s.total} 组` : `进度 ${s.doneSets}/${s.total}`,
       cue: s.phase === 'work' && !s.done ? m.cue : '',
-      // 手机点按入口：完成后不再显示暂停；文案只写暂停/继续，如实反映它做的事
+      // 手机点按入口：完成后不再显示；文案如实反映它做的事（休息态点它也是暂停，所以不写「跳过休息」）
       done: s.done,
-      btn: s.paused ? '继续' : '暂停',
+      toggleText,
     });
   },
 
@@ -112,8 +113,8 @@ export default {
     <view class="meta">
       <text>{{progress}}</text>
       <view class="acts">
-        <view class="k" ink:if="{{done === false}}" bindtap="tapToggle"><text>{{btn}}</text></view>
-        <view class="k" bindtap="tapExit"><text>退出</text></view>
+        <view class="tap" ink:if="{{done === false}}" bindtap="tapToggle"><text>{{toggleText}}</text></view>
+        <view class="tap" bindtap="tapExit"><text>退出</text></view>
       </view>
     </view>
   </view>
@@ -132,5 +133,5 @@ export default {
 /* 底行：左边进度，右边是给手机点的两个入口（纯文字、无框；眼镜上就是操作提示）。 */
 .meta { display: flex; flex-direction: row; justify-content: space-between; align-items: center; margin-top: auto; margin-bottom: 10px; font-size: 16px; line-height: 22px; opacity: 0.55; }
 .acts { display: flex; flex-direction: row; }
-.k { padding: 4px 0 4px 16px; }
+.tap { padding: 4px 0 4px 16px; }
 </style>

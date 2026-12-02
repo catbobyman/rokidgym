@@ -36,7 +36,7 @@ Rokid Spatial Joy 2026 · AI 赛道参赛作品。预设训练方案 + 语音唤
 ```
 lib/data.js          预设方案 + 部位/难度常量
 lib/moves.js         45 个动作（生成文件）
-lib/session.js       跟练状态机，墙钟补算；trainKey 是跟练页的按键决策
+lib/session.js       跟练状态机，墙钟补算；trainKey 是跟练页的镜腿键决策
 lib/gridnav.js       动作库网格导航
 lib/editor.js        排课页调值 + 按键决策（builderKey）+ 保存/删除
 lib/keys.js          镜腿方向键约定（dirOf）
