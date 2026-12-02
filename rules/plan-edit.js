@@ -1,6 +1,6 @@
 // 排课页的纯逻辑：选行 / 切换调哪项 / 调数值（带边界）/ 保存 / 按键决策。
 // e.key(code) -> 'library' | 'changed' | null
-import { dirOf } from './keys.js';
+import { dirOf } from './input.js';
 const FIELDS = ['sets', 'workSec', 'restSec'];
 const STEP = { sets: 1, workSec: 5, restSec: 5 };
 const MIN = { sets: 1, workSec: 10, restSec: 0 };
@@ -27,8 +27,14 @@ export function createEditor(draft) {
 
 // 排课页按键决策：双击 = 保存返回（永远优先）；其余交给 editor.key()（空列表 → 'library'）。
 // 返回 'save' | 'library' | 'changed' | null
-export function builderKey(editor, code) {
+export function planKey(editor, code) {
   return code === 'Backspace' ? 'save' : editor.key(code);
+}
+
+// 一套方案练下来大约几分钟：按组数和时长算，四舍五入到整分钟，至少 1 分钟
+export function planMinutes(plan) {
+  const sec = plan.blocks.reduce((a, b) => a + b.sets * (b.workSec + b.restSec), 0);
+  return Math.max(1, Math.round(sec / 60));
 }
 
 // 保存到已存列表：有动作则覆盖/新增，空则删除。返回新列表。

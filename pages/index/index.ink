@@ -5,104 +5,90 @@
 </script>
 
 <script setup>
-import { PLANS } from '../../lib/data.js';
-import { MOVES } from '../../lib/moves.js';
-import { dirOf } from '../../lib/keys.js';
+import { PLANS } from '../../data/plans.js';
+import { loadPlans, hintSeen, bumpHint } from '../../platform/storage.js';
+import { setCurrentPlan } from '../../platform/appstate.js';
+import { homeRows, moveSel, homeAction, homeView } from '../../rules/home.js';
 
-// 首页：方案列表 = 我的方案 + 预设方案 + 新建入口。
-// 镜腿：向前滑 = 下一项，向后滑 = 上一项，单击开始（新建入口则进排课页）。
-// 我的方案单击进编排页修改（编排页里可清空/删除）；预设方案单击直接开练。
+// 首页只回答两件事：今天练什么、怎么开始。所以整屏只有方案列表，一行一套，左边名字、右边时长。
+// 眼镜：向前滑下一行、向后滑上一行、单击开始；双击不处理也不拦，在首页双击就是退出智能体。
+// 手机：点哪行直接开练。
 export default {
-  data: { rows: [], selIdx: 0, hint: '前后滑动选择 · 单击开始' },
+  data: { pos: '', rows: [], showHint: true },
 
   onShow() { this.refresh(); },
 
-  load() {
-    const mine = wx.getStorageSync('myPlans') || [];
-    const all = [...mine.map(p => ({ ...p, mine: true })), ...PLANS];
-    const rows = all.map((p, i) => {
-      const sets = p.blocks.reduce((a, b) => a + b.sets, 0);
-      const sec = p.blocks.reduce((a, b) => a + b.sets * (b.workSec + b.restSec), 0);
-      return { id: p.id, name: p.name, mine: !!p.mine, _idx: i,
-        desc: p.blocks.map(b => MOVES[b.slug].name).join(' · '),
-        meta: `${Math.max(1, Math.round(sec / 60))} 分钟 · ${sets} 组` };
-    });
-    rows.push({ id: '__new', name: '+ 新建方案', desc: '从动作库挑动作，自己定组数和时长', meta: '', mine: false });
-    rows.push({ id: '__sync', name: '同步测试', desc: '验证手机存的方案眼镜能否读到', meta: '', mine: false });
-    this.all = all;
-    return rows.map((r, i) => ({ ...r, _plan: all[i] }));
+  // 行的顺序和内容都在 rules/home.js 里定：自己排的在前，内置的在后
+  rows() { return homeRows({ mine: loadPlans(), builtin: PLANS }); },
+
+  refresh() {
+    this.sel = moveSel(this.sel || 0, 0, this.rows().length);   // 方案变少时，把选中拉回范围内
+    this.setData(homeView(this.rows(), this.sel, hintSeen('home') < 3));
   },
 
-  // 触屏（手机）：点哪项就选哪项并开始
-  tapRow(e) { this.idx = Number(e.currentTarget.dataset.i); this.refresh(); this.activate(); },
-
-  activate() {
-    const r = this.data.rows[this.idx];
-    if (!r) return;
-    if (r.id === '__sync') { wx.navigateTo({ url: '/pages/synctest/index' }); return; }
-    if (r.id === '__new') {
-      getApp().globalData.draft = { id: 'mine-' + Date.now(), name: '我的方案 ' + new Date().toLocaleDateString(), blocks: [] };
-      wx.navigateTo({ url: '/pages/builder/index' }); return;
-    }
-    if (r.mine) {
-      getApp().globalData.draft = JSON.parse(JSON.stringify(r._plan));
-      wx.navigateTo({ url: '/pages/builder/index' }); return;
-    }
-    getApp().globalData.plan = this.all[this.idx];
+  start() {
+    const row = this.rows()[this.sel];
+    if (!row) return;
+    setCurrentPlan(row.plan);
     wx.navigateTo({ url: '/pages/train/index' });
   },
 
-  refresh() {
-    this.idx = Math.min(this.idx || 0, this.data.rows.length - 1 || 0);
-    const rows = this.load();
-    const seen = wx.getStorageSync('hint.index') || 0;
-    this.setData({ rows, selIdx: this.idx, tipCls: seen >= 3 ? 'tip hide' : 'tip', hint: '滑动选择 · 单击开始' });
-  },
+  // 手机：点哪行就开练哪行
+  tapRow(e) { this.sel = Number(e.currentTarget.dataset.i); this.start(); },
 
   onKeyUp(event) {
-    const c = event.code;
-    const seen = wx.getStorageSync('hint.index') || 0;
-    if (seen < 3) { wx.setStorageSync('hint.index', seen + 1); if (this.data.tipCls !== 'tip hide') this.setData({ tipCls: 'tip hide' }); }
-    const n = this.data.rows.length;
-    const d = dirOf(c);
-    if (d) { event.preventDefault(); this.idx = (this.idx + d + n) % n; this.refresh(); }   // 向前滑 = 下一项
-    else if (c === 'Enter') { event.preventDefault(); this.activate(); }                   // 和触屏走同一个 activate，不另抄一份
+    const act = homeAction(event.code);
+    if (!act) return;                       // 不处理的键（双击）不拦，交给系统
+    event.preventDefault();
+    if (act === 'start') { this.start(); return; }
+    this.sel = moveSel(this.sel, act === 'next' ? 1 : -1, this.rows().length);
+    if (hintSeen('home') < 3) bumpHint('home');
+    this.refresh();
   },
 };
 </script>
 
 <page>
   <view class="root">
-    <view class="hdr"><text>跟练教练</text><text class="r">{{rows.length}} 个方案</text></view>
-    <scroll-view scroll-y class="list">
+    <view class="hdr">
+      <text class="title">跟练教练</text>
+      <text class="pos">{{pos}}</text>
+    </view>
+
+    <view class="list">
       <view ink:for="{{rows}}" ink:key="id" class="row" data-i="{{index}}" bindtap="tapRow">
-        <view class="bar" ink:if="{{selIdx === index}}"></view>
-        <view class="row-inner" ink:if="{{selIdx === index}}">
-          <view class="t2"><text class="t">{{item.name}}</text><text class="s">{{item.meta}}</text></view>
-          <text class="s">{{item.desc}}</text>
-        </view>
-        <view class="row-dim" ink:if="{{selIdx !== index}}">
-          <view class="t2"><text class="t">{{item.name}}</text><text class="s">{{item.meta}}</text></view>
-        </view>
+        <text class="mark">{{item.mark}}</text>
+        <text class="name-on" ink:if="{{item.sel}}">{{item.name}}</text>
+        <text class="name-off" ink:if="{{item.off}}">{{item.name}}</text>
+        <text class="dur-on" ink:if="{{item.sel}}">{{item.duration}}</text>
+        <text class="dur-off" ink:if="{{item.off}}">{{item.duration}}</text>
       </view>
-    </scroll-view>
-    <text class="{{tipCls}}">{{hint}}</text>
+    </view>
+
+    <text class="hint" ink:if="{{showHint}}">向前滑选择 · 单击开始</text>
   </view>
 </page>
 
 <style>
-.root { display: flex; flex-direction: column; height: 100vh; padding: 28px 16px 18px; box-sizing: border-box; background: #000; color: #40FF5E; max-width: 480px; margin: 0 auto; }
-.hdr { display: flex; flex-direction: row; justify-content: space-between; font-size: 12px; line-height: 16px; opacity: 0.55; margin-bottom: 10px; }
-.r { display: block; }
-.list { flex: 1; min-height: 0; }
-/* ink:for 的项 class 必须写死（AIUI 校验规则），所以边框和亮度放在子元素上：选中 = 粗框全亮 + 左侧亮条，其余 = 细框暗 */
-.row { position: relative; margin-bottom: 6px; }
-.bar { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #40FF5E; border-radius: 10px 0 0 10px; }
-.row-inner { display: flex; flex-direction: column; border: 2px solid #40FF5E; border-radius: 10px; padding: 5px 11px; }
-.row-dim { display: flex; flex-direction: column; border: 1px solid #40FF5E; border-radius: 10px; padding: 6px 12px; opacity: 0.32; }
-.t2 { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; }
-.t { display: block; font-size: 14px; line-height: 20px; }
-.s { display: block; font-size: 11px; line-height: 15px; opacity: 0.7; margin-top: 2px; }
-.tip { display: block; font-size: 11px; line-height: 15px; opacity: 0.5; text-align: center; margin-top: 8px; }
-.tip.hide { display: none; }
+/* 眼镜端的视觉语言，所有页面通用：
+   三档亮度：当前内容全亮；标题和位置指示六成；其余内容和提示三成五。
+   三档字号：主要内容 24，次要内容 20，标签和提示 14。行高 50。左右留白 24。没有框，没有线。 */
+/* 平台事实（2026-12-02 模拟器实测）：竖排的弹性容器默认把子元素「按内容收缩、水平居中」，不是网页的撑满。
+   所以每个竖排容器都显式写 align-items: stretch，每个该占满一行的元素都显式写 width: 100%。
+   横向尺寸一律用 rpx（平台文档：屏幕宽 = 480rpx）。单色绿眼镜上 1rpx 就是 1px；全彩眼镜只有 448 宽，横向会自动缩到 93%，不会溢出。
+   字号和纵向尺寸用 px。 */
+.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; padding: 20px 24rpx 16px; box-sizing: border-box; background: #000; color: #40FF5E; }
+.hdr { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; width: 100%; }
+.title { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
+.pos { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
+/* 列表在标题和提示之间垂直居中。方案不超过一屏时这样最稳；超过一屏的滚动归票 04 */
+.list { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
+.row { display: flex; flex-direction: row; align-items: center; width: 100%; height: 50px; }
+.mark { display: block; width: 34rpx; font-size: 20px; line-height: 50px; }
+/* 两栏：名字占剩下的宽度，时长固定宽度靠右。两栏宽度都写死，不依赖平台的伸展行为 */
+.name-on { display: block; flex: 1; width: 250rpx; font-size: 24px; line-height: 50px; font-weight: bold; }
+.name-off { display: block; flex: 1; width: 250rpx; font-size: 24px; line-height: 50px; opacity: 0.35; }
+.dur-on { display: block; width: 148rpx; text-align: right; font-size: 20px; line-height: 50px; }
+.dur-off { display: block; width: 148rpx; text-align: right; font-size: 20px; line-height: 50px; opacity: 0.35; }
+.hint { display: block; width: 100%; font-size: 14px; line-height: 20px; opacity: 0.35; margin-top: 8px; }
 </style>

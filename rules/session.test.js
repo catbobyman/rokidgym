@@ -1,5 +1,5 @@
-// 状态机自检：node lib/session.test.js
-require('./tap.js');
+// 跟练会话自检：node rules/session.test.js
+require('../tests/tap.js');
 const { createSession, trainKey } = require('./session.js');
 const MOVES = { a: { name: 'A', cue: 'a1' }, b: { name: 'B', cue: 'b1' } };
 const plan = { blocks: [{ slug: 'a', sets: 2, workSec: 3, restSec: 2 }, { slug: 'b', sets: 1, workSec: 2, restSec: 1 }] };
@@ -49,4 +49,4 @@ console.assert(trainKey('Enter') === 'toggle' && trainKey('Backspace') === 'exit
 for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Whatever']) console.assert(trainKey(k) === null, '跟练页不处理的键: ' + k);
 
 // 放最后：中途打印「全过」的话，后面再有断言失败就自相矛盾
-console.log('session.test.js: all asserts passed');
+console.done('session.test.js');

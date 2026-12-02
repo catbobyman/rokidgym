@@ -1,7 +1,7 @@
-require('./tap.js');
-// 页面交互逻辑自检：node lib/pages.test.js
-const { createGridNav } = require('./gridnav.js');
-const { dirOf } = require('./keys.js');
+require('../tests/tap.js');
+// 浏览规则自检：node rules/navigation.test.js
+const { createGridNav } = require('./navigation.js');
+const { dirOf } = require('./input.js');
 console.assert(dirOf('ArrowUp') === 1 && dirOf('ArrowRight') === 1 && dirOf('ArrowDown') === -1 && dirOf('ArrowLeft') === -1 && dirOf('Enter') === 0,
   '向前滑 / 右 = 下一项，向后滑 / 左 = 上一项，其他键 = 0');
 
@@ -21,4 +21,4 @@ nav.step(-1); console.assert(at() === '全身·中等·2', '退到上一难度�
 for (let i = 0; i < 9; i++) nav.step(-1); console.assert(at() === '腿·中等·2', '连退 9 步: ' + at());
 for (let i = 0; i < 40; i++) nav.step(-1); console.assert(at() === '肩·入门·0', '一路退到网格最前，多退的步不动: ' + at());
 
-console.log('pages.test.js: all asserts passed');
+console.done('navigation.test.js');

@@ -6,19 +6,19 @@ Rokid Spatial Joy 2026 · AI 赛道参赛作品。预设训练方案 + 语音唤
 
 | 页面 | 内容 | 镜腿操作 |
 |---|---|---|
-| 首页 | 我的方案 + 预设方案 + 新建入口 | 眼镜：滑动选择、单击开始；手机：点哪项直接开始 |
+| 首页 | 我的方案 + 预设方案 + 自己排入口 | 眼镜：滑动选择、单击开始；手机：点哪项直接开始 |
 | 动作库 | 45 个动作（动画 + 要点），部位标签 + 动作列表 | 眼镜：滑动切换、单击加入、双击完成；手机：点标签切部位、点列表项加入、点完成返回 |
 | 排课 | 已选动作列表，每行三个数值胶囊 | 眼镜：前后滑选行、左右滑调数值、单击换项、双击保存；手机：点胶囊弹出 −/+、✕ 删行、点保存 |
-| 跟练 | 动作名 / 组数 / 倒计时 / 要点 / 进度（纯文字行）+ 语音播报 | 单击暂停/继续，双击退出；手机：底行点按暂停/继续、退出 |
+| 跟练 | 动作名 / 组数 / 倒计时 / 要点 / 进度（纯文字行）+ 语音播报 | 单击暂停/继续，双击退出；手机：点顶部的「▶暂停」「◀退出」 |
 
-语音：动作预告、最后 5 秒读数、组间休息与下一动作预告（`speechSynthesis`）。
-个人方案存 `wx.setStorageSync('myPlans')`，仅本机。
+语音：动作预告、最后 5 秒读数、组间休息与下一动作预告，走 `platform/speech.js`。
+个人方案存在本机，走 `platform/storage.js`。
 
 ## 双输入（手机触屏 + 眼镜镜腿）
 
 同一页面同时绑两套操作，谁在用就走谁的路，**不判断设备类型**（眼镜无触屏 → `bindtap` 不触发；手机无镜腿 → `onKeyUp` 不触发）：
 - 手机：点列表项选择、点胶囊弹出 −/+、点按钮保存；列表用 `scroll-view` 滚动
-- 眼镜：向前滑 = 下一项，向后滑 = 上一项，单击确认，双击返回。方向只由 `lib/keys.js` 的 `dirOf()` 决定，要反过来只改那一个文件
+- 眼镜：向前滑 = 下一项，向后滑 = 上一项，单击确认，双击返回。方向只由 `rules/input.js` 的 `dirOf()` 决定，要反过来只改那一个文件
 - 布局用 flex 自适应，眼镜 480×352 和手机尺寸都能正常显示
 
 ## AIUI CSS 注意（已踩的坑）
@@ -33,24 +33,48 @@ Rokid Spatial Joy 2026 · AI 赛道参赛作品。预设训练方案 + 语音唤
 
 ## 结构
 
+完整的目录和调用规矩见 `docs/skeleton.md`。一句话：按性质分，`pages` 是界面，`rules` 是规则，`platform` 是平台接口，`data` 是数据。
+
 ```
-lib/data.js          预设方案 + 部位/难度常量
-lib/moves.js         45 个动作（生成文件）
-lib/session.js       跟练状态机，墙钟补算；trainKey 是跟练页的镜腿键决策
-lib/gridnav.js       动作库网格导航
-lib/editor.js        排课页调值 + 按键决策（builderKey）+ 保存/删除
-lib/keys.js          镜腿方向键约定（dirOf）
-lib/tap.js           测试兜底：断言失败以非 0 退出
-lib/*.test.js        for t in inkcheck session pages editor navflow; do node lib/$t.test.js || break; done
-pages/index|library|builder|train|synctest/
-assets/*.png         雪碧图：16 帧单行，200×200/帧，纯黑底绿色小人
-tools/make_sheets.py 源视频 → 雪碧图（MediaPipe 骨架重绘），--only a,b 指定动作
-tools/gen_moves.py   moves.json → lib/moves.js + 动作库页动画 CSS
-tools/mapping.json   动作元数据（名称/部位/难度/要点）
+pages/index/          首页：方案列表（纯文字，选中行带 ▶）
+pages/train/          跟练页：三个固定位置（现在的事加操作 / 最大的倒计时 / 进度）
+pages/fonttest/       字体实验页，临时的，结论出来后删
+                      其余屏幕（动作库、排课、同步测试）删除重做中，做完一屏加一屏
+rules/home.js        首页的规则：方案怎么排、每行写什么、选中怎么移、按键干什么
+rules/train-view.js  跟练页的规则：把会话快照翻译成四个状态要显示的字段
+rules/session.js      跟练会话，墙钟补算；trainKey 是跟练页的操作 → 动作
+rules/plan-edit.js    排课页调值 + 按键决策（planKey）+ 保存/删除
+rules/navigation.js   动作库网格导航
+rules/input.js        镜腿方向约定（dirOf）
+rules/*.test.js       规则的测试，放在被测的规则旁边
+platform/storage.js   本机存储：个人方案、提示显示次数
+platform/account.js   账号级存储（同步测试页在用，跨设备读取未实测）
+platform/speech.js    让眼镜说话、停
+platform/appstate.js  页面之间共享的状态：当前方案、草稿
+data/moves.js         45 个动作（生成文件）
+data/plans.js         内置方案 + 部位/难度常量
+tests/pages-structure.test.js  查页面结构、三条禁令
+tests/flow.test.js    查页面之间的跳转流
+tests/platform.test.js          查平台接口在假的平台上的行为
+tests/tap.js          测试兜底：断言失败以非 0 退出
+assets/*.png          雪碧图：16 帧单行，200×200/帧，纯黑底绿色小人
+assets/fonts/         像素字体 Fusion Pixel 12px（开源 OFL），裁剪到只含界面用到的字，约 60KB
+tools/make_sheets.py  源视频 → 雪碧图（MediaPipe 骨架重绘），--only a,b 指定动作
+tools/gen_moves.py    moves.json → data/moves.js + 动作库页动画 CSS
+tools/subset_font.py  把像素字体裁剪到只含界面用到的字；界面文字变了要重跑
+tools/mapping.json    动作元数据（名称/部位/难度/要点）
 ```
 
-`inkcheck.test.js` 还查：每个 `.ink` 四段齐全、`this.xxx()` 和 `bindtap` 绑定的方法都定义过、定义了的 `tap*` 触控入口都在模板里绑过（没绑的话手机上点不到）、列表项 class 不拼表达式、`display: flex` 都写了 `flex-direction`。
-页面里的决策逻辑尽量放进 `lib/*.js` 并在 Node 里测；`navflow.test.js` 用的是和页面同一份 `builderKey` / `editor`，只模拟页面层分发。
+全项目只有 `platform/` 调用平台的存储、语音、全局对象和账号接口；页面只通过它，页面跳转留在页面里；`rules` 和 `data` 不碰平台功能，也不导入 `platform/` 和页面。这三条在 `tests/pages-structure.test.js` 里查，违反了测试就报错。
+页面里的决策逻辑放进 `rules/*.js` 并在 Node 里测；`tests/flow.test.js` 用的是和页面同一份 `planKey` / `plan-edit` / `platform`，只把平台本身换成假的。
+
+## 自检
+
+```
+npm test
+```
+
+八个测试文件全过、退出码为 0 才算过。UI 改动只在 AIUI Studio 模拟器里验收，浏览器能渲染不代表 AIUI 能渲染。
 
 ## 重新生成素材
 
@@ -59,6 +83,22 @@ python -I tools/make_sheets.py <源视频目录> assets <model.task> [--only slu
 python -I tools/gen_moves.py
 ```
 躺地动作（卷腹、平板、死虫等）骨架不直观，自动判为 `hasSprite:false`，只显示要点文字。
+
+## 自定义字体（实验中）
+
+平台文档写了 `@font-face` 能加载自定义字体，但没给写法，眼镜上是否生效也没有人验证过。实验页 `pages/fonttest/` 用标准写法试：
+
+```
+@font-face { font-family: 'FusionPixel'; src: url('/assets/fonts/fusion-pixel-12px.ttf'); }
+```
+
+字体是 Fusion Pixel 12px（开源，OFL 许可，许可证在 `assets/fonts/`）。它是按 12 像素设计的，所以界面上的 24 像素是它的 2 倍、48 像素是 4 倍，整数倍才锐利。字体文件只保留了界面会用到的 385 个字，约 60KB。界面文字变了之后要重新裁剪：
+
+```
+python -I -X utf8 tools/subset_font.py <仓库根目录> <原始字体.ttf> assets/fonts/fusion-pixel-12px.ttf <输出的字表.txt>
+```
+
+结论出来之前，正式页面不用这个字体。
 
 ## 导入 AIUI Studio
 

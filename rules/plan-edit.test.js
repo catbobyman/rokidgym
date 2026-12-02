@@ -1,5 +1,5 @@
-require('./tap.js');
-const { createEditor, persist, builderKey } = require('./editor.js');
+require('../tests/tap.js');
+const { createEditor, persist, planKey } = require('./plan-edit.js');
 const draft = { blocks: [{ slug: 'a', sets: 2, workSec: 30, restSec: 15 }, { slug: 'b', sets: 3, workSec: 20, restSec: 10 }] };
 const e = createEditor(draft);
 console.assert(e.key('ArrowRight') === 'changed' && draft.blocks[0].sets === 3, '右滑调组数');
@@ -15,13 +15,13 @@ const empty = createEditor({ blocks: [] });
 console.assert(empty.key('ArrowUp') === 'library', '空列表任何键去动作库');
 
 // 按键决策：双击永远先保存返回；空列表时其余键（含 Enter）都去动作库
-console.assert(builderKey(e, 'Backspace') === 'save' && builderKey(empty, 'Backspace') === 'save', '双击 = 保存返回，空列表也一样');
-for (const k of ['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) console.assert(builderKey(empty, k) === 'library', '空列表按 ' + k + ' 去动作库');
-console.assert(builderKey(e, 'Enter') === 'changed' && builderKey(e, 'Whatever') === null, '有列表时 Enter = 换项，未知键不处理');
+console.assert(planKey(e, 'Backspace') === 'save' && planKey(empty, 'Backspace') === 'save', '双击 = 保存返回，空列表也一样');
+for (const k of ['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) console.assert(planKey(empty, k) === 'library', '空列表按 ' + k + ' 去动作库');
+console.assert(planKey(e, 'Enter') === 'changed' && planKey(e, 'Whatever') === null, '有列表时 Enter = 换项，未知键不处理');
 
 // persist: 新增 / 覆盖 / 空则删
 let plans = [{ id: 'a', blocks: [{}] }];
 plans = persist(plans, { id: 'b', blocks: [{}, {}] }); console.assert(plans.length === 2, '新增');
 plans = persist(plans, { id: 'a', blocks: [{}, {}, {}] }); console.assert(plans.length === 2 && plans.find(p => p.id === 'a').blocks.length === 3, '覆盖同 id');
 plans = persist(plans, { id: 'a', blocks: [] }); console.assert(plans.length === 1 && plans[0].id === 'b', '空则删');
-console.log('editor.test.js: all asserts passed');
+console.done('plan-edit.test.js');
