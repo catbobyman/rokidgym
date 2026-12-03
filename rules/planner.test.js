@@ -96,4 +96,13 @@ console.assert(chest.name === '胸20分钟' && chest.part === '胸' && chest.lev
 console.assert(max.minutes === 54, '排不满时 minutes 是真实时长');
 console.assert(makePlan(cond(90, '胸', '中等')).minutes === 60 && makePlan(cond(1, '胸', '中等')).minutes === 5, '超出范围的时长拉回 5 到 60 分钟');
 
+// ---- 偏好记忆接进来（第三个参数是每个动作的好感度）：同一组里好感度高的排前面；放宽顺序不变；负分的只有池子不够时才出现 ----
+console.assert(names(makePlan(cond(20, '胸', '中等'), undefined, { 'decline-push-up': 5 })) === '下斜俯卧撑×5、俯卧撑×5、钻石跪姿俯卧撑×5、上斜俯卧撑×5、跪姿俯卧撑×4', '下斜俯卧撑好感度高：同一组里排到最前面');
+console.assert(names(makePlan(cond(20, '胸', '中等'), undefined, { 'incline-push-up': 9 })) === names(chest), '上斜俯卧撑是借来的（入门那一档），好感度再高也不越过本档');
+console.assert(names(makePlan(cond(20, '胸', '中等'), undefined, { 'push-up': -1 })) === '下斜俯卧撑×5、钻石跪姿俯卧撑×5、上斜俯卧撑×5、跪姿俯卧撑×5、凳上臂屈伸×4', '俯卧撑是负分：不出现，往后顺延一个');
+console.assert(makePlan(cond(20, '胸', '中等'), undefined, { 'push-up': -1 }).notes.join() === '加入了胸入门动作', '顺延以后说明还是只说用到的');
+console.assert(makePlan(cond(5, '腿', '入门'), { a: { name: '甲', part: '腿', level: '入门', dumbbell: false } }, { a: -5 }).blocks[0].slug === 'a', '池子不够时负分的也得上');
+console.assert(JSON.stringify(makePlan(cond(15, '全身', '入门'), undefined, {})) === JSON.stringify(makePlan(cond(15, '全身', '入门'))), '没有好感度时和以前一模一样');
+console.assert(names(makePlan(cond(15, '全身', '入门'), undefined, { 'bodyweight-squat': -1 })) === '臀桥×5、上斜俯卧撑×5、卷腹×5、手臂向前画圈×5', '练全身时跳过的动作被同部位的下一个顶上，四个部位还是齐的: ' + names(makePlan(cond(15, '全身', '入门'), undefined, { 'bodyweight-squat': -1 })));
+
 console.done('planner.test.js');

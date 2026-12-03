@@ -11,6 +11,8 @@ import { createSession, trainKey } from '../../rules/session.js';
 import { trainView } from '../../rules/train-view.js';
 import { speak, stop } from '../../platform/speech.js';
 import { currentPlan } from '../../platform/appstate.js';
+import { loadMemory, saveMemory } from '../../platform/storage.js';
+import { noteStart, noteDone, bump, skipSignal } from '../../rules/memory.js';
 
 // 跟练页：三个位置固定。第一行「现在的事  ▶暂停  ◀退出」，休息时在它下面多一行下一个动作的发力要点；
 // 中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画；最后一行是暗的进度，右边是「跳过」「倒退」。
@@ -23,6 +25,8 @@ export default {
   onLoad() {
     this.plan = currentPlan() || defaultPlan();      // 首页进到第四层单击的那套；直接打开本页时用出厂自带的「全身入门」
     this.session = createSession(this.plan, { moves: MOVES });
+    saveMemory(noteStart(loadMemory(), this.plan, Date.now()));      // 偏好记忆：开练就记一笔（部位、时长）
+    this.counted = false;                                             // 练完那一笔只记一次
     this.hidden = false;
     this.apply();
     this.say(this.session.start());
@@ -57,7 +61,14 @@ export default {
     this.apply();
   },
 
-  apply() { this.setData(trainView(this.session.snapshot(), this.plan)); },
+  apply() {
+    const snap = this.session.snapshot();
+    if (snap.done && !this.counted) {                                 // 偏好记忆：练完了，把这一笔记成练完（「练过什么」只看练完的）
+      this.counted = true;
+      saveMemory(noteDone(loadMemory(), Date.now()));
+    }
+    this.setData(trainView(snap, this.plan));
+  },
 
   // 四个动作，镜腿键和手机点按走同一套（决策在 rules/session.js 的 trainKey，看会话处在什么状态）
   toggle() { this.say(this.session.state.paused ? this.session.resume() : this.session.pause()); },   // 单击：暂停 / 继续
@@ -67,6 +78,10 @@ export default {
 
   act(code) {
     const a = trainKey(this.session.state, code);
+    if (a === 'skip') {                                               // 偏好记忆：训练中跳过一组，这个动作扣一分（跳过休息不算）
+      const slug = skipSignal(this.session.snapshot());
+      if (slug) saveMemory(bump(loadMemory(), slug, -1, Date.now()));
+    }
     if (a === 'toggle') this.toggle();
     else if (a === 'skip') this.skip();
     else if (a === 'back') this.back();

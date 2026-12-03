@@ -2,8 +2,12 @@ require('../tests/tap.js');
 // AI 排课页的规则自检：node rules/ai-plan.test.js
 // 这一页一页三层：条件层（时长 / 部位 / 难度 / 哑铃，下面一个「排课」按钮）→ 值层（选一个值就回去）→ 结果层（按当前条件现算，下面一个「开练」按钮）。
 // 排课器怎么算在 planner.test.js；这里测的是每一层显示什么、选了值之后怎样、点「排课」之后怎样。
-const { aiLevel, createAiMenu, DEFAULT_COND } = require('./ai-plan.js');
+const { aiLevel, createAiMenu } = require('./ai-plan.js');
+const { defaults, emptyMemory } = require('./memory.js');
 const { menuView } = require('./menu.js');
+
+const NOW = 1800000000000;
+const DEFAULT_COND = defaults(emptyMemory(), NOW);          // 没有记忆时的默认，和冷启动一样
 
 const names = (lv) => lv.rows.map((r) => r.name).join(',');
 const values = (lv) => lv.rows.map((r) => r.value).join(',');
@@ -43,7 +47,7 @@ const wb = menuView(long, 13, false);
 console.assert(wb.rows.length === 4 && wb.rows[0].name === '凳上臂屈伸' && wb.button.sel === true && wb.pos === '14/14', '滑到「开练」上：按钮亮，窗口停在它上面那 4 行');
 
 // ---- 走一遍：一进来选中在第一行「时长」，不默认停在「排课」上；改时长和部位 → 排课 → 选中在第一个动作 → 滑到「开练」→ 开练；双击回去，条件还在 ----
-const menu = createAiMenu();
+const menu = createAiMenu({ initial: DEFAULT_COND });
 console.assert(JSON.stringify(menu.cond()) === JSON.stringify(DEFAULT_COND) && menu.level().title === 'AI 排课' && menu.sel() === 0, '一开始是默认条件，选中在第一行「时长」，不默认停在「排课」上');
 console.assert(menu.enter() === 'down' && menu.level().title === '时长', '单击「时长」进值层');
 menu.select(3);                                                      // 20 分钟
@@ -65,5 +69,19 @@ console.assert(go && go.go === 'train' && go.plan.id === 'ai-胸-中等-20' && g
 console.assert(menu.back() === true && menu.level().title === 'AI 排课' && menu.sel() === 4 && menu.cond().part === '胸', '双击回到条件层，选中在「排课」，条件都还在');
 menu.move(1); menu.enter(); menu.select(11); menu.back();            // 从按钮向前滑绕到时长，滑到 60，双击
 console.assert(menu.path().length === 0 && menu.cond().minutes === 20 && menu.sel() === 0, '值层里双击 = 不选，时长还是 20');
+
+// ---- 默认条件是页面传进来的（页面从偏好记忆里取）；在值层选了什么，要告诉页面去记 ----
+const picks = [];
+const pm = createAiMenu({ initial: { minutes: 20, part: '腿', level: '进阶', dumbbell: true }, onPick: (p) => picks.push(p) });
+console.assert(values(pm.level()) === '20 分钟,腿,进阶,有,', '打开时的默认条件是传进来的: ' + values(pm.level()));
+pm.select(2); pm.enter(); pm.select(1); pm.enter();            // 难度 → 中等
+console.assert(picks.length === 1 && picks[0].level === '中等' && values(pm.level()) === '20 分钟,腿,中等,有,', '选了难度：条件变了，并告诉页面');
+pm.select(3); pm.enter(); pm.select(0); pm.enter();            // 哑铃 → 没有
+console.assert(picks.length === 2 && picks[1].dumbbell === false && values(pm.level()) === '20 分钟,腿,中等,没有,', '选了哑铃：告诉页面');
+pm.select(0); pm.enter(); pm.select(1); pm.enter();            // 时长 → 10 分钟
+console.assert(picks.length === 3 && picks[2].minutes === 10 && pm.cond().minutes === 10, '选了时长也告诉页面（记不记由规则定）');
+const lm = createAiMenu({ initial: DEFAULT_COND, likes: { 'bodyweight-squat': -1 } });
+lm.select(4); lm.enter();                                           // 「排课」
+console.assert(names(lm.level()) === '臀桥,上斜俯卧撑,卷腹,手臂向前画圈,开练', '好感度也传进来：跳过的动作被换掉: ' + names(lm.level()));
 
 console.done('ai-plan.test.js');

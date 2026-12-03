@@ -19,35 +19,46 @@ export const LUNGES = Object.keys(MOVES).filter((slug) => LUNGE_NAME.test(MOVES[
 
 // 候选动作，按「先紧后松」排好，每个带着它是怎么来的说明（本来就该来的没有说明）：
 //   同一格 → 同部位的相邻难度 → 相邻部位（先同难度，再相邻难度）。练全身则是各部位轮流出动作，先同难度，再相邻难度
-function candidates(cond, moves) {
+// likes 是每个动作的好感度（来自偏好记忆）。同一组（同一部位同一难度）里好感度高的排前面，并列的保持原顺序；
+// 负分的单独放到最后，只有前面都不够时才轮到它们。好感度只在一组里面调顺序，不改变放宽的先后。
+function candidates(cond, moves, likes) {
   const { part, level } = cond;
   const skip = (cond.exclude || []).concat(cond.noLunge ? LUNGES : []);
   const take = (p, lv, note) => findMoves({ parts: [p], levels: [lv], dumbbell: cond.dumbbell ? undefined : false, noJump: cond.noJump, exclude: skip }, moves)   // 有哑铃 = 不限；没有 = 只要不要哑铃的
     .map((slug) => ({ slug, note }));
   const levels = [level].concat(NEXT_LEVELS[level]);
+  const other = (p, lv) => (part === '全身' ? `加入了${lv}动作` : `加入了${p}${lv}动作`);
+  const noteOf = (p, lv) => (lv === level ? (p === part || part === '全身' ? null : `加入了${p}的动作`) : other(p, lv));
+  const score = (c) => likes[c.slug] || 0;
+  const split = (list) => {                                          // [ 不扣分的（按好感度排好）, 负分的 ]
+    const sorted = list.map((c, i) => ({ c, i })).sort((a, b) => score(b.c) - score(a.c) || a.i - b.i).map((x) => x.c);
+    return [sorted.filter((c) => score(c) >= 0), sorted.filter((c) => score(c) < 0)];
+  };
+  const good = [], bad = [];
   if (part === '全身') {
-    const out = [];
-    for (const lv of levels) {                                      // 每一档难度里，各部位的第 1 个、第 2 个……轮流放
-      const lists = WHOLE_PARTS.map((p) => take(p, lv, lv === level ? null : `加入了${lv}动作`));
-      for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) out.push(l[i]);
+    for (const lv of levels) {                                      // 每一档难度里，各部位轮流出动作
+      const parts = WHOLE_PARTS.map((p) => split(take(p, lv, noteOf(p, lv))));
+      for (let i = 0; parts.some((l) => i < l[0].length); i++) for (const l of parts) if (i < l[0].length) good.push(l[0][i]);
+      for (const l of parts) bad.push(...l[1]);
     }
-    return out;
+  } else {
+    const groups = levels.map((lv) => take(part, lv, noteOf(part, lv)));
+    for (const nb of NEIGHBORS[part] || []) for (const lv of levels) groups.push(take(nb, lv, noteOf(nb, lv)));
+    for (const g of groups) { const s = split(g); good.push(...s[0]); bad.push(...s[1]); }
   }
-  let out = [];
-  for (const lv of levels) out = out.concat(take(part, lv, lv === level ? null : `加入了${part}${lv}动作`));
-  for (const nb of NEIGHBORS[part] || []) for (const lv of levels) out = out.concat(take(nb, lv, lv === level ? `加入了${nb}的动作` : `加入了${nb}${lv}动作`));
-  return out;
+  return good.concat(bad);
 }
 
 // cond: minutes 总时长；part 部位；level 难度；dumbbell 有没有哑铃（有 = 哑铃动作允许出现，不是全用）；
 //       noJump 不出带跳跃的；noLunge 不出弓步类；exclude 不做的动作标识。
+// likes 每个动作的好感度，可以不传。
 // 返回一套方案，blocks 和别的方案形状一样（每个动作带组数、单组时长、组间休息），minutes 是真实时长，notes 说明放宽了什么
-export function makePlan(cond, moves = MOVES) {
+export function makePlan(cond, moves = MOVES, likes = {}) {
   const { workSec, restSec } = LEVEL_RULE[cond.level];              // 整套一个节奏：按要的难度走，借来的动作也一样
   const minutes = Math.min(60, Math.max(5, cond.minutes));
   const sets = Math.max(MIN_SETS, Math.round(minutes * 60 / (workSec + restSec)));   // 总组数：最接近目标时长
   const count = Math.ceil(sets / MAX_SETS);                         // 动作数：能装下这些组的最少个数
-  const picked = candidates(cond, moves).slice(0, count);
+  const picked = candidates(cond, moves, likes).slice(0, count);
   const setsOf = picked.map(() => MIN_SETS);                          // 先每个 3 组，再轮流往上加，加到 5 为止
   for (let i = 0; setsOf.length && setsOf.reduce((a, b) => a + b, 0) < sets && setsOf.some((s) => s < MAX_SETS); i = (i + 1) % setsOf.length) {
     if (setsOf[i] < MAX_SETS) setsOf[i]++;

@@ -5,6 +5,10 @@
 export function loadPlans() { return wx.getStorageSync('myPlans') || []; }
 export function savePlans(plans) { wx.setStorageSync('myPlans', plans); }
 
+// 偏好记忆：一张表（形状见 rules/memory.js）。没存过返回 null，规则层会当成一张空表
+export function loadMemory() { return wx.getStorageSync('memory') || null; }
+export function saveMemory(mem) { wx.setStorageSync('memory', mem); }
+
 // 操作提示显示过几次（每个页面只显示前几次，次数由页面自己定）
 export function hintSeen(page) { return wx.getStorageSync('hint.' + page) || 0; }
 export function bumpHint(page) { wx.setStorageSync('hint.' + page, hintSeen(page) + 1); }

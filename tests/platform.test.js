@@ -54,4 +54,10 @@ console.assert(spoken.length === 3, '两次 speak 一次 cancel 都调到了平�
 console.assert(spoken[0][1] === 'enqueue' && spoken[1][1] === 'immediate', '预告排队，读数插队');
 console.assert(spoken[0][2] === 'zh-CN' && spoken[0][3] === 1.3, '语音设成中文、语速 1.3: ' + JSON.stringify(spoken[0]));
 
+// ---- 偏好记忆：一张表，存在本机 ----
+console.assert(storage.loadMemory() === null, '没存过记忆时读到 null（规则层会当成一张空表）');
+storage.saveMemory({ sessions: [{ at: 1, part: '胸', minutes: 20, done: true }], signals: [], level: null, dumbbell: true, exclude: { jump: false, lunge: false, slugs: [] } });
+console.assert(storage.loadMemory().dumbbell === true && storage.loadMemory().sessions[0].part === '胸' && storage.loadMemory().signals.length === 0, '存了记忆就能读到，套在里面内容也在');
+console.assert(global.wx.store.memory.sessions[0].part === '胸', '记忆存在本机的 memory 键下');
+
 console.done('platform.test.js');
