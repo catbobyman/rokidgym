@@ -1,6 +1,6 @@
 <script def>
 {
-  "navigationBarTitleText": "跟练教练"
+  "navigationBarTitleText": "Rokidgym"
 }
 </script>
 
@@ -14,12 +14,12 @@ import { createHomeMenu } from '../../rules/home.js';
 const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index' };
 
 // 首页是一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下，不用滚动：
-//   跟练教练 → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
+//   Rokidgym → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
 // 第一层另有「AI 排课」，单击去排课页。菜单的机制在 rules/menu.js，每一层显示什么在 rules/home.js。
 // 眼镜：向前滑下一行、向后滑上一行、单击进入（最后一层是开练）、双击回上一层；第一层双击不拦，就是退出智能体。
 // 手机：点哪行进哪行。
 export default {
-  data: { title: '跟练教练', pos: '', rows: [], showHint: true },
+  data: { title: 'Rokidgym', pos: '', rows: [], showHint: true },
 
   // 走到哪一层、选中第几行记在菜单里。从跟练页返回时页面还在，所以还停在刚才那一层
   onLoad() { this.menu = createHomeMenu(() => loadPlans()); },

@@ -1,7 +1,7 @@
 require('../tests/tap.js');
 // 首页规则自检：node rules/home.test.js
 // 首页是一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下：
-//   跟练教练 → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
+//   Rokidgym → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
 // 这里测的是：每一层显示什么、每一行通向哪。菜单机制本身在 menu.test.js。
 const { menuLevel, createHomeMenu } = require('./home.js');
 const { menuView } = require('./menu.js');
@@ -16,7 +16,7 @@ console.assert(planMinutes({ blocks: [{ sets: 10, workSec: 45, restSec: 15 }] })
 const none = [];                                                      // 还没有自己的方案
 const names = (lv) => lv.rows.map((r) => r.name).join(',');
 const root = menuLevel([], none);
-console.assert(root.title === '跟练教练' && names(root) === '预设方案,AI 排课', '第一层：跟练教练，两行: ' + names(root));
+console.assert(root.title === 'Rokidgym' && names(root) === '预设方案,AI 排课', '第一层：Rokidgym，两行: ' + names(root));
 console.assert(root.rows[1].go === 'ai-plan' && !root.rows[1].next && !root.rows[1].plan, '「AI 排课」通向 AI 排课页');
 
 const preset = menuLevel(['preset'], none);
@@ -58,14 +58,14 @@ const res = menu.enter();
 console.assert(res && res.go === 'train' && res.plan.id === 'cell-肩-进阶' && menu.path().length === 3, '第四层单击 = 带着这一套去跟练页，层级不再往下: ' + (res && res.plan && res.plan.id));
 console.assert(menu.back() === true && menu.level().title === '系统方案' && menu.sel() === 1 && menu.level().rows[1].name === '肩', '双击回到第三层，选中还是「肩」');
 console.assert(menu.back() === true && menu.level().title === '预设方案' && menu.sel() === 0, '再双击回到第二层，选中还是「系统方案」');
-console.assert(menu.back() === true && menu.level().title === '跟练教练' && menu.sel() === 0, '再双击回到第一层，选中还是「预设方案」');
+console.assert(menu.back() === true && menu.level().title === 'Rokidgym' && menu.sel() === 0, '再双击回到第一层，选中还是「预设方案」');
 console.assert(menu.back() === false && menu.path().length === 0, '第一层没有上一层');
 
 // ---- 第一层点「AI 排课」：去排课页，首页留在第一层 ----
 const m2 = createHomeMenu(() => none);
 m2.select(1);
 const go = m2.enter();
-console.assert(go && go.go === 'ai-plan' && go.plan === null && m2.path().length === 0 && m2.level().title === '跟练教练', '单击「AI 排课」通向排课页，不改变层级');
+console.assert(go && go.go === 'ai-plan' && go.plan === null && m2.path().length === 0 && m2.level().title === 'Rokidgym', '单击「AI 排课」通向排课页，不改变层级');
 
 // ---- 占位行点了没反应 ----
 const m4 = createHomeMenu(() => none);

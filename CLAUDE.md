@@ -1,4 +1,4 @@
-# 跟练教练：工程约定
+# Rokidgym：工程约定
 
 > 根目录的 `AGENTS.md` 是 Rokid AIUI 智能体的人设文件（身份、能力、权限），由 AIUI Studio 读取。不要往里面写工程流程，工程配置放这个文件和 `docs/agents/`。
 

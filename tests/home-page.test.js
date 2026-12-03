@@ -30,7 +30,7 @@ global.getApp = () => app;
   const page = await open();
 
   // ---- 打开首页：第一层 ----
-  console.assert(page.data.title === '跟练教练', '打开时标题是跟练教练');
+  console.assert(page.data.title === 'Rokidgym', '打开时标题是Rokidgym');
   console.assert(names(page) === '预设方案,AI 排课', '第一层两行: ' + names(page));
   console.assert(page.data.pos === '1/2', '位置 1/2: ' + page.data.pos);
   console.assert(page.data.showHint === true, '第一次打开显示提示');
@@ -59,16 +59,16 @@ global.getApp = () => app;
   page.onKeyUp(key('Backspace'));
   console.assert(page.data.title === '预设方案' && page.data.pos === '1/2', '双击回第二层，选中是系统方案');
   page.onKeyUp(key('Backspace'));
-  console.assert(page.data.title === '跟练教练' && page.data.pos === '1/2', '双击回第一层');
+  console.assert(page.data.title === 'Rokidgym' && page.data.pos === '1/2', '双击回第一层');
   e = key('Backspace'); page.onKeyUp(e);
-  console.assert(!e.prevented && page.data.title === '跟练教练' && global.wx.navigated.length === 1, '第一层双击不拦（交给系统退出智能体）');
+  console.assert(!e.prevented && page.data.title === 'Rokidgym' && global.wx.navigated.length === 1, '第一层双击不拦（交给系统退出智能体）');
   console.assert(page.data.showHint === false, '操作过三次以后提示不再显示');
 
   // ---- 第一层点「AI 排课」去排课页；其余的点哪行进哪行 ----
   page.tapRow(tap(1));
-  console.assert(page.data.title === '跟练教练' && global.wx.navigated.join() === '/pages/train/index,/pages/ai-plan/index', '点「AI 排课」→ 去排课页');
+  console.assert(page.data.title === 'Rokidgym' && global.wx.navigated.join() === '/pages/train/index,/pages/ai-plan/index', '点「AI 排课」→ 去排课页');
   page.onShow();                                                     // 从排课页回来
-  console.assert(page.data.title === '跟练教练' && page.data.pos === '2/2' && page.data.rows[1].sel === true, '回来时首页还在第一层，选中在「AI 排课」');
+  console.assert(page.data.title === 'Rokidgym' && page.data.pos === '2/2' && page.data.rows[1].sel === true, '回来时首页还在第一层，选中在「AI 排课」');
   page.tapRow(tap(0));
   console.assert(page.data.title === '预设方案', '点「预设方案」进第二层');
   page.tapRow(tap(1));

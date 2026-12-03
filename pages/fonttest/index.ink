@@ -16,8 +16,8 @@ export default {
 
 <page>
   <view class="root">
-    <text class="sys">系统字体 24 跟练教练 全身入门</text>
-    <text class="px24">像素字体 24 跟练教练 全身入门</text>
+    <text class="sys">系统字体 24 Rokidgym 全身入门</text>
+    <text class="px24">像素字体 24 Rokidgym 全身入门</text>
     <text class="px48">00:18</text>
     <text class="px24">▶ 全身入门   ◀退出   7 分钟 · 10 组</text>
     <text class="px14">像素字体 14 向前滑选择 单击开始</text>

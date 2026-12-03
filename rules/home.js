@@ -1,5 +1,5 @@
 // 首页的规则：一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下，不用滚动。
-//   跟练教练 → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
+//   Rokidgym → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
 // 菜单的机制（走到哪层、选中怎么移、按键）在 menu.js，这里只定每一层显示什么。不碰界面和平台。
 import { planMinutes } from './plan-edit.js';
 import { PARTS } from '../data/plans.js';
@@ -14,7 +14,7 @@ export function menuLevel(path, mine = []) {
   const folder = (id, name, base) => ({ id, name, next: [...base, id] });             // 下一层的 path = 这一路 + 它自己
   const planRow = (plan, name = plan.name) => ({ id: plan.id, name, value: `${planMinutes(plan)} 分钟`, plan, go: 'train' });   // 系统方案里名字只写难度（部位在标题上）
   const todo = { id: 'todo', name: '下一版提供' };
-  if (a === undefined) return { title: '跟练教练', rows: [folder('preset', '预设方案', []), { id: 'ai', name: 'AI 排课', go: 'ai-plan' }] };
+  if (a === undefined) return { title: 'Rokidgym', rows: [folder('preset', '预设方案', []), { id: 'ai', name: 'AI 排课', go: 'ai-plan' }] };
   if (a === 'preset' && b === undefined) return { title: '预设方案', rows: [folder('system', '系统方案', ['preset']), folder('mine', '我的方案', ['preset'])] };
   if (b === 'system' && c === undefined) return { title: '系统方案', rows: PARTS.map((part) => folder(part, part, ['preset', 'system'])) };
   if (b === 'system') {
