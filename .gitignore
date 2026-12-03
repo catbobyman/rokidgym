@@ -6,3 +6,8 @@ node_modules/
 .vscode/
 .idea/
 .DS_Store
+
+# Mixamo source files stay out of the public repo: the licence covers use in a project,
+# redistributing the raw files is not clearly allowed. Render them to sprite sheets instead.
+*.fbx
+*.mixamo
