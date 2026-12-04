@@ -39,6 +39,7 @@
 <div class="wrap">
   <h1>FBX → 雪碧图</h1>
   <p class="hint">把 Mixamo 下载的 .fbx 拖到下面（或点击选择）。生成后右键图片另存为到 assets/。</p>
+  <p class="hint">手里的器械：<select id="prop"></select>　<span id="propNote" class="hint"></span></p>
   <div id="drop">把 .fbx 拖到这里，或点击选择文件</div>
   <div id="status"></div>
   <canvas id="sheet"></canvas>
@@ -51,15 +52,44 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 const FRAMES = 16, CELL = 200;
 // 构图参数，80 个动作共用（机位统一，人物大小由自动取景决定）。
 // phi 是俯角（弧度，越小越俯视），theta 是方位角，fov 是竖直视场角。
-// margin 是取景余量：1.0 = 刚好贴边，1.08 = 四周各留约 4%。
+// margin 是取景余量：1.0 = 刚好贴边。1.16 时站立帧人物约 162px 高、四周各留十几像素，
+// 和模拟器上验收过的那版构图一致（1.08 时定位圈离底边只有 8px，太紧）。
 // look 是视线落点的高度比例（0 = 地面，1 = 头顶）。
-const CAM = { theta: 0.30, phi: 1.25, fov: 35, look: 0.45, margin: 1.08 };
+const CAM = { theta: 0.30, phi: 1.25, fov: 35, look: 0.45, margin: 1.16 };
 // 定位圈：环宽 0.045m 在 200px 的格子里约 3px 宽（0.04 不到 1px，眼镜上几乎看不见）
 const RING = { inner: 0.62, outer: 0.665, color: 0xf0c030 };
 
+// ---- 道具 ----
+// Mixamo 的动作全是空手做的，器械要自己画、挂在手上。每帧按两只手的握点摆放。
+// 尺寸按「200px 的格子里看得清」来定，不是真实比例：杠铃全长 1.25m（真实奥杆 2.2m），
+// 1.9m 的杆会把画面撑宽到人只占格子一半高。片紧贴在握点外侧（两手握距约 0.75m）。
+const PROP_STEEL = () => new THREE.MeshStandardMaterial({ color: 0xd0d4d8, metalness: 0.55, roughness: 0.35 });
+const PROP_IRON = () => new THREE.MeshStandardMaterial({ color: 0x1d1d20, metalness: 0.15, roughness: 0.6 });
+function makeBarbell() {
+  const steel = PROP_STEEL(), iron = PROP_IRON();
+  const g = new THREE.Group();
+  const along = (m, x) => { m.rotation.z = Math.PI / 2; m.position.x = x; g.add(m); return m; };
+  along(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.25, 16), steel), 0);
+  for (const s of [-1, 1]) {
+    along(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 16), steel), s * 0.52);
+    along(new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 16), steel), s * 0.405);
+    for (const off of [0.43, 0.465]) {
+      along(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 40), iron), s * off);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.007, 8, 40), steel);
+      rim.rotation.y = Math.PI / 2; rim.position.x = s * (off + 0.016); g.add(rim);
+    }
+  }
+  return g;
+}
+// 每种道具：make 造出来；双手握的（杠铃 / 壶铃）握点 = 两个握点的中点，轴向沿两手连线
+const PROPS = {
+  none: null,
+  barbell: { label: "杠铃（双手）", make: makeBarbell },
+};
+
 const status = (t) => { document.getElementById("status").textContent = t; };
 
-async function render(buf, name) {
+async function render(buf, name, propName) {
   status("解析 " + name + " …");
   const model = new FBXLoader().parse(buf, "");
   model.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
@@ -80,31 +110,60 @@ async function render(buf, name) {
   const mixer = new THREE.AnimationMixer(model);
   mixer.clipAction(clip).play();
 
-  // 整个周期的包围盒：取景用
-  const big = new THREE.Box3(), tmp = new THREE.Box3();
-  for (let i = 0; i <= 32; i++) { mixer.setTime(clip.duration * i / 32); model.updateMatrixWorld(true); big.union(tmp.setFromObject(model)); }
-  // 两脚中点做水平中心
-  const feet = {};
-  model.traverse((o) => { if (o.isBone && /^(mixamorigLeftFoot|mixamorigRightFoot)$/.test(o.name) && !feet[o.name]) feet[o.name] = o; });
+  // 骨头：脚用来落地和居中，手用来挂道具
+  const findBones = (re) => { const o = {}; model.traverse((b) => { if (b.isBone && re.test(b.name) && !o[b.name]) o[b.name] = b; }); return o; };
+  const feet = findBones(/^(mixamorigLeftFoot|mixamorigRightFoot)$/);
   if (!feet.mixamorigLeftFoot || !feet.mixamorigRightFoot) throw new Error("骨架里找不到脚（不是 Mixamo 标准骨架？）");
+  const hands = findBones(/^(mixamorigLeftHand|mixamorigRightHand|mixamorigLeftHandMiddle1|mixamorigRightHandMiddle1)$/);
+  const wp = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
+  const grip = (side) => {                                                  // 握点 = 手腕往中指根方向 35%
+    const w = wp(hands["mixamorig" + side + "Hand"]), m = hands["mixamorig" + side + "HandMiddle1"];
+    return m ? w.clone().addScaledVector(wp(m).sub(w), 0.35) : w;
+  };
+  const prop = PROPS[propName] ? PROPS[propName].make() : null;
+  if (prop) scene.add(prop);
+  const X_AXIS = new THREE.Vector3(1, 0, 0);
+  const placeProp = () => {                                                 // 每帧跟着手走：放在两握点中点，轴向沿两手连线
+    if (!prop) return;
+    const L = grip("Left"), R = grip("Right");
+    prop.position.copy(L).add(R).multiplyScalar(0.5);
+    prop.quaternion.setFromUnitVectors(X_AXIS, R.clone().sub(L).normalize());
+  };
+
+  // 整个周期的包围盒：按骨头的实际位置量，再加上道具。
+  // 不能用网格的包围盒：蒙皮网格的包围盒不跟动画，量到的是静止姿势，遇到跳起来、手举过头的动作会出画。
+  const big = new THREE.Box3(), v = new THREE.Vector3(), pb = new THREE.Box3();
+  const measure = () => {
+    big.makeEmpty();
+    for (let i = 0; i <= 32; i++) {
+      mixer.setTime(clip.duration * i / 32); model.updateMatrixWorld(true); placeProp();
+      model.traverse((b) => { if (b.isBone) big.expandByPoint(v.setFromMatrixPosition(b.matrixWorld)); });
+      if (prop) big.union(pb.setFromObject(prop));
+    }
+  };
+  measure();
+  // 脚底落到 y=0（静止姿势的脚底 = 站立时的脚底表面），两脚中点做水平中心。道具按手的世界坐标摆放，模型挪了它自动跟着
+  const sole = new THREE.Box3().setFromObject(model).min.y;
   mixer.setTime(0); model.updateMatrixWorld(true);
-  const fl = new THREE.Vector3().setFromMatrixPosition(feet.mixamorigLeftFoot.matrixWorld);
-  const fr = new THREE.Vector3().setFromMatrixPosition(feet.mixamorigRightFoot.matrixWorld);
-  model.position.set(-(fl.x + fr.x) / 2, -big.min.y, -(fl.z + fr.z) / 2);
-  const H = big.max.y - big.min.y;
+  const fl = wp(feet.mixamorigLeftFoot), fr = wp(feet.mixamorigRightFoot);
+  model.position.set(-(fl.x + fr.x) / 2, -sole, -(fl.z + fr.z) / 2);
+  measure();
+  big.expandByScalar(0.06);                                                 // 身体比骨头粗一圈的余量
+  const H = big.max.y;
 
   const ring = new THREE.Mesh(new THREE.RingGeometry(RING.inner, RING.outer, 80), new THREE.MeshBasicMaterial({ color: RING.color, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.004;
   scene.add(ring);
 
   // ---- 自动取景：手调的距离量过两次都不准（头顶贴边、圈被裁），改成按几何算 ----
-  // 要装进画面的范围：y 从 0（地面上的圈）到 H（站立时的头顶），水平方向是定位圈的外径 RING.outer。
-  // 相机在给定的方位角 / 俯角方向上，从远到近二分找最近的、能把这 6 个极值点都装进视锥的距离，再乘余量。
+  // 要装进画面的范围：整个周期的包围盒的 8 个角 + 地面上的定位圈。
+  // 相机在给定的方位角 / 俯角方向上，从远到近二分找最近的、能把这些点都装进视锥的距离，再乘余量。
   const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 0.05, 100);
   const target = new THREE.Vector3(0, H * CAM.look, 0);                 // 视线落点
   const dir = new THREE.Vector3(Math.sin(CAM.phi) * Math.sin(CAM.theta), Math.cos(CAM.phi), Math.sin(CAM.phi) * Math.cos(CAM.theta)).normalize();
   const pts = [];
-  for (const y of [0, H]) for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) pts.push(new THREE.Vector3(dx * RING.outer, y, dz * RING.outer));
+  for (const x of [big.min.x, big.max.x]) for (const y of [0, big.max.y]) for (const z of [big.min.z, big.max.z]) pts.push(new THREE.Vector3(x, y, z));
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * RING.outer, 0, Math.sin(a) * RING.outer)); }   // 定位圈：16 个方向，斜向的也要装下
   const fits = (dist) => {
     camera.position.copy(target).addScaledVector(dir, dist);
     camera.lookAt(target);
@@ -127,19 +186,23 @@ async function render(buf, name) {
   for (let i = 0; i < FRAMES; i++) {
     mixer.setTime(clip.duration * i / FRAMES);
     model.updateMatrixWorld(true);
+    placeProp();
     renderer.render(scene, camera);
     ctx.drawImage(renderer.domElement, i * CELL, 0);
     status("渲染 " + (i + 1) + " / " + FRAMES);
   }
   const cycleMs = Math.round(clip.duration * 1000);
-  status("完成：" + name + " · " + FRAMES + " 帧 · 周期 " + cycleMs + "ms（写进 moves.json 的 cycleMs，class 名用 sprite-" + cycleMs + "）· 右键图片另存为");
+  status("完成：" + name + " · " + FRAMES + " 帧 · 周期 " + cycleMs + "ms · 道具：" + (PROPS[propName] ? PROPS[propName].label : "无") + "（写进 moves.json 的 cycleMs，class 名用 sprite-" + cycleMs + "）· 右键图片另存为");
 }
 
 const drop = document.getElementById("drop"), file = document.getElementById("file");
 const handle = async (f) => {
-  try { await render(await f.arrayBuffer(), f.name); }
+  try { await render(await f.arrayBuffer(), f.name, document.getElementById("prop").value); }
   catch (e) { status("出错：" + e.message); console.error(e); }
 };
+const propSel = document.getElementById("prop");
+for (const [k, p] of Object.entries(PROPS)) propSel.add(new Option(p ? p.label : "不带器械", k));
+propSel.value = "none";
 drop.onclick = () => file.click();
 file.onchange = () => { if (file.files[0]) handle(file.files[0]); };
 drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
