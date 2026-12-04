@@ -4,7 +4,8 @@
     "pages/train/index",
     "pages/ai-plan/index",
     "pages/fonttest/index",
-    "pages/mixamotest/index"
+    "pages/mixamotest/index",
+    "pages/frametest/index"
   ],
   "window": {
     "navigationBarTitleText": "Rokidgym"
