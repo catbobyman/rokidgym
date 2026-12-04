@@ -1,58 +1,88 @@
 <script def>
 {
-  "navigationBarTitleText": "Mixamo 人物实验"
+  "navigationBarTitleText": "人物实验"
 }
 </script>
 
 <script setup>
-// Mixamo 人物实验页（临时的）：Mixamo 的 Back Squat 原样渲染成 16 帧雪碧图，在模拟器和眼镜上看效果。
-// 人物、材质、骨架、动作都是 FBX 文件自带的，没有重定向。
-// 雪碧图：每帧 200×200、单行 16 帧、透明底（眼镜上黑 = 透）。周期 2267ms 是动作的原速。
-// 写法照跟练页和平台实测过的规则：元素尺寸 = 一帧的 200，只用 background-position 逐帧挪，数值写死。
-// 要看的：①颜色在全彩 / 单色绿眼镜上是什么样 ②定位圈认不认得出 ③200 的帧在屏幕上大小合不合适
-// 操作：单击暂停 / 继续，双击退出（和跟练页一致；手机上点按钮）。
-export default {
-  data: { spriteCls: 'sprite sprite-2267', label: '深蹲 · Mixamo 原速' },
+// 人物实验页（临时的）：Mixamo 的 Beta 人物渲成的雪碧图，在模拟器和眼镜上看效果。验收动作图用，做完就删。
+// 动作列表在 MOVES 里：图在 assets/，每个周期一个 class（下面的 CSS，数值写死）。
+// 关键姿势做的动作图名带 kf- 前缀，和旧的居家动作库区分（里面有同名的哑铃侧平举）。
+// 写法照跟练页：图用 style 指定地址，周期用 class；元素尺寸等于一帧的 200，只用 background-position 逐帧挪。
+// 操作：单击暂停 / 继续，向前滑下一个动作，向后滑上一个动作，双击退出（和跟练页一致；手机上点底部的按钮）。
+const MOVES = [
+  { slug: 'mixamo-back-squat', name: '杠铃深蹲', note: 'Mixamo 自带动作 + 杠铃', cycleMs: 2267 },
+  { slug: 'kf-dumbbell-lateral-raise', name: '哑铃侧平举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-seated-chest-press', name: '坐姿推胸', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+];
 
-  toggle() {
-    const on = this.data.spriteCls.indexOf('sprite-2267') < 0;     // 现在是停的 -> 要播
+export default {
+  data: { spriteCls: '', spriteStyle: '', label: '', note: '', pos: '', playing: true, i: 0 },
+
+  onLoad() { this.show(0); },
+
+  show(i) {
+    const n = MOVES.length;
+    this.setData({ i: (i + n) % n });
+    this.refresh();
+  },
+  refresh() {
+    const m = MOVES[this.data.i];
     this.setData({
-      spriteCls: on ? 'sprite sprite-2267' : 'sprite',
-      label: on ? '深蹲 · Mixamo 原速' : '已暂停',
+      spriteCls: this.data.playing ? 'sprite sprite-' + m.cycleMs : 'sprite',
+      spriteStyle: 'background-image:url(/assets/' + m.slug + '.png)',
+      label: m.name,
+      note: m.note,
+      pos: (this.data.i + 1) + '/' + MOVES.length,
     });
   },
+  toggle() { this.setData({ playing: !this.data.playing }); this.refresh(); },
   exit() { wx.navigateBack(); },
 
-  tapSprite() { this.toggle(); },
+  tapStage() { this.toggle(); },
+  tapNext() { this.show(this.data.i + 1); },
+  tapPrev() { this.show(this.data.i - 1); },
 
   onKeyUp(event) {
-    if (event.code !== 'Enter') return;                              // 其他的键不拦（双击退出交给系统）
-    event.preventDefault();
-    this.toggle();
+    if (event.code === 'Enter') { event.preventDefault(); this.toggle(); }           // 其他的键不拦（双击退出交给系统）
+    else if (event.code === 'ArrowUp') { event.preventDefault(); this.show(this.data.i + 1); }
+    else if (event.code === 'ArrowDown') { event.preventDefault(); this.show(this.data.i - 1); }
   },
 };
 </script>
 
 <page>
   <view class="root">
-    <text class="title">Mixamo 人物实验</text>
-    <view class="stage" bindtap="tapSprite">
-      <view class="{{spriteCls}}"></view>
+    <view class="hdr">
+      <text class="title">{{label}}</text>
+      <text class="pos">{{pos}}</text>
     </view>
-    <text class="label">{{label}}</text>
-    <text class="hint">单击 暂停 / 继续 · 双击退出</text>
+    <view class="stage" bindtap="tapStage">
+      <view class="{{spriteCls}}" style="{{spriteStyle}}"></view>
+    </view>
+    <text class="note">{{note}} · 单击暂停 / 继续</text>
+    <view class="nav">
+      <view class="navtap" bindtap="tapPrev"><text class="navtxt">‹ 上一个</text></view>
+      <view class="navtap" bindtap="tapNext"><text class="navtxt">下一个 ›</text></view>
+    </view>
   </view>
 </page>
 
 <style>
-.root { display: flex; flex-direction: column; align-items: center; height: 100vh; padding: 24px 24rpx 20px; box-sizing: border-box; background: #000; color: #40FF5E; }
-.title { font-size: 22px; font-weight: bold; opacity: 0.9; }
-.stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; }
-.label { font-size: 18px; opacity: 0.8; }
-.hint { font-size: 14px; opacity: 0.5; margin-top: 6px; }
+.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; padding: 24px 24rpx 20px; box-sizing: border-box; background: #000; color: #40FF5E; }
+.hdr { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
+.title { font-size: 24px; font-weight: bold; opacity: 0.9; }
+.pos { font-size: 16px; opacity: 0.45; }
+.stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.note { font-size: 14px; opacity: 0.5; text-align: center; }
+.nav { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-top: 8px; }
+.navtap { padding: 8px 20rpx; }
+.navtxt { display: block; font-size: 18px; opacity: 0.8; }
 
 /* 雪碧图：元素尺寸等于一帧的原始尺寸 200，只用 background-position 逐帧挪 */
-.sprite { width: 200px; height: 200px; background-image: url('/assets/mixamo-back-squat.png'); background-repeat: no-repeat; background-position: 0 0; background-size: 3200px 200px; }
+.sprite { width: 200px; height: 200px; background-repeat: no-repeat; background-position: 0 0; background-size: 3200px 200px; }
 .sprite-2267 { animation: play-2267 2267ms steps(16) infinite; }
 @keyframes play-2267 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+.sprite-2400 { animation: play-2400 2400ms steps(16) infinite; }
+@keyframes play-2400 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
 </style>
