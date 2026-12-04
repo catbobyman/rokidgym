@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>FBX → 雪碧图</title>
-<!-- 把 Mixamo 的人物渲染成跟练页用的雪碧图：16 帧、每帧 200×200、单行、透明底。用浏览器打开本文件。
+<!-- 把 Mixamo 的人物渲染成跟练页用的雪碧图：默认 32 帧、每帧 200×200、单行、透明底。用浏览器打开本文件。
      渲染这一步在我这边做完，仓库里只放生成的 PNG（AIUI 没有 webview，3D 上不了眼镜，能上眼镜的只有雪碧图）。
 
      动作有两种来源（页面上「动作」下拉）：
@@ -57,7 +57,7 @@ import * as THREE from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
-const FRAMES = 16, CELL = 200;
+const FRAMES = 32, CELL = 200;                                // 默认 32 帧（小陈说 16 帧看着缓慢，2026-12-04 全部换成 32）
 // 构图参数，80 个动作共用。
 // phi 是俯角（弧度，越小越俯视），theta 是方位角，fov 是竖直视场角。
 // margin 是取景余量：1.0 = 刚好贴边。1.16 时站立帧人物约 160px 高、四周各留十几像素，
@@ -326,7 +326,7 @@ const K = {
   LEG_OUT: { ...SIT_BODY, mixamorigLeftArm: [0.3, -0.9, 0.3], mixamorigLeftForeArm: [0.35, -0.85, 0.5], mixamorigRightArm: [-0.3, -0.9, 0.3], mixamorigRightForeArm: [-0.35, -0.85, 0.5], mixamorigLeftLeg: [0, 0.05, 1], mixamorigLeftFoot: [0, 0.3, 1], mixamorigRightLeg: [0, 0.05, 1], mixamorigRightFoot: [0, 0.3, 1] },
 };
 // hipShift：髋相对站立位置的移动（米），坐姿要往下、往后；俯身时往后挪一点，重心才在脚上
-// gear：器械。每个动作一个循环（2400ms 上下一个来回，16 帧）
+// gear：器械。每个动作一个循环（2400ms 上下一个来回）
 const KEYFRAME_MOVES = {
   "dumbbell-lateral-raise": { label: "哑铃侧平举", cycleMs: 2400, hipShift: null, keys: [K.ARM_DOWN, K.ARM_OUT], gear: "dumbbells" },
   "seated-chest-press": { label: "坐姿推胸", cycleMs: 2400, hipShift: [0, -0.49, -0.03], keys: [K.PRESS_IN, K.PRESS_OUT], gear: "chestPress" },
@@ -433,7 +433,100 @@ const KEYFRAME_MOVES = {
     { hip: [0, -0.05, 0], handL: [0.405, 1.15, 0], handR: [-0.405, 1.15, 0], elbowL: [0.5, 0, -1], elbowR: [-0.5, 0, -1],
       mixamorigSpine: [0, 1, 0.15], mixamorigSpine1: [0, 1, 0.15], mixamorigSpine2: [0, 1, 0.15],
       mixamorigLeftUpLeg: [0.03, -0.9, 0.1], mixamorigLeftLeg: [0, -0.6, -0.8], mixamorigLeftFoot: [0, -0.5, 0.5], mixamorigRightUpLeg: [-0.03, -0.9, 0.1], mixamorigRightLeg: [0, -0.6, -0.8], mixamorigRightFoot: [0, -0.5, 0.5] }] },
+
+  // ---------- 拉伸（第一批）----------
+  // 多数是静态保持：两个姿势差别很小（再拉深一点），看着不是一张死图。一轮 1.6 秒、32 帧（都是小陈挑的，2026-12-04）。手都张开（open: true）。
+  // 猫牛式是真正在动的。躺、跪、撑地的动作从侧面看（cam）、地上铺瑜伽垫（mat: true）。
+  // 这一版是小陈认的底稿（2026-12-04）：之后试过「放松 → 进入 → 保持」和「全程不停」等好几种做法，他都说不连贯，要求回到这一版。
+  // 要改先在聊天里说，别自己加设计。
+  // 人这个模型手臂短（肩到手腕 0.56m）：手要够到膝盖以下的部位时，上身必须前倾才够得着。
+  "neck-flexion-stretch": { label: "颈部前侧拉伸", cycleMs: 1600, open: true, keys: [
+    { hip: [0, 0, 0], mixamorigNeck: [0, -0.35, 1], handL: [0.085, 1.50, 0.0], handR: [-0.085, 1.50, 0.0], elbowL: [1, -0.5, -0.5], elbowR: [-1, -0.5, -0.5] },
+    { hip: [0, 0, 0], mixamorigNeck: [0, -0.6, 1], handL: [0.085, 1.475, 0.02], handR: [-0.085, 1.475, 0.02], elbowL: [1, -0.5, -0.5], elbowR: [-1, -0.5, -0.5] }] },
+  "neck-side-stretch": { label: "颈部侧向拉伸", cycleMs: 1600, open: true, keys: [
+    { hip: [0, 0, 0], mixamorigNeck: [0.4, 1, 0], handL: [0.13, 1.70, 0.0], handR: [-0.03, 0.95, -0.14], elbowL: [1, 0.6, -0.3], elbowR: [-1, 0, -0.6] },
+    { hip: [0, 0, 0], mixamorigNeck: [0.55, 1, 0], handL: [0.16, 1.69, 0.0], handR: [-0.03, 0.95, -0.14], elbowL: [1, 0.6, -0.3], elbowR: [-1, 0, -0.6] }] },
+  "chest-opener-behind-head": { label: "抱头扩胸", cycleMs: 1600, open: true, keys: [
+    { hip: [0, 0, 0], mixamorigSpine: [0, 1, -0.22], mixamorigSpine1: [0, 1, -0.22], mixamorigSpine2: [0, 1, -0.22], mixamorigNeck: [0, 1, -0.25], handL: [0.11, 1.56, -0.07], handR: [-0.11, 1.56, -0.07], elbowL: [0.8, -0.3, -1], elbowR: [-0.8, -0.3, -1] },
+    { hip: [0, 0, 0], mixamorigSpine: [0, 1, -0.32], mixamorigSpine1: [0, 1, -0.32], mixamorigSpine2: [0, 1, -0.32], mixamorigNeck: [0, 1, -0.35], handL: [0.11, 1.555, -0.10], handR: [-0.11, 1.555, -0.10], elbowL: [0.8, -0.3, -1], elbowR: [-0.8, -0.3, -1] }] },
+  // 手臂横拉：这个人模型的肩关节偏后，手臂横过去时上臂会从胸口里穿过去（画面上像前臂从脖子里戳出来），
+  // 所以写成「上臂先往前、前臂横在胸前」：左肘在胸口前方，左手伸过右肩一线；右手从下面托住左肘往胸口拉
+  "cross-body-shoulder-stretch": { label: "手臂横拉", cycleMs: 1600, open: true, keys: [
+    { hip: [0, 0, 0], handL: [-0.26, 1.36, 0.20], elbowL: [0.3, -0.2, 1], handR: [-0.02, 1.34, 0.22], elbowR: [-0.7, -0.7, 0.3] },
+    { hip: [0, 0, 0], handL: [-0.275, 1.35, 0.20], elbowL: [0.3, -0.2, 1], handR: [-0.03, 1.33, 0.225], elbowR: [-0.7, -0.7, 0.3] }] },
+  // 过顶拉手肘：被拉的那边大臂竖直朝天（肘在肩上方）、前臂垂在脑后；另一只手举过头顶伸过去压住手肘（姿势照参考视频改正过）
+  "overhead-triceps-stretch": { label: "过顶拉手肘", cycleMs: 1600, open: true, keys: [
+    { hip: [0, 0, 0], mixamorigNeck: [0, 0.85, 0.55], handL: [0.07, 1.46, -0.10], elbowL: [0, 1, 0], handR: [0.15, 1.725, -0.075], elbowR: [-0.5, 1.1, 0.25] },
+    { hip: [0, 0, 0], mixamorigNeck: [0, 0.85, 0.55], handL: [0.07, 1.45, -0.12], elbowL: [-0.2, 1, -0.2], handR: [0.14, 1.72, -0.095], elbowR: [-0.5, 1.1, 0.25] }] },
+  "wrist-stretch": { label: "手腕拉伸", cycleMs: 1600, open: true, keys: [
+    { hip: [0, 0, 0], handL: [0.10, 1.38, 0.42], handR: [0.09, 1.31, 0.43], elbowL: [0.4, -1, 0], elbowR: [-0.4, -0.6, 0.4] },
+    { hip: [0, 0, 0], handL: [0.10, 1.37, 0.43], handR: [0.09, 1.29, 0.44], elbowL: [0.4, -1, 0], elbowR: [-0.4, -0.6, 0.4] }] },
+  "chest-opener-clasped": { label: "挺胸开肩", cycleMs: 1600, open: true, cam: { theta: 1.1 }, keys: [
+    { hip: [0, 0, 0], mixamorigSpine: [0, 1, -0.2], mixamorigSpine1: [0, 1, -0.2], mixamorigSpine2: [0, 1, -0.2], mixamorigNeck: [0, 1, -0.25], handL: [0.04, 0.90, -0.20], handR: [-0.04, 0.90, -0.20], elbowL: [0.6, 0.2, -1], elbowR: [-0.6, 0.2, -1] },
+    { hip: [0, 0, 0], mixamorigSpine: [0, 1, -0.3], mixamorigSpine1: [0, 1, -0.3], mixamorigSpine2: [0, 1, -0.3], mixamorigNeck: [0, 1, -0.35], handL: [0.04, 0.86, -0.24], handR: [-0.04, 0.86, -0.24], elbowL: [0.6, 0.2, -1], elbowR: [-0.6, 0.2, -1] }] },
+  "standing-side-bend": { label: "站姿体侧屈", cycleMs: 1600, open: true, keys: [
+    { hip: [0, 0, 0], mixamorigSpine: [-0.3, 1, 0], mixamorigSpine1: [-0.3, 1, 0], mixamorigSpine2: [-0.3, 1, 0], mixamorigNeck: [-0.2, 1, 0], handL: [0.0, 1.90, 0.0], handR: [-0.24, 0.98, 0.03], elbowL: [0.3, 1, -0.5], elbowR: [-1, -0.3, 0.3] },
+    { hip: [0, 0, 0], mixamorigSpine: [-0.45, 1, 0], mixamorigSpine1: [-0.45, 1, 0], mixamorigSpine2: [-0.45, 1, 0], mixamorigNeck: [-0.35, 1, 0], handL: [-0.10, 1.86, 0.0], handR: [-0.24, 0.98, 0.03], elbowL: [0.3, 1, -0.5], elbowR: [-1, -0.3, 0.3] }] },
+  // 站姿大腿前侧拉伸：右脚站着，左脚跟抬到臀下、左手从背后抓住脚背（脚踝要抬到快到髋的高度，短手臂才够得着）
+  "standing-quad-stretch": { label: "站姿大腿前侧拉伸", cycleMs: 1600, open: true, cam: { theta: 0.6 }, keys: [
+    { hip: [0, -0.01, 0], ankleR: [-0.082, 0.087, -0.027], ankleL: [0.08, 0.93, -0.20], kneeL: [0, -1, 0.2], handL: [0.08, 0.91, -0.23], handR: [-0.42, 1.08, 0.04], elbowL: [0.8, -0.5, -0.3], elbowR: [-1, 0, -0.3] },
+    { hip: [0, -0.01, 0], ankleR: [-0.082, 0.087, -0.027], ankleL: [0.08, 0.95, -0.22], kneeL: [0, -1, 0.2], handL: [0.08, 0.93, -0.25], handR: [-0.42, 1.08, 0.04], elbowL: [0.8, -0.5, -0.3], elbowR: [-1, 0, -0.3] }] },
+  // 婴儿式：跪坐——屁股坐在脚跟上，膝盖在身前的地上，小腿从膝盖往回折到髋的下方（脚跟在髋关节后面一点），
+  // 大腿从膝盖斜着往后上到髋；髋关节离地约 25cm，上身贴着大腿的方向往前趴出去，手臂往前伸在地上。
+  // 注意：mixamorigHips 定的是骨盆的方向，骨盆一转，长在它上面的髋关节跟着挪。实测：静止时髋关节在髋骨「下 6.8cm、后 1.6cm」，
+  // 骨盆前转约 79° 后变成「后 6.8cm、上下基本齐平」，所以髋骨的位置是按「髋关节要在 (±0.082, 0.25, -0.05)」倒推的。
+  // 膝盖要落到地面上：脚跟得放在髋关节后面 7cm、弯曲方向朝「前下方」（约 14°），膝盖才既在身前又贴地（这是算出来再量过的）
+  "child-pose": { label: "婴儿式", cycleMs: 1600, open: true, mat: true, cam: { theta: 1.15 }, keys: [
+    { hip: [0, -0.773, 0.002], ankleL: [0.12, 0.075, -0.125], ankleR: [-0.12, 0.075, -0.125], kneeL: [0, -0.25, 1], kneeR: [0, -0.25, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1],
+      mixamorigHips: [0, 0.2, 1], mixamorigSpine: [0, -0.3, 1], mixamorigSpine1: [0, -0.3, 1], mixamorigSpine2: [0, -0.3, 1], mixamorigNeck: [0, 0.1, 1], handL: [0.22, 0.062, 0.62], handR: [-0.22, 0.062, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], elbowL: [0.3, 0, -1], elbowR: [-0.3, 0, -1] },
+    { hip: [0, -0.783, -0.008], ankleL: [0.12, 0.075, -0.125], ankleR: [-0.12, 0.075, -0.125], kneeL: [0, -0.25, 1], kneeR: [0, -0.25, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1],
+      mixamorigHips: [0, 0.2, 1], mixamorigSpine: [0, -0.36, 1], mixamorigSpine1: [0, -0.36, 1], mixamorigSpine2: [0, -0.36, 1], mixamorigNeck: [0, -0.05, 1], handL: [0.24, 0.062, 0.66], handR: [-0.24, 0.062, 0.66], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], elbowL: [0.3, 0, -1], elbowR: [-0.3, 0, -1] }] },
+  // 眼镜蛇式：趴着、腿伸直贴地、双手撑地把上身撑起来
+  "cobra-stretch": { label: "眼镜蛇式", cycleMs: 1600, open: true, mat: true, cam: { theta: 1.15 }, keys: [
+    { hip: [0, -0.883, -0.116], ankleL: [0.10, 0.085, -1.0], ankleR: [-0.10, 0.085, -1.0], kneeL: [0, -1, 0.3], kneeR: [0, -1, 0.3], mixamorigLeftFoot: [0, -0.1, -1], mixamorigRightFoot: [0, -0.1, -1],
+      mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], mixamorigSpine: [0, 0.65, 0.75], mixamorigSpine1: [0, 0.65, 0.75], mixamorigSpine2: [0, 0.65, 0.75], mixamorigNeck: [0, 0.8, -0.1], handL: [0.26, 0.062, 0.26], handR: [-0.26, 0.062, 0.26], elbowL: [0.3, -0.5, -1], elbowR: [-0.3, -0.5, -1] },
+    { hip: [0, -0.878, -0.116], ankleL: [0.10, 0.085, -1.0], ankleR: [-0.10, 0.085, -1.0], kneeL: [0, -1, 0.3], kneeR: [0, -1, 0.3], mixamorigLeftFoot: [0, -0.1, -1], mixamorigRightFoot: [0, -0.1, -1],
+      mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], mixamorigSpine: [0, 0.75, 0.65], mixamorigSpine1: [0, 0.75, 0.65], mixamorigSpine2: [0, 0.75, 0.65], mixamorigNeck: [0, 0.9, -0.25], handL: [0.26, 0.062, 0.22], handR: [-0.26, 0.062, 0.22], elbowL: [0.3, -0.5, -1], elbowR: [-0.3, -0.5, -1] }] },
+  // 猫牛式：四点撑地（手和膝盖钉在地上），背弓起来（猫）再塌下去（牛）。这个人手臂短，臀部不能抬太高，不然手够不着地
+  "cat-cow": { label: "猫牛式", cycleMs: 1600, open: true, mat: true, cam: { theta: 1.15 }, keys: [
+    { hip: [0, -0.495, -0.03], ankleL: [0.13, 0.075, -0.55], ankleR: [-0.13, 0.075, -0.55], kneeL: [0, -0.7, 1], kneeR: [0, -0.7, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1],
+      mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], mixamorigSpine: [0, -0.2, 1], mixamorigSpine1: [0, 0.1, 1], mixamorigSpine2: [0, 0.3, 1], mixamorigNeck: [0, -0.7, 1], handL: [0.22, 0.062, 0.42], handR: [-0.22, 0.062, 0.42], elbowL: [0.3, 0, -1], elbowR: [-0.3, 0, -1] },
+    { hip: [0, -0.565, 0.03], ankleL: [0.13, 0.075, -0.55], ankleR: [-0.13, 0.075, -0.55], kneeL: [0, -0.7, 1], kneeR: [0, -0.7, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1],
+      mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], mixamorigSpine: [0, 0.15, 1], mixamorigSpine1: [0, -0.1, 1], mixamorigSpine2: [0, -0.3, 1], mixamorigNeck: [0, 0.8, 1], handL: [0.22, 0.062, 0.42], handR: [-0.22, 0.062, 0.42], elbowL: [0.3, 0, -1], elbowR: [-0.3, 0, -1] }] },
+  // 蝴蝶式：坐在地上、脚心相对、膝盖往两边打开落在地上、手扶脚。lift：最低的骨头离地 5cm，屁股才贴地
+  "butterfly-stretch": { label: "蝴蝶式", cycleMs: 1600, open: true, mat: true, lift: 0.05, keys: [
+    { hip: [0, -0.933, 0], ankleL: [0.10, 0.06, 0.38], ankleR: [-0.10, 0.06, 0.38], kneeL: [1, 0, 0.2], kneeR: [-1, 0, 0.2], mixamorigLeftFoot: [0.35, 0.25, 1], mixamorigRightFoot: [-0.35, 0.25, 1],
+      mixamorigSpine: [0, 0.97, 0.25], mixamorigSpine1: [0, 0.97, 0.25], mixamorigSpine2: [0, 0.97, 0.25], mixamorigNeck: [0, 1, 0.2], handL: [0.12, 0.11, 0.40], handR: [-0.12, 0.11, 0.40], mixamorigLeftHand: [0.15, -0.2, 1], mixamorigRightHand: [-0.15, -0.2, 1], elbowL: [0.8, -0.5, 0.3], elbowR: [-0.8, -0.5, 0.3] },
+    { hip: [0, -0.933, 0], ankleL: [0.10, 0.06, 0.38], ankleR: [-0.10, 0.06, 0.38], kneeL: [1, 0, 0.2], kneeR: [-1, 0, 0.2], mixamorigLeftFoot: [0.35, 0.25, 1], mixamorigRightFoot: [-0.35, 0.25, 1],
+      mixamorigSpine: [0, 0.92, 0.4], mixamorigSpine1: [0, 0.92, 0.4], mixamorigSpine2: [0, 0.92, 0.4], mixamorigNeck: [0, 1, 0.2], handL: [0.12, 0.09, 0.40], handR: [-0.12, 0.09, 0.40], mixamorigLeftHand: [0.15, -0.2, 1], mixamorigRightHand: [-0.15, -0.2, 1], elbowL: [0.8, -0.5, 0.3], elbowR: [-0.8, -0.5, 0.3] }] },
+  // 下犬式：手脚都撑地、臀部在最高点。这个人手臂短（肩到手 0.56m）、腿长 0.89m：
+  // 臀部要高于肩，躯干就得立陡（从髋到肩往下约 53°），手脚之间的距离也要缩短；腿伸直、膝盖不往前顶。
+  // 骨盆转了之后髋关节落在髋骨「上方 6.3cm、后方 2.9cm」（实测），脚的位置按腿长（0.888m）倒推：
+  // 髋骨 0.88m 高时脚踝离髋关节前后最多 0.25m。两个姿势脚不动，区别在脚跟（先微微抬起、再踩下去）
+  "downward-dog": { label: "下犬式", cycleMs: 1600, open: true, mat: true, cam: { theta: 1.15 }, keys: [
+    { hip: [0, -0.158, -0.036], ankleL: [0.10, 0.09, -0.30], ankleR: [-0.10, 0.09, -0.30], kneeL: [0, 0, 1], kneeR: [0, 0, 1], mixamorigLeftFoot: [0, -0.75, 0.66], mixamorigRightFoot: [0, -0.75, 0.66],
+      mixamorigHips: [0, -0.8, 0.6], mixamorigSpine: [0, -0.8, 0.6], mixamorigSpine1: [0, -0.8, 0.6], mixamorigSpine2: [0, -0.8, 0.6], mixamorigNeck: [0, -0.9, 0.4], handL: [0.22, 0.062, 0.30], handR: [-0.22, 0.062, 0.30], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], elbowL: [0.3, 0, -1], elbowR: [-0.3, 0, -1] },
+    { hip: [0, -0.168, -0.036], ankleL: [0.10, 0.09, -0.30], ankleR: [-0.10, 0.09, -0.30], kneeL: [0, 0, 1], kneeR: [0, 0, 1], mixamorigLeftFoot: [0, -0.45, 0.89], mixamorigRightFoot: [0, -0.45, 0.89],
+      mixamorigHips: [0, -0.8, 0.6], mixamorigSpine: [0, -0.8, 0.6], mixamorigSpine1: [0, -0.8, 0.6], mixamorigSpine2: [0, -0.8, 0.6], mixamorigNeck: [0, -0.9, 0.4], handL: [0.22, 0.062, 0.30], handR: [-0.22, 0.062, 0.30], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], elbowL: [0.3, 0, -1], elbowR: [-0.3, 0, -1] }] },
+  // 单侧动作的右边版本：mirror 指向左边那个动作，姿势左右互换、镜头方位角取反（见 mirrorOf）。
+  // 单侧的动作要左右两边一起出（小陈 2026-12-04）
+  "cross-body-shoulder-stretch-r": { label: "手臂横拉（右边）", mirror: "cross-body-shoulder-stretch" },
+  "overhead-triceps-stretch-r": { label: "过顶拉手肘（右边）", mirror: "overhead-triceps-stretch" },
+  "neck-side-stretch-r": { label: "颈部侧向拉伸（右边）", mirror: "neck-side-stretch" },
+  "standing-side-bend-r": { label: "站姿体侧屈（右边）", mirror: "standing-side-bend" },
+  "standing-quad-stretch-r": { label: "站姿大腿前侧拉伸（右边）", mirror: "standing-quad-stretch" },
+  "wrist-stretch-r": { label: "手腕拉伸（右边）", mirror: "wrist-stretch" },
+
 };
+
+// 镜像动作：姿势里所有左右成对的项互换（Left ↔ Right、…L ↔ …R），x 取反；镜头的方位角也取反，画面就是原来那张的镜像。
+// 没有成对名字的项（hip、脊柱、脖子）只把 x 取反
+const mirrorName = (n) => n.includes("Left") ? n.replace("Left", "Right") : n.includes("Right") ? n.replace("Right", "Left")
+  : /L$/.test(n) ? n.slice(0, -1) + "R" : /R$/.test(n) ? n.slice(0, -1) + "L" : n;
+const mirrorOf = (base, entry) => Object.assign({}, base, entry, {
+  cam: Object.assign({}, CAM, base.cam || {}, { theta: -(base.cam ? base.cam.theta : CAM.theta) }),
+  keys: base.keys.map((k) => { const o = {}; for (const n in k) o[mirrorName(n)] = [-k[n][0], k[n][1], k[n][2]]; return o; }),
+});
 
 // ===================== 摆姿势 =====================
 // 让一根骨指向指定方向：把它的静止方向转到目标方向，再把这份旋转叠加到它的静止姿态上，
@@ -441,13 +534,13 @@ const KEYFRAME_MOVES = {
 const BONE_TIP = {                                                     // 每根骨的「方向终点」= 它的下一根骨
   mixamorigHips: "mixamorigSpine",
   mixamorigSpine: "mixamorigSpine1", mixamorigSpine1: "mixamorigSpine2", mixamorigSpine2: "mixamorigNeck", mixamorigNeck: "mixamorigHead",
-  mixamorigLeftShoulder: "mixamorigLeftArm", mixamorigLeftArm: "mixamorigLeftForeArm", mixamorigLeftForeArm: "mixamorigLeftHand",
-  mixamorigRightShoulder: "mixamorigRightArm", mixamorigRightArm: "mixamorigRightForeArm", mixamorigRightForeArm: "mixamorigRightHand",
+  mixamorigLeftShoulder: "mixamorigLeftArm", mixamorigLeftArm: "mixamorigLeftForeArm", mixamorigLeftForeArm: "mixamorigLeftHand", mixamorigLeftHand: "mixamorigLeftHandMiddle1",
+  mixamorigRightShoulder: "mixamorigRightArm", mixamorigRightArm: "mixamorigRightForeArm", mixamorigRightForeArm: "mixamorigRightHand", mixamorigRightHand: "mixamorigRightHandMiddle1",
   mixamorigLeftUpLeg: "mixamorigLeftLeg", mixamorigLeftLeg: "mixamorigLeftFoot", mixamorigLeftFoot: "mixamorigLeftToeBase",
   mixamorigRightUpLeg: "mixamorigRightLeg", mixamorigRightLeg: "mixamorigRightFoot", mixamorigRightFoot: "mixamorigRightToeBase",
 };
 const BONE_ORDER = ["mixamorigHips", "mixamorigSpine", "mixamorigSpine1", "mixamorigSpine2", "mixamorigNeck",
-  "mixamorigLeftShoulder", "mixamorigLeftArm", "mixamorigLeftForeArm", "mixamorigRightShoulder", "mixamorigRightArm", "mixamorigRightForeArm",
+  "mixamorigLeftShoulder", "mixamorigLeftArm", "mixamorigLeftForeArm", "mixamorigLeftHand", "mixamorigRightShoulder", "mixamorigRightArm", "mixamorigRightForeArm", "mixamorigRightHand",
   "mixamorigLeftUpLeg", "mixamorigLeftLeg", "mixamorigLeftFoot", "mixamorigRightUpLeg", "mixamorigRightLeg", "mixamorigRightFoot"];
 // 握拳：手指每个关节绕自己骨头的 X 轴往掌心弯（实测：X 是卷曲轴，Y 沿手指，Z 指向掌心），拇指第一节另外绕 Z 轴往掌心收。
 // 角度按「握住一根杆」定，拳心留出一个圆筒的空间。
@@ -486,11 +579,11 @@ function makePoser(model, wp, wq, bones) {
     dirs[mid] = A.clone().addScaledVector(u, dist).sub(K).normalize();
   };
   // dirs: 目标方向（Vector3）。dirs.hip：这个姿势下髋相对静止位置的移动（米），没写用动作上的 hipShift
-  const pose = (dirs, hipShift) => {
+  const pose = (dirs, hipShift, grip = true) => {
     model.traverse((b) => { if (b.isBone) { b.quaternion.copy(restQ.get(b)); b.position.copy(restPos.get(b)); } });
     const hip = dirs.hip || hipShift;
     if (hip) bones.mixamorigHips.position.add(hip.clone().multiplyScalar(100));   // FBX 内部单位是 cm
-    fist("Left"); fist("Right");
+    if (grip) { fist("Left"); fist("Right"); }                                  // grip=false 时手是张开的
     model.updateMatrixWorld(true);
     for (const name of BONE_ORDER) {
       if (name === "mixamorigLeftUpLeg" && dirs.ankleL) solve(dirs, name, "mixamorigLeftLeg", "mixamorigLeftFoot", dirs.ankleL, dirs.kneeL || FWD);
@@ -534,7 +627,8 @@ async function render(buf, name, moveId, propName) {
   const pose = makePoser(model, wp, wq, bones);                   // 趁还没播动画，先把静止姿势记下来
 
   // ---- 动作来源：FBX 自带，或内置的关键姿势 ----
-  const kf = moveId.startsWith("kf:") ? KEYFRAME_MOVES[moveId.slice(3)] : null;
+  const kf0 = moveId.startsWith("kf:") ? KEYFRAME_MOVES[moveId.slice(3)] : null;
+  const kf = kf0 && kf0.mirror ? mirrorOf(KEYFRAME_MOVES[kf0.mirror], kf0) : kf0;
   let clip = null, mixer = null, cycleMs;
   if (kf) {
     cycleMs = kf.cycleMs;
@@ -548,15 +642,23 @@ async function render(buf, name, moveId, propName) {
   const toV = (o) => { const r = {}; for (const k in o) r[k] = new THREE.Vector3(o[k][0], o[k][1], o[k][2]); return r; };
   const keys = kf ? kf.keys.map(toV) : null;
   const hipShift = kf && kf.hipShift ? new THREE.Vector3(kf.hipShift[0], kf.hipShift[1], kf.hipShift[2]) : null;
+  // 后面的姿势没写到的那一项，沿用上一个姿势的值。不这么做的话，这一项会在「前一段取起始值、后一段取终点值」之间跳一下
+  //（比如途中姿势没写脊柱：走到它那里的一瞬间，脊柱突然从站直变成弯到底）
+  if (kf) for (let i = 1; i < keys.length; i++) for (const k in keys[i - 1]) if (!keys[i][k]) keys[i][k] = keys[i - 1][k].clone();
+  // setPose(t)：摆出这个动作第 t（0~1）帧的姿势。关键姿势按顺序走过去再原路回来：
+  // 两个 = 起始 → 终点 → 起始；三个 = 起始 → 中途 → 终点 → 中途 → 起始（半路手会甩出去的动作要这么写）。
+  // 起停的整体平滑做在全程上，中间那个姿势不停顿。
   // setPose(t)：摆出这个动作第 t（0~1）帧的姿势。关键姿势按顺序走过去再原路回来：
   // 两个 = 起始 → 终点 → 起始；三个 = 起始 → 中途 → 终点 → 中途 → 起始（半路手会甩出去的动作要这么写）。
   // 起停的整体平滑做在全程上，中间那个姿势不停顿。
   let cur = null;                                                 // 当前帧混合出来的目标方向（摆掌心要用）
   const setPose = kf
     ? (t) => {
-      const p = ease(t < 0.5 ? t * 2 : 2 - t * 2) * (keys.length - 1), i = Math.min(Math.floor(p), keys.length - 2);
+      const w = t < 0.5 ? t * 2 : 2 - t * 2;                            // 0 → 1 → 0
+      const q = ease(w);                                                // 沿关键姿势走到了几成
+      const p = q * (keys.length - 1), i = Math.min(Math.floor(p), keys.length - 2);
       cur = mixPose(keys[i], keys[i + 1], p - i);
-      pose(cur, hipShift);
+      pose(cur, hipShift, !(kf && kf.open));
     }
     : (t) => { mixer.setTime(clip.duration * t); model.updateMatrixWorld(true); };
 
@@ -569,6 +671,7 @@ async function render(buf, name, moveId, propName) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 1.3));
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.1);
   keyLight.position.set(3, 8, 4);
+  if (kf0 && kf0.mirror) keyLight.position.x = -3;                   // 镜像的动作灯光也跟着翻，画面才是原样的镜像
   scene.add(keyLight);
   scene.add(model);
 
@@ -585,7 +688,7 @@ async function render(buf, name, moveId, propName) {
   const addGear = (obj, place) => { scene.add(obj); gear.push({ obj, place }); };
   const gearId = kf ? kf.gear : propName;
   // 前两个关键姿势下两只手的握点和左肩的位置（定机器转轴用）。这时人物还没落地，所以转轴最后存成相对肩的偏移
-  const keyGrips = kf ? kf.keys.slice(0, 2).map((k) => { pose(toV(k), hipShift); return { L: gripPoint("Left"), R: gripPoint("Right"), sh: wp(bones.mixamorigLeftArm) }; }) : null;
+  const keyGrips = kf ? kf.keys.slice(0, 2).map((k) => { pose(toV(k), hipShift, !(kf && kf.open)); return { L: gripPoint("Left"), R: gripPoint("Right"), sh: wp(bones.mixamorigLeftArm) }; }) : null;
   // 每只手一个哑铃：穿过拳心，沿手的卷曲轴
   const addDumbbells = () => {
     const holder = new THREE.Group(), list = [makeDumbbell(), makeDumbbell()];
@@ -771,12 +874,15 @@ async function render(buf, name, moveId, propName) {
   // 不能用网格的包围盒：蒙皮网格的包围盒不跟动画，量到的是静止姿势，遇到跳起来、手举过头的动作会出画。
   const big = new THREE.Box3(), v = new THREE.Vector3(), gb = new THREE.Box3();
   let lowBone = Infinity;
+  const skin = new THREE.Box3(), ground = new THREE.Box3();            // ground：人物网格在地面上铺开的范围（连头、手指、脚趾都算上），定瑜伽垫的大小用
   const measure = () => {
-    big.makeEmpty();
+    big.makeEmpty(); ground.makeEmpty();
     for (let i = 0; i <= 32; i++) {
       setPose(i / 32); placeGear();
       model.traverse((b) => { if (b.isBone) { const y = wp(b).y; if (y < lowBone) lowBone = y; big.expandByPoint(v.setFromMatrixPosition(b.matrixWorld)); } });
       gear.forEach((g) => big.union(gb.setFromObject(g.obj)));
+      // 蒙皮网格的包围盒要逐个顶点算才跟着姿势走（Box3.setFromObject 量到的是静止姿势）。费时间，只在要铺垫子时量
+      if (kf && kf.mat) model.traverse((m) => { if (m.isSkinnedMesh) { m.computeBoundingBox(); ground.union(skin.copy(m.boundingBox).applyMatrix4(m.matrixWorld)); } });
     }
   };
   measure();
@@ -789,21 +895,48 @@ async function render(buf, name, moveId, propName) {
   measure();
   big.expandByScalar(0.06);                                         // 身体比骨头粗一圈的余量
   const H = big.max.y;
+  const groundCentre = new THREE.Vector3(0, 0, 0);
 
-  const ring = new THREE.Mesh(new THREE.RingGeometry(RING.inner, RING.outer, 80), new THREE.MeshBasicMaterial({ color: RING.color, side: THREE.DoubleSide }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.004;
-  scene.add(ring);
+  // 地面上的定位物：默认是定位圈；躺、跪、坐地的动作（mat: true）换成一块瑜伽垫——
+  // 一块圆角长方形的边框（线宽和定位圈一样），大小按人物网格铺开的范围再各边大 6cm（只按骨头量的话，头和手指、脚趾会探出垫子）
+  const flat = new THREE.MeshBasicMaterial({ color: RING.color, side: THREE.DoubleSide });
+  const roundRect = (w, l, r) => {
+    const x = -w / 2, y = -l / 2, q = new THREE.Shape();
+    q.moveTo(x + r, y); q.lineTo(x + w - r, y); q.quadraticCurveTo(x + w, y, x + w, y + r);
+    q.lineTo(x + w, y + l - r); q.quadraticCurveTo(x + w, y + l, x + w - r, y + l);
+    q.lineTo(x + r, y + l); q.quadraticCurveTo(x, y + l, x, y + l - r);
+    q.lineTo(x, y + r); q.quadraticCurveTo(x, y, x + r, y);
+    return q;
+  };
+  let groundPts;                                                    // 取景时要装进画面的地面范围
+  if (kf && kf.mat) {
+    const sz = ground.getSize(new THREE.Vector3()), c = ground.getCenter(new THREE.Vector3()), t = RING.outer - RING.inner;
+    const W = Math.max(0.72, Math.min(sz.x + 0.12, 1.2)), L = Math.max(1.2, sz.z + 0.12), r = 0.10;   // 宽度有上限：蝴蝶式膝盖张得开，要 1.0m 以上
+    const shape = roundRect(W, L, r);
+    shape.holes.push(roundRect(W - 2 * t, L - 2 * t, r - t));
+    const mat = new THREE.Mesh(new THREE.ShapeGeometry(shape, 12), flat);
+    mat.rotation.x = -Math.PI / 2; mat.position.set(c.x, 0.004, c.z);
+    scene.add(mat);
+    groundPts = [[-W / 2, -L / 2], [W / 2, -L / 2], [W / 2, L / 2], [-W / 2, L / 2]].map(([x, z]) => new THREE.Vector3(c.x + x, 0, c.z + z));
+    groundCentre.set(c.x, 0, c.z);
+  } else {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(RING.inner, RING.outer, 80), flat);
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.004;
+    scene.add(ring);
+    groundPts = [];
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; groundPts.push(new THREE.Vector3(Math.cos(a) * RING.outer, 0, Math.sin(a) * RING.outer)); }
+  }
 
   // ---- 自动取景 ----
-  // 要装进画面的范围：整个动作的包围盒的 8 个角 + 地面上的定位圈（16 个方向，斜向的也要装下）。
+  // 要装进画面的范围：整个动作的包围盒的 8 个角 + 地面上的定位物（定位圈取 16 个方向，斜向的也要装下；瑜伽垫取 4 个角）。
   // 相机在给定的方位角 / 俯角方向上，从远到近二分找最近的、能把这些点都装进视锥的距离，再乘余量。
   const cam = Object.assign({}, CAM, (kf && kf.cam) || {});                      // 动作上可以写 cam 覆盖角度（箭步蹲、硬拉这类侧着看才清楚）
   const camera = new THREE.PerspectiveCamera(cam.fov, 1, 0.05, 100);
-  const target = new THREE.Vector3(0, H * cam.look, 0);
+  const target = new THREE.Vector3(groundCentre.x, H * cam.look, groundCentre.z);   // 有瑜伽垫时对着垫子中心（动作铺得长，对着脚会偏到一边）
   const dir = new THREE.Vector3(Math.sin(cam.phi) * Math.sin(cam.theta), Math.cos(cam.phi), Math.sin(cam.phi) * Math.cos(cam.theta)).normalize();
   const pts = [];
   for (const x of [big.min.x, big.max.x]) for (const y of [0, big.max.y]) for (const z of [big.min.z, big.max.z]) pts.push(new THREE.Vector3(x, y, z));
-  for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * RING.outer, 0, Math.sin(a) * RING.outer)); }
+  pts.push(...groundPts);
   const fits = (dist) => {
     camera.position.copy(target).addScaledVector(dir, dist);
     camera.lookAt(target);
@@ -820,21 +953,22 @@ async function render(buf, name, moveId, propName) {
   camera.position.copy(target).addScaledVector(dir, hi * cam.margin);
   camera.lookAt(target);
 
+  const sheet = document.getElementById("sheet");
+  // 帧数：默认 32；动作上写 frames 可以改（16 / 48 / 64）。rows > 1 时帧排成几行（每行最多 16 帧），图不会太宽
+  const N = (kf && kf.frames) || FRAMES, ROWS = (kf && kf.rows) || 1, COLS = Math.ceil(N / ROWS);
   // 调试出口：在浏览器控制台（或自动化）里摆任意一帧、量两只手的握点、就近拍特写
   window.__dbg = { THREE, scene, model, bones, camera, renderer, setPose, placeGear, gripPoint, gripAxis, restW: pose.restW };
-
-  const sheet = document.getElementById("sheet");
-  sheet.width = CELL * FRAMES; sheet.height = CELL;
+  sheet.width = CELL * COLS; sheet.height = CELL * ROWS;
   const ctx = sheet.getContext("2d");
-  for (let i = 0; i < FRAMES; i++) {
-    setPose(i / FRAMES);
+  for (let i = 0; i < N; i++) {
+    setPose(i / N);
     placeGear();
     renderer.render(scene, camera);
-    ctx.drawImage(renderer.domElement, i * CELL, 0);
-    status("渲染 " + (i + 1) + " / " + FRAMES);
+    ctx.drawImage(renderer.domElement, (i % COLS) * CELL, Math.floor(i / COLS) * CELL);
+    status("渲染 " + (i + 1) + " / " + N);
   }
   const what = kf ? kf.label + "（内置，器械 " + (GEAR_LABEL[kf.gear] || "无") + "）" : "FBX 自带动作，器械 " + GEAR_LABEL[gearId];
-  status("完成：" + what + " · " + FRAMES + " 帧 · 周期 " + cycleMs + "ms · 另存为 assets/" + (kf ? "kf-" + moveId.slice(3) : name.replace(/\.fbx$/i, "")) + ".png（class 名用 sprite-" + cycleMs + "）· 右键图片另存为");
+  status("完成：" + what + " · " + N + " 帧" + (ROWS > 1 ? "（排 " + ROWS + " 行）" : "") + " · 周期 " + cycleMs + "ms · 另存为 assets/" + (kf ? "kf-" + moveId.slice(3) : name.replace(/\.fbx$/i, "")) + ".png（页面上的 class 按周期 " + cycleMs + "ms、" + N + " 帧写）· 右键图片另存为");
 }
 
 // ---- 手里的器械 ----
@@ -867,11 +1001,19 @@ drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.
 
 // 不拖文件也行：地址里带上参数，打开就自动渲染（批量出图时一个动作一个地址）。
 //   tools/sprite-render.html?fbx=<FBX 的地址，相对本页>&move=<fbx 或 kf:<内置动作 id>>&prop=<none 或 barbell>
+//   内置动作还可以带 &frames=<帧数>&rows=<行数>&mat=<1 或 0>，临时试帧率和瑜伽垫
 const q = new URLSearchParams(location.search);
 if (q.get("fbx")) {
   moveSel.value = q.get("move") || "fbx";
   moveSel.onchange();
   propSel.value = q.get("prop") || "none";
+  // 试帧率和瑜伽垫用：frames / rows 临时改这个动作的帧数和行数，mat=1/0 临时开关瑜伽垫（不改动作表）
+  const kfId = moveSel.value.startsWith("kf:") ? moveSel.value.slice(3) : null;
+  if (kfId && KEYFRAME_MOVES[kfId]) {
+    if (q.get("frames")) KEYFRAME_MOVES[kfId].frames = +q.get("frames");
+    if (q.get("rows")) KEYFRAME_MOVES[kfId].rows = +q.get("rows");
+    if (q.get("mat")) KEYFRAME_MOVES[kfId].mat = q.get("mat") === "1";
+  }
   fetch(q.get("fbx")).then((r) => r.arrayBuffer())
     .then((buf) => render(buf, decodeURIComponent(q.get("fbx").split("/").pop()), moveSel.value, propSel.value))
     .catch((e) => status("出错：" + e.message));

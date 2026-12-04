@@ -6,7 +6,8 @@
 
 <script setup>
 // 人物实验页（临时的）：Mixamo 的 Beta 人物渲成的雪碧图，在模拟器和眼镜上看效果。验收动作图用，做完就删。
-// 动作列表在 MOVES 里：图在 assets/，每个周期一个 class（下面的 CSS，数值写死）。
+// 动作列表在 MOVES 里：图在 assets/（都是 32 帧、单行 6400px 宽），每个周期一个 class（下面的 CSS，数值写死）。
+// 单侧的拉伸有左右两张，名字带 -r 的是镜像。
 // 关键姿势做的动作图名带 kf- 前缀，和旧的居家动作库区分（里面有同名的哑铃侧平举）。
 // 写法照跟练页：图用 style 指定地址，周期用 class；元素尺寸等于一帧的 200，只用 background-position 逐帧挪。
 // 操作：单击暂停 / 继续，向前滑下一个动作，向后滑上一个动作，双击退出（和跟练页一致；手机上点底部的按钮）。
@@ -35,6 +36,26 @@ const MOVES = [
   { slug: 'kf-standing-calf-raise', name: '站姿提踵', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
   { slug: 'kf-pull-up', name: '引体向上', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
   { slug: 'kf-chest-dips', name: '双杠臂屈伸', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-neck-flexion-stretch', name: '颈部前侧拉伸', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-neck-side-stretch', name: '颈部侧向拉伸', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-chest-opener-behind-head', name: '抱头扩胸', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-cross-body-shoulder-stretch', name: '手臂横拉', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-overhead-triceps-stretch', name: '过顶拉手肘', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-wrist-stretch', name: '手腕拉伸', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-chest-opener-clasped', name: '挺胸开肩', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-standing-side-bend', name: '站姿体侧屈', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-standing-quad-stretch', name: '站姿大腿前侧拉伸', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-child-pose', name: '婴儿式', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-cobra-stretch', name: '眼镜蛇式', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-cat-cow', name: '猫牛式', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-butterfly-stretch', name: '蝴蝶式', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-downward-dog', name: '下犬式', note: '静态拉伸，关键姿势做的', cycleMs: 1600 },
+  { slug: 'kf-neck-side-stretch-r', name: '颈部侧向拉伸（右边）', note: '左边那个的镜像', cycleMs: 1600 },
+  { slug: 'kf-cross-body-shoulder-stretch-r', name: '手臂横拉（右边）', note: '左边那个的镜像', cycleMs: 1600 },
+  { slug: 'kf-overhead-triceps-stretch-r', name: '过顶拉手肘（右边）', note: '左边那个的镜像', cycleMs: 1600 },
+  { slug: 'kf-wrist-stretch-r', name: '手腕拉伸（右腕）', note: '左边那个的镜像', cycleMs: 1600 },
+  { slug: 'kf-standing-side-bend-r', name: '站姿体侧屈（往右弯）', note: '左边那个的镜像', cycleMs: 1600 },
+  { slug: 'kf-standing-quad-stretch-r', name: '站姿大腿前侧拉伸（右腿）', note: '左边那个的镜像', cycleMs: 1600 },
 ];
 
 export default {
@@ -100,10 +121,13 @@ export default {
 .navtap { padding: 8px 20rpx; }
 .navtxt { display: block; font-size: 18px; opacity: 0.8; }
 
-/* 雪碧图：元素尺寸等于一帧的原始尺寸 200，只用 background-position 逐帧挪 */
-.sprite { width: 200px; height: 200px; background-repeat: no-repeat; background-position: 0 0; background-size: 3200px 200px; }
-.sprite-2267 { animation: play-2267 2267ms steps(16) infinite; }
-@keyframes play-2267 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
-.sprite-2400 { animation: play-2400 2400ms steps(16) infinite; }
-@keyframes play-2400 { from { background-position: 0 0; } to { background-position: -3200px 0; } }
+/* 雪碧图：元素尺寸等于一帧的原始尺寸 200，只用 background-position 逐帧挪。
+   图都是 32 帧、单行 6400px 宽；每个周期一个 class，数值写死 */
+.sprite { width: 200px; height: 200px; background-repeat: no-repeat; background-position: 0 0; background-size: 6400px 200px; }
+.sprite-2267 { animation: play-2267 2267ms steps(32) infinite; }
+@keyframes play-2267 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-2400 { animation: play-2400 2400ms steps(32) infinite; }
+@keyframes play-2400 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-1600 { animation: play-1600 1600ms steps(32) infinite; }
+@keyframes play-1600 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
 </style>
