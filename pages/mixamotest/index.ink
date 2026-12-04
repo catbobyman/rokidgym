@@ -20,6 +20,21 @@ const MOVES = [
   { slug: 'kf-upright-row', name: '直立划船', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
   { slug: 'kf-barbell-overhead-press', name: '杠铃推举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
   { slug: 'kf-dumbbell-bicep-curl', name: '哑铃弯举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-machine-shoulder-press', name: '推肩机', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-preacher-curl', name: '牧师凳弯举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-lat-pulldown', name: '高位下拉', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-leg-extension', name: '腿屈伸', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-seated-cable-row', name: '坐姿绳索划船', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-bodyweight-squat', name: '徒手深蹲', note: 'Mixamo 自带动捕，空手', cycleMs: 2267 },
+  { slug: 'kf-sumo-squat', name: '相扑深蹲', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-split-squat', name: '原地箭步蹲', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-bulgarian-split-squat', name: '保加利亚分腿蹲', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-romanian-deadlift', name: '罗马尼亚硬拉', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-deadlift', name: '硬拉', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-hip-thrust', name: '臀桥', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-standing-calf-raise', name: '站姿提踵', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-pull-up', name: '引体向上', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-chest-dips', name: '双杠臂屈伸', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
 ];
 
 export default {

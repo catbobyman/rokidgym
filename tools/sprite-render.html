@@ -156,22 +156,141 @@ function makeChestPress() {
   return { group: g, p };
 }
 
-// ===================== 内置动作（关键姿势）=====================
+// 下面几台器械共用的两个小件
+const box = (w, h, d, mat, r = 0.03) => new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat);
+const post = (r, mat, seg = 14) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, seg), mat);   // 单位长的圆柱，长度每帧用 layTube 定
+const vec = (x, y, z) => new THREE.Vector3(x, y, z);
+// 转轴的位置：定在「离起始握点和终点握点一样远」的那个平面上，摇臂的长度两头才一样；取离 rough 最近的点
+const pivotFor = (S, E, rough) => {
+  const m = S.clone().add(E).multiplyScalar(0.5), d = E.clone().sub(S), o = rough.clone().sub(m);
+  return o.addScaledVector(d, -o.dot(d) / d.lengthSq()).add(m);
+};
+const mirrorX = (p) => p.clone().setX(-p.x);
+// 一台机器的「坐的部分」：底座、座面、靠背，按人的髋摆。dx / dz 是靠背相对髋的偏移，tilt 是靠背的后仰角
+const makeSeat = (baseW = 0.9, baseD = 0.9) => {
+  const p = {};
+  p.base = box(baseW, 0.07, baseD, MAT.frame);
+  p.seat = box(0.40, 0.09, 0.40, MAT.pad);
+  p.seatPost = post(0.04, MAT.frame);
+  p.back = box(0.40, 0.52, 0.08, MAT.pad);
+  p.backPost = post(0.04, MAT.frame);
+  return p;
+};
+const placeSeat = (p, hip, dz = -0.20, tilt = -0.10, baseZ = 0) => {
+  p.base.position.set(hip.x, 0.035, hip.z + baseZ);
+  p.seat.position.set(hip.x, hip.y - 0.085, hip.z);
+  layTube(p.seatPost, vec(hip.x, 0.03, hip.z), vec(hip.x, hip.y - 0.13, hip.z));
+  p.back.position.set(hip.x, hip.y + 0.27, hip.z + dz); p.back.rotation.x = tilt;
+  layTube(p.backPost, vec(hip.x, 0.03, hip.z + dz - 0.10), vec(hip.x, hip.y + 0.30, hip.z + dz - 0.05));
+};
+
+// 推肩机：坐的部分 + 身后的立柱和配重片 + 头顶两侧的转轴，每侧一根摇臂带一个握把跟着手走
+function makeShoulderPress() {
+  const g = new THREE.Group(), s = makeSeat(1.10, 0.95), p = { ...s };
+  p.column = post(0.045, MAT.frame, 20);
+  p.stack = box(0.30, 0.72, 0.15, MAT.rubber, 0.02);
+  p.cross = post(0.03, MAT.frame);
+  p.stubL = post(0.03, MAT.frame); p.stubR = p.stubL.clone();
+  p.pivotL = tube(0.05, 0.05, MAT.rubber); p.pivotR = p.pivotL.clone();
+  p.armL = post(0.022, MAT.frame); p.armR = p.armL.clone();
+  p.gripL = tube(0.024, 0.13, MAT.rubber); p.gripR = p.gripL.clone();
+  Object.values(p).forEach((m) => g.add(m));
+  return { group: g, p };
+}
+// 牧师凳：座面 + 一块往前下斜的板（上臂垫在上面），板的位置跟着上臂走
+function makePreacher() {
+  const g = new THREE.Group(), p = {};
+  p.base = box(0.90, 0.07, 0.95, MAT.frame);
+  p.seat = box(0.40, 0.09, 0.40, MAT.pad);
+  p.seatPost = post(0.04, MAT.frame);
+  p.armPad = box(0.56, 0.10, 0.42, MAT.pad);
+  p.padPost = post(0.04, MAT.frame);
+  Object.values(p).forEach((m) => g.add(m));
+  return { group: g, p };
+}
+// 高位下拉机：两根立柱 + 顶梁 + 两个滑轮，一根固定长度的横杆挂在两根钢索上跟着手走；座面上方有压大腿的滚轴
+function makeLatPulldown() {
+  const g = new THREE.Group(), p = {};
+  p.base = box(1.40, 0.07, 0.60, MAT.frame);
+  p.postL = post(0.045, MAT.frame, 20); p.postR = p.postL.clone();
+  p.top = post(0.045, MAT.frame, 20);
+  p.pulleyL = tube(0.05, 0.05, MAT.rubber); p.pulleyR = p.pulleyL.clone();
+  p.seat = box(0.40, 0.09, 0.40, MAT.pad);
+  p.seatPost = post(0.04, MAT.frame);
+  p.roller = tube(0.05, 0.60, MAT.pad);
+  p.rollL = post(0.025, MAT.frame); p.rollR = p.rollL.clone();
+  p.bar = tube(0.016, 1.20, MAT.steel);
+  p.cableL = post(0.010, MAT.steel, 6); p.cableR = p.cableL.clone();       // 细钢索：黑底上要看得见，用浅色
+  Object.values(p).forEach((m) => g.add(m));
+  return { group: g, p };
+}
+// 坐姿绳索划船：矮凳、通到前方的底座、脚踏板、带滑轮的配重箱；把手挂在一根钢索上跟着手走
+function makeSeatedRow() {
+  const g = new THREE.Group(), p = {};
+  p.base = box(0.50, 0.07, 1, MAT.frame);                                  // 底座：从凳子通到配重箱，长度每帧定
+  p.seat = box(0.40, 0.09, 0.45, MAT.pad);
+  p.seatPost = post(0.04, MAT.frame);
+  p.foot = box(0.50, 0.30, 0.04, MAT.frame);                               // 脚踏板只到脚踝上面一点：再高就把脚挡住了
+  p.stack = box(0.60, 0.20, 0.30, MAT.rubber, 0.02);                       // 配重箱贴着地：高了会挡在镜头和腿之间
+  p.mast = post(0.03, MAT.frame);
+  p.pulley = tube(0.05, 0.05, MAT.rubber);
+  p.bar = tube(0.016, 0.50, MAT.steel);
+  p.cable = post(0.010, MAT.steel, 6);
+  Object.values(p).forEach((m) => g.add(m));
+  return { group: g, p };
+}
+// 身后的一张平凳：保加利亚分腿蹲垫后脚、臀桥垫肩。凳面高度、进深和「贴着哪根骨头」由动作上的 bench 写
+function makeBench() {
+  const g = new THREE.Group(), p = {};
+  p.top = box(0.60, 0.08, 1, MAT.pad, 0.02);                                // 进深每帧定
+  p.legL = post(0.03, MAT.frame); p.legR = p.legL.clone();
+  Object.values(p).forEach((m) => g.add(m));
+  return { group: g, p };
+}
+// 单杠：两根立柱 + 一根横杆，高度跟着手走
+function makePullUpBar() {
+  const g = new THREE.Group(), p = {};
+  p.postL = post(0.04, MAT.frame, 16); p.postR = p.postL.clone();
+  p.bar = tube(0.016, 1.5, MAT.steel);
+  Object.values(p).forEach((m) => g.add(m));
+  return { group: g, p };
+}
+// 双杠：两根前后方向的杠，各立在两根柱子上，高度跟着手走
+function makeParallelBars() {
+  const g = new THREE.Group(), p = { legs: [] };
+  for (let i = 0; i < 4; i++) p.legs.push(post(0.03, MAT.frame));
+  p.railL = post(0.02, MAT.steel, 12); p.railR = p.railL.clone();
+  p.bases = [box(1.0, 0.06, 0.08, MAT.frame, 0.02), box(1.0, 0.06, 0.08, MAT.frame, 0.02)];
+  [...p.legs, p.railL, p.railR, ...p.bases].forEach((m) => g.add(m));
+  return { group: g, p };
+}
+// 腿屈伸机：坐的部分 + 膝盖两侧的支架和轴，两根摆臂前端一根滚轴跟着脚踝走
+function makeLegExtension() {
+  const g = new THREE.Group(), s = makeSeat(0.70, 0.80), p = { ...s };
+  p.sideL = post(0.03, MAT.frame); p.sideR = p.sideL.clone();
+  p.axle = tube(0.03, 0.58, MAT.frame);
+  p.armL = post(0.022, MAT.frame); p.armR = p.armL.clone();
+  p.roller = tube(0.05, 0.50, MAT.pad);
+  Object.values(p).forEach((m) => g.add(m));
+  return { group: g, p };
+}
 // 一个姿势 = { 骨名: 目标方向 }，写的是这根骨「指向哪」（从骨根指向下一根骨），单位向量，不用归一化。
 // 动作 = 起始姿势 → 终点姿势 → 起始姿势，一个循环，起停带缓动。没写的骨保持人物的静止姿势。
 // 拿不准方向怎么写：Mixamo 人物面朝 +Z，左手在 +X 一侧，向上是 +Y。
 //   上臂：从肩指向肘；前臂：肘指向腕；大腿：髋指向膝；小腿：膝指向踝；脊柱 / 脖子：向上。
+// 坐姿（只有身体和腿）：大腿水平向前、小腿竖直、躯干竖直略后倾。单独拿出来，下面几个坐姿的姿势块都要在它上面叠手臂
+const SIT_BODY = {
+  mixamorigSpine: [0, 1, -0.10], mixamorigSpine1: [0, 1, -0.10], mixamorigSpine2: [0, 1, -0.10], mixamorigNeck: [0, 1, 0.12],
+  mixamorigLeftUpLeg: [0.05, -0.08, 1], mixamorigLeftLeg: [0, -1, 0], mixamorigLeftFoot: [0, -0.2, 1],
+  mixamorigRightUpLeg: [-0.05, -0.08, 1], mixamorigRightLeg: [0, -1, 0], mixamorigRightFoot: [0, -0.2, 1],
+};
+const SIT_SHIFT = [0, -0.49, -0.03];                                     // 坐下时髋往下、往后挪多少（米）
 const K = {
   // 站姿，手臂垂在体侧
   ARM_DOWN: { mixamorigLeftArm: [0.22, -1, 0.14], mixamorigLeftForeArm: [0.28, -1, 0.14], mixamorigRightArm: [-0.22, -1, 0.14], mixamorigRightForeArm: [-0.28, -1, 0.14] },
   // 站姿，手臂抬到水平
   ARM_OUT: { mixamorigLeftArm: [1, 0.12, 0], mixamorigLeftForeArm: [1, 0.12, 0], mixamorigRightArm: [-1, 0.12, 0], mixamorigRightForeArm: [-1, 0.12, 0] },
-  // 坐姿：大腿水平向前、小腿竖直、躯干竖直略后倾
-  SIT: {
-    mixamorigSpine: [0, 1, -0.10], mixamorigSpine1: [0, 1, -0.10], mixamorigSpine2: [0, 1, -0.10], mixamorigNeck: [0, 1, 0.12],
-    mixamorigLeftUpLeg: [0.05, -0.08, 1], mixamorigLeftLeg: [0, -1, 0], mixamorigLeftFoot: [0, -0.2, 1],
-    mixamorigRightUpLeg: [-0.05, -0.08, 1], mixamorigRightLeg: [0, -1, 0], mixamorigRightFoot: [0, -0.2, 1],
-  },
+  SIT: SIT_BODY,
   // 推胸收回：上臂竖直向下略向外，前臂水平向前（肘弯 90°）
   PRESS_IN: { mixamorigSpine: [0, 1, -0.10], mixamorigSpine1: [0, 1, -0.10], mixamorigSpine2: [0, 1, -0.10], mixamorigNeck: [0, 1, 0.12],
     mixamorigLeftUpLeg: [0.05, -0.08, 1], mixamorigLeftLeg: [0, -1, 0], mixamorigLeftFoot: [0, -0.2, 1],
@@ -196,6 +315,15 @@ const K = {
   // 手略在大腿前面一点，不然横着的哑铃会插进大腿。palmL / palmR：掌心朝前 → 朝上偏后，所以哑铃全程是横的
   CURL_DOWN: { mixamorigLeftArm: [0.35, -1, 0.3], mixamorigLeftForeArm: [0.05, -1, 0.4], mixamorigRightArm: [-0.35, -1, 0.3], mixamorigRightForeArm: [-0.05, -1, 0.4], palmL: [0, 0, 1], palmR: [0, 0, 1] },
   CURL_UP: { mixamorigLeftArm: [0.35, -1, 0.3], mixamorigLeftForeArm: [0.05, 0.9, 0.45], mixamorigRightArm: [-0.35, -1, 0.3], mixamorigRightForeArm: [-0.05, 0.9, 0.45], palmL: [0, 0.5, -0.85], palmR: [0, 0.5, -0.85] },
+  // 坐姿，肘弯 90°、握把举在肩两侧（推肩机的起始）；手臂那几根和站姿的 ELBOW_HIGH 一样
+  SIT_ELBOW_HIGH: { ...SIT_BODY, mixamorigLeftArm: [0.7, -0.5, 0.5], mixamorigLeftForeArm: [-0.1, 1, 0.1], mixamorigRightArm: [-0.7, -0.5, 0.5], mixamorigRightForeArm: [0.1, 1, 0.1] },
+  // 坐姿，手臂向上伸直、略向外（推肩机的终点）
+  SIT_ARM_UP: { ...SIT_BODY, mixamorigLeftArm: [0.22, 1, 0.05], mixamorigLeftForeArm: [0.16, 1, 0.05], mixamorigRightArm: [-0.22, 1, 0.05], mixamorigRightForeArm: [-0.16, 1, 0.05] },
+  // 坐姿，上身略前倾、略低头（牧师凳弯举的身体）
+  LEAN_SIT: { ...SIT_BODY, mixamorigSpine: [0, 1, 0.25], mixamorigSpine1: [0, 1, 0.25], mixamorigSpine2: [0, 1, 0.25], mixamorigNeck: [0, 1, -0.1] },
+  // 腿屈伸：坐着、手搭在身前，小腿垂下（脚面放松绷着）/ 小腿抬到水平（脚尖回勾）。座面比别的坐姿高，脚才离地
+  LEG_DOWN: { ...SIT_BODY, mixamorigLeftArm: [0.3, -0.9, 0.3], mixamorigLeftForeArm: [0.35, -0.85, 0.5], mixamorigRightArm: [-0.3, -0.9, 0.3], mixamorigRightForeArm: [-0.35, -0.85, 0.5], mixamorigLeftLeg: [0, -1, 0.05], mixamorigLeftFoot: [0, -0.6, 1], mixamorigRightLeg: [0, -1, 0.05], mixamorigRightFoot: [0, -0.6, 1] },
+  LEG_OUT: { ...SIT_BODY, mixamorigLeftArm: [0.3, -0.9, 0.3], mixamorigLeftForeArm: [0.35, -0.85, 0.5], mixamorigRightArm: [-0.3, -0.9, 0.3], mixamorigRightForeArm: [-0.35, -0.85, 0.5], mixamorigLeftLeg: [0, 0.05, 1], mixamorigLeftFoot: [0, 0.3, 1], mixamorigRightLeg: [0, 0.05, 1], mixamorigRightFoot: [0, 0.3, 1] },
 };
 // hipShift：髋相对站立位置的移动（米），坐姿要往下、往后；俯身时往后挪一点，重心才在脚上
 // gear：器械。每个动作一个循环（2400ms 上下一个来回，16 帧）
@@ -222,6 +350,89 @@ const KEYFRAME_MOVES = {
     { mixamorigLeftArm: [0.75, 0.1, 0.6], mixamorigLeftForeArm: [-0.47, 0.85, 0.15], mixamorigRightArm: [-0.75, 0.1, 0.6], mixamorigRightForeArm: [0.47, 0.85, 0.15] },
     { mixamorigLeftArm: [0.45, 1, 0.05], mixamorigLeftForeArm: [-0.1, 1, 0.05], mixamorigRightArm: [-0.45, 1, 0.05], mixamorigRightForeArm: [0.1, 1, 0.05] }] },
   "dumbbell-bicep-curl": { label: "哑铃弯举", cycleMs: 2400, hipShift: null, keys: [K.CURL_DOWN, K.CURL_UP], gear: "dumbbells" },
+
+  // ---------- 坐姿器械 ----------
+  // 坐姿的髋要往下往后挪（SIT_SHIFT），器械按人的髋和肩的位置摆。
+  // lift：整个动作里最低的骨头离地多高（默认 0 = 最低的骨头踩在地上）；脚悬空的坐姿器械要写
+  // bar：两手握同一根杆，拳心要对准杆。palm：第一帧掌心朝哪边
+  // 推肩机：握把从肩两侧往上推到手臂伸直。转轴在头顶两侧，位置按两头的握点算（见下面的器械摆放）
+  "machine-shoulder-press": { label: "推肩机", cycleMs: 2400, hipShift: SIT_SHIFT, keys: [K.SIT_ELBOW_HIGH, K.SIT_ARM_UP], gear: "shoulderPress" },
+  // 牧师凳弯举：上臂垫在斜板上不动，前臂从顺着板垂下弯到朝上。掌心全程朝上偏后，哑铃全程是横的
+  "preacher-curl": { label: "牧师凳弯举", cycleMs: 2400, hipShift: SIT_SHIFT, gear: "preacher", keys: [
+    { ...K.LEAN_SIT, mixamorigLeftArm: [0.15, -0.5, 1], mixamorigLeftForeArm: [0.14, -0.52, 1], mixamorigRightArm: [-0.15, -0.5, 1], mixamorigRightForeArm: [-0.14, -0.52, 1], palmL: [0, 0.6, -0.8], palmR: [0, 0.6, -0.8] },
+    { ...K.LEAN_SIT, mixamorigLeftArm: [0.15, -0.5, 1], mixamorigLeftForeArm: [0.05, 0.85, 0.5], mixamorigRightArm: [-0.15, -0.5, 1], mixamorigRightForeArm: [-0.05, 0.85, 0.5], palmL: [0, 0.6, -0.8], palmR: [0, 0.6, -0.8] }] },
+  // 高位下拉：宽握（两手约 0.9m），横杆从头顶上方沿钢索直线下到锁骨。三段：伸直 → 半路 → 拉到胸口（只写两头的话，半路手会往外甩）
+  "lat-pulldown": { label: "高位下拉", cycleMs: 2400, hipShift: SIT_SHIFT, gear: "latPulldown", bar: true, palm: [0, 0, 1], keys: [
+    { ...K.SIT, mixamorigLeftArm: [0.5, 0.88, 0.2], mixamorigLeftForeArm: [0.5, 0.88, 0.2], mixamorigRightArm: [-0.5, 0.88, 0.2], mixamorigRightForeArm: [-0.5, 0.88, 0.2] },
+    { ...K.SIT, mixamorigLeftArm: [1, 0.01, -0.04], mixamorigLeftForeArm: [-0.03, 0.8, 0.56], mixamorigRightArm: [-1, 0.01, -0.04], mixamorigRightForeArm: [0.03, 0.8, 0.56] },
+    { ...K.SIT, mixamorigLeftArm: [0.9, -0.15, -0.25], mixamorigLeftForeArm: [0.07, 0.05, 1], mixamorigRightArm: [-0.9, -0.15, -0.25], mixamorigRightForeArm: [-0.07, 0.05, 1] }] },
+  // 腿屈伸：小腿从垂下抬到水平，滚轴跟着脚踝走
+  "leg-extension": { label: "腿屈伸", cycleMs: 2400, hipShift: [0, -0.36, -0.03], lift: 0.08, keys: [K.LEG_DOWN, K.LEG_OUT], gear: "legExtension" },
+  // 坐姿绳索划船：坐在矮凳上、腿向前伸、脚蹬在踏板上。上身先略前倾、手臂伸直够着把手，拉到肚子时略后仰、肘收到身后
+  "seated-cable-row": { label: "坐姿绳索划船", cycleMs: 2400, hipShift: [0, -0.575, -0.03], lift: 0.30, gear: "seatedRow", bar: true, palm: [0, -1, 0], keys: [
+    { mixamorigSpine: [0, 1, 0.4], mixamorigSpine1: [0, 1, 0.4], mixamorigSpine2: [0, 1, 0.4], mixamorigNeck: [0, 1, -0.25],
+      mixamorigLeftUpLeg: [0.08, -0.3, 1], mixamorigLeftLeg: [0, 0.1, 1], mixamorigLeftFoot: [0, 0.7, 0.75], mixamorigRightUpLeg: [-0.08, -0.3, 1], mixamorigRightLeg: [0, 0.1, 1], mixamorigRightFoot: [0, 0.7, 0.75],
+      mixamorigLeftArm: [-0.05, -0.45, 1], mixamorigLeftForeArm: [-0.05, -0.45, 1], mixamorigRightArm: [0.05, -0.45, 1], mixamorigRightForeArm: [0.05, -0.45, 1] },
+    { mixamorigSpine: [0, 1, -0.22], mixamorigSpine1: [0, 1, -0.22], mixamorigSpine2: [0, 1, -0.22], mixamorigNeck: [0, 1, 0.15],
+      mixamorigLeftUpLeg: [0.08, -0.3, 1], mixamorigLeftLeg: [0, 0.1, 1], mixamorigLeftFoot: [0, 0.7, 0.75], mixamorigRightUpLeg: [-0.08, -0.3, 1], mixamorigRightLeg: [0, 0.1, 1], mixamorigRightFoot: [0, 0.7, 0.75],
+      mixamorigLeftArm: [-0.1, -0.9, -0.42], mixamorigLeftForeArm: [0, 0.05, 1], mixamorigRightArm: [0.1, -0.9, -0.42], mixamorigRightForeArm: [0, 0.05, 1] }] },
+
+  // ---------- 身体要升降的动作（试行）----------
+  // 靠「脚或手钉在支点上」做：ankleL / ankleR = 脚踝的位置，handL / handR = 手腕的位置（米；站姿的坐标系，y 是离地高度，+Z 朝前），
+  // 膝盖和手肘按两段骨的长度自动算，不用写方向；hip = 这个姿势下髋相对站立位置移动多少（每个姿势都要写，不动写 [0,0,0]）。
+  // kneeL/R、elbowL/R 改膝盖、手肘往哪边弯（默认膝盖朝前、肘朝后下）。cam 换拍摄角度（箭步蹲、硬拉从侧面看才清楚）。
+  // 人物尺寸（米）：大腿 0.443 + 小腿 0.445；上臂 0.278 + 前臂 0.283；肩关节 1.44 高、离中轴 0.152；髋关节 0.975 高。
+  // 相扑深蹲：宽站距（两脚离中轴 0.34），脚尖朝外 45°，髋直直往下坐
+  "sumo-squat": { label: "相扑深蹲", cycleMs: 2400, cam: { theta: 0.45 }, keys: [
+    { hip: [0, -0.09, 0], ankleL: [0.34, 0.087, 0], ankleR: [-0.34, 0.087, 0], mixamorigLeftFoot: [0.55, -0.63, 0.55], mixamorigRightFoot: [-0.55, -0.63, 0.55],
+      mixamorigSpine: [0, 1, 0.05], mixamorigSpine1: [0, 1, 0.05], mixamorigSpine2: [0, 1, 0.05], ...K.ARM_DOWN },
+    { hip: [0, -0.42, -0.06], ankleL: [0.34, 0.087, 0], ankleR: [-0.34, 0.087, 0], mixamorigLeftFoot: [0.55, -0.63, 0.55], mixamorigRightFoot: [-0.55, -0.63, 0.55],
+      mixamorigSpine: [0, 1, 0.3], mixamorigSpine1: [0, 1, 0.3], mixamorigSpine2: [0, 1, 0.3], mixamorigNeck: [0, 1, -0.1],
+      mixamorigLeftArm: [0.15, 0.05, 1], mixamorigLeftForeArm: [0.1, 0.05, 1], mixamorigRightArm: [-0.15, 0.05, 1], mixamorigRightForeArm: [-0.1, 0.05, 1] }] },
+  // 原地箭步蹲：左脚在前、右脚在后（脚尖点地），髋直直往下沉。后腿的膝盖朝下弯
+  "split-squat": { label: "原地箭步蹲", cycleMs: 2400, cam: { theta: 1.15 }, keys: [
+    { hip: [0, -0.17, 0], ankleL: [0.14, 0.087, 0.42], ankleR: [-0.14, 0.20, -0.42], kneeR: [0, -1, 0.2], mixamorigRightFoot: [0, -0.85, 0.5], ...K.ARM_DOWN },
+    { hip: [0, -0.50, -0.02], ankleL: [0.14, 0.087, 0.42], ankleR: [-0.14, 0.20, -0.42], kneeR: [0, -1, 0.2], mixamorigRightFoot: [0, -0.85, 0.5], ...K.ARM_DOWN }] },
+  // 保加利亚分腿蹲：右脚背搭在身后的平凳上，左脚在前，髋往下沉
+  "bulgarian-split-squat": { label: "保加利亚分腿蹲", cycleMs: 2400, cam: { theta: 1.15 }, gear: "bench", bench: { bone: "mixamorigRightFoot", dz: -0.03, h: 0.45, depth: 0.5 }, keys: [
+    { hip: [0, -0.12, -0.04], ankleL: [0.14, 0.087, 0.36], ankleR: [-0.14, 0.52, -0.46], kneeR: [0, -1, -0.3], mixamorigRightFoot: [0, -0.5, -0.86], ...K.ARM_DOWN },
+    { hip: [0, -0.48, -0.06], ankleL: [0.14, 0.087, 0.36], ankleR: [-0.14, 0.52, -0.46], kneeR: [0, -1, -0.3], mixamorigRightFoot: [0, -0.5, -0.86], ...K.ARM_DOWN }] },
+  // 罗马尼亚硬拉：杠铃顺着大腿往下放到膝盖下面，髋往后送、上身前倾、膝盖微屈。手腕的位置 = 杠铃上方 7.5cm（拳心在杠上）
+  "romanian-deadlift": { label: "罗马尼亚硬拉", cycleMs: 2400, cam: { theta: 1.15 }, gear: "barbell", bar: true, palm: [0, 0, -1], keys: [
+    { hip: [0, 0, 0], ankleL: [0.12, 0.087, -0.03], ankleR: [-0.12, 0.087, -0.03], handL: [0.19, 0.90, 0.10], handR: [-0.19, 0.90, 0.10],
+      mixamorigSpine: [0, 1, 0.2], mixamorigSpine1: [0, 1, 0.2], mixamorigSpine2: [0, 1, 0.2] },
+    { hip: [0, -0.08, -0.24], ankleL: [0.12, 0.087, -0.03], ankleR: [-0.12, 0.087, -0.03], handL: [0.19, 0.56, 0.20], handR: [-0.19, 0.56, 0.20],
+      mixamorigSpine: [0, 0.26, 1], mixamorigSpine1: [0, 0.26, 1], mixamorigSpine2: [0, 0.26, 1], mixamorigNeck: [0, 0.5, 1] }] },
+  // 硬拉：杠铃从地上拉到大腿前。人物手臂偏短，起始时上身要压得很低才够得着
+  "deadlift": { label: "硬拉", cycleMs: 2400, cam: { theta: 1.15 }, gear: "barbell", bar: true, palm: [0, 0, -1], keys: [
+    { hip: [0, -0.40, -0.20], ankleL: [0.12, 0.087, -0.03], ankleR: [-0.12, 0.087, -0.03], handL: [0.19, 0.29, 0.22], handR: [-0.19, 0.29, 0.22],
+      mixamorigSpine: [0, 0.5, 1], mixamorigSpine1: [0, 0.5, 1], mixamorigSpine2: [0, 0.5, 1], mixamorigNeck: [0, 0.8, 1] },
+    { hip: [0, 0, 0], ankleL: [0.12, 0.087, -0.03], ankleR: [-0.12, 0.087, -0.03], handL: [0.19, 0.90, 0.10], handR: [-0.19, 0.90, 0.10],
+      mixamorigSpine: [0, 1, 0.05], mixamorigSpine1: [0, 1, 0.05], mixamorigSpine2: [0, 1, 0.05], mixamorigNeck: [0, 1, 0.1] }] },
+  // 臀桥：肩背靠在身后的平凳上，脚踩地，髋从贴地顶到躯干水平。人是面朝上躺着的，脊柱的方向是「从髋指向肩」
+  "hip-thrust": { label: "臀桥", cycleMs: 2400, cam: { theta: 1.15 }, gear: "bench", bench: { bone: "mixamorigLeftArm", dz: 0.06, h: 0.47, depth: 0.75 }, keys: [
+    { hip: [0, -0.845, 0.204], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], handL: [0.27, 0.53, 0.08], handR: [-0.27, 0.53, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8],
+      mixamorigSpine: [0, 0.66, -0.75], mixamorigSpine1: [0, 0.66, -0.75], mixamorigSpine2: [0, 0.66, -0.75], mixamorigNeck: [0, 0.9, -0.5] },
+    { hip: [0, -0.473, 0.204], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], handL: [0.27, 0.53, 0.08], handR: [-0.27, 0.53, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8],
+      mixamorigSpine: [0, -0.05, -1], mixamorigSpine1: [0, -0.05, -1], mixamorigSpine2: [0, -0.05, -1], mixamorigNeck: [0, 0.2, -1] }] },
+  // 站姿提踵：脚尖点地不动，脚跟抬起，全身跟着升高 3.5cm
+  "standing-calf-raise": { label: "站姿提踵", cycleMs: 2400, cam: { theta: 1.15 }, keys: [
+    { hip: [0, 0, 0], ankleL: [0.082, 0.087, -0.027], ankleR: [-0.082, 0.087, -0.027], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78], ...K.ARM_DOWN },
+    { hip: [0, 0.035, 0.04], ankleL: [0.082, 0.124, 0.019], ankleR: [-0.082, 0.124, 0.019], mixamorigLeftFoot: [0, -0.9, 0.44], mixamorigRightFoot: [0, -0.9, 0.44], ...K.ARM_DOWN }] },
+  // 引体向上：两手正握单杠，身体悬空往上拉到下巴过杠。手腕在杠下方 7.5cm（拳心在杠上），肘朝外后
+  "pull-up": { label: "引体向上", cycleMs: 2400, gear: "pullUpBar", bar: true, palm: [0, 0, 1], lift: 0.25, keys: [
+    { hip: [0, 0.20, 0], handL: [0.28, 2.175, 0], handR: [-0.28, 2.175, 0], elbowL: [0.8, -0.3, -0.5], elbowR: [-0.8, -0.3, -0.5],
+      mixamorigLeftUpLeg: [0.03, -1, 0.05], mixamorigLeftLeg: [0, -0.95, -0.3], mixamorigLeftFoot: [0, -0.5, 0.5], mixamorigRightUpLeg: [-0.03, -1, 0.05], mixamorigRightLeg: [0, -0.95, -0.3], mixamorigRightFoot: [0, -0.5, 0.5] },
+    { hip: [0, 0.62, 0], handL: [0.28, 2.175, 0], handR: [-0.28, 2.175, 0], elbowL: [0.8, -0.3, -0.5], elbowR: [-0.8, -0.3, -0.5],
+      mixamorigLeftUpLeg: [0.03, -1, 0.05], mixamorigLeftLeg: [0, -0.95, -0.3], mixamorigLeftFoot: [0, -0.5, 0.5], mixamorigRightUpLeg: [-0.03, -1, 0.05], mixamorigRightLeg: [0, -0.95, -0.3], mixamorigRightFoot: [0, -0.5, 0.5] }] },
+  // 双杠臂屈伸：两手撑在两根平行的杠上（杠是前后方向的，所以用 barAxis 指定），身体在两杠之间下沉再撑起，小腿往后勾
+  "chest-dips": { label: "双杠臂屈伸", cycleMs: 2400, gear: "parallelBars", bar: true, barAxis: [0, 0, 1], palm: [-1, 0, 0], lift: 0.19, keys: [
+    { hip: [0, 0.20, 0], handL: [0.405, 1.15, 0], handR: [-0.405, 1.15, 0], elbowL: [0.5, 0, -1], elbowR: [-0.5, 0, -1],
+      mixamorigSpine: [0, 1, 0.15], mixamorigSpine1: [0, 1, 0.15], mixamorigSpine2: [0, 1, 0.15],
+      mixamorigLeftUpLeg: [0.03, -0.9, 0.1], mixamorigLeftLeg: [0, -0.6, -0.8], mixamorigLeftFoot: [0, -0.5, 0.5], mixamorigRightUpLeg: [-0.03, -0.9, 0.1], mixamorigRightLeg: [0, -0.6, -0.8], mixamorigRightFoot: [0, -0.5, 0.5] },
+    { hip: [0, -0.05, 0], handL: [0.405, 1.15, 0], handR: [-0.405, 1.15, 0], elbowL: [0.5, 0, -1], elbowR: [-0.5, 0, -1],
+      mixamorigSpine: [0, 1, 0.15], mixamorigSpine1: [0, 1, 0.15], mixamorigSpine2: [0, 1, 0.15],
+      mixamorigLeftUpLeg: [0.03, -0.9, 0.1], mixamorigLeftLeg: [0, -0.6, -0.8], mixamorigLeftFoot: [0, -0.5, 0.5], mixamorigRightUpLeg: [-0.03, -0.9, 0.1], mixamorigRightLeg: [0, -0.6, -0.8], mixamorigRightFoot: [0, -0.5, 0.5] }] },
 };
 
 // ===================== 摆姿势 =====================
@@ -247,9 +458,9 @@ const _q = new THREE.Quaternion(), _w = new THREE.Quaternion(), _parent = new TH
 
 // 必须在人物还是静止姿势的时候调用（播过动画再调，记下来的就不是静止姿势了）
 function makePoser(model, wp, wq, bones) {
-  const restQ = new Map(), restPos = new Map(), rest = {};
-  model.traverse((b) => { if (b.isBone) { restQ.set(b, b.quaternion.clone()); restPos.set(b, b.position.clone()); } });
-  for (const name in BONE_TIP) rest[name] = { dir: wp(bones[BONE_TIP[name]]).clone().sub(wp(bones[name])).normalize(), q: wq(bones[name]) };
+  const restQ = new Map(), restPos = new Map(), rest = {}, restW = {};                 // restW：静止姿势下每根骨的世界坐标（查尺寸用）
+  model.traverse((b) => { if (b.isBone) { restQ.set(b, b.quaternion.clone()); restPos.set(b, b.position.clone()); if (!restW[b.name]) restW[b.name] = wp(b); } });
+  for (const name in BONE_TIP) rest[name] = { dir: wp(bones[BONE_TIP[name]]).clone().sub(wp(bones[name])).normalize(), q: wq(bones[name]), len: wp(bones[BONE_TIP[name]]).distanceTo(wp(bones[name])) };
   const fist = (side) => {
     for (const f of FINGERS) for (const j of [1, 2, 3]) {
       const b = bones["mixamorig" + side + "Hand" + f + j];
@@ -258,13 +469,34 @@ function makePoser(model, wp, wq, bones) {
       if (f === "Thumb" && j === 1) b.quaternion.multiply(_q.setFromAxisAngle(Z_AXIS, FIST.tuck * Math.PI / 180));
     }
   };
-  // dirs: 目标方向（Vector3）；hipShift: 髋相对静止位置的移动（米）
+  // 两段骨反算：root（髋关节 / 肩关节）位置已知、tip（脚踝 / 手腕）要落在 target 上，中间关节（膝 / 肘）按两段骨长度不变算出来，
+  // 把两段的方向写回 dirs。身体升降的动作（深蹲、引体、硬拉）靠这个：脚或手钉在支点上，不用手写方向。
+  // target 的坐标和骨头一致（米，面朝 +Z）；人物落地后整体挪过，所以加上 model.position。pole = 中间关节往哪边弯
+  const FWD = new THREE.Vector3(0, 0, 1), BACK = new THREE.Vector3(0, -0.3, -1).normalize(), SIDE = new THREE.Vector3(1, 0, 0);
+  const solve = (dirs, root, mid, tip, target, pole) => {
+    const A = wp(bones[root]), L1 = rest[root].len, L2 = rest[mid].len;
+    const d = target.clone().add(model.position).sub(A);
+    const dist = Math.min(Math.max(d.length(), Math.abs(L1 - L2) + 0.02), L1 + L2 - 0.005);
+    const u = d.normalize(), n = pole.clone().addScaledVector(u, -pole.dot(u));
+    if (n.lengthSq() < 1e-6) n.copy(SIDE);                                   // 弯曲方向正好顺着骨头：随便往旁边偏一点
+    n.normalize();
+    const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(L1 * L1 - a * a, 0));
+    const K = A.clone().addScaledVector(u, a).addScaledVector(n, h);         // 中间关节的位置
+    dirs[root] = K.clone().sub(A).normalize();
+    dirs[mid] = A.clone().addScaledVector(u, dist).sub(K).normalize();
+  };
+  // dirs: 目标方向（Vector3）。dirs.hip：这个姿势下髋相对静止位置的移动（米），没写用动作上的 hipShift
   const pose = (dirs, hipShift) => {
     model.traverse((b) => { if (b.isBone) { b.quaternion.copy(restQ.get(b)); b.position.copy(restPos.get(b)); } });
-    if (hipShift) bones.mixamorigHips.position.add(hipShift.clone().multiplyScalar(100));     // FBX 内部单位是 cm
+    const hip = dirs.hip || hipShift;
+    if (hip) bones.mixamorigHips.position.add(hip.clone().multiplyScalar(100));   // FBX 内部单位是 cm
     fist("Left"); fist("Right");
     model.updateMatrixWorld(true);
     for (const name of BONE_ORDER) {
+      if (name === "mixamorigLeftUpLeg" && dirs.ankleL) solve(dirs, name, "mixamorigLeftLeg", "mixamorigLeftFoot", dirs.ankleL, dirs.kneeL || FWD);
+      if (name === "mixamorigRightUpLeg" && dirs.ankleR) solve(dirs, name, "mixamorigRightLeg", "mixamorigRightFoot", dirs.ankleR, dirs.kneeR || FWD);
+      if (name === "mixamorigLeftArm" && dirs.handL) solve(dirs, name, "mixamorigLeftForeArm", "mixamorigLeftHand", dirs.handL, dirs.elbowL || BACK);
+      if (name === "mixamorigRightArm" && dirs.handR) solve(dirs, name, "mixamorigRightForeArm", "mixamorigRightHand", dirs.handR, dirs.elbowR || BACK);
       const d = dirs[name];
       if (!d) continue;
       _q.setFromUnitVectors(rest[name].dir, d.clone().normalize());
@@ -275,10 +507,12 @@ function makePoser(model, wp, wq, bones) {
     }
     model.updateMatrixWorld(true);
   };
+  pose.restW = restW;
   return pose;
 }
 const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);                   // 起停平滑
-const mixPose = (a, b, t) => { const o = {}; for (const k in a) o[k] = a[k].clone().lerp(b[k] || a[k], t).normalize(); return o; };   // b 里没写的项保持 a 的
+const POS = new Set(["hip", "ankleL", "ankleR", "handL", "handR"]);                           // 这些是位置（米），混合后不能归一化
+const mixPose = (a, b, t) => { const o = {}; for (const k in { ...a, ...b }) { o[k] = (a[k] || b[k]).clone().lerp(b[k] || a[k], t); if (!POS.has(k)) o[k].normalize(); } return o; };   // 一头没写的项保持不变
 
 const status = (t) => { document.getElementById("status").textContent = t; };
 
@@ -350,18 +584,24 @@ async function render(buf, name, moveId, propName) {
   const gear = [];                                                 // { obj, place }
   const addGear = (obj, place) => { scene.add(obj); gear.push({ obj, place }); };
   const gearId = kf ? kf.gear : propName;
-  if (gearId === "barbell") {
-    const b = makeBarbell();                                       // 双手握一根：放两握点中点，沿两手连线，片贴到握点外侧
-    addGear(b.group, () => layBarbell(b, gripPoint("Left"), gripPoint("Right")));
-  } else if (gearId === "dumbbells") {
+  // 前两个关键姿势下两只手的握点和左肩的位置（定机器转轴用）。这时人物还没落地，所以转轴最后存成相对肩的偏移
+  const keyGrips = kf ? kf.keys.slice(0, 2).map((k) => { pose(toV(k), hipShift); return { L: gripPoint("Left"), R: gripPoint("Right"), sh: wp(bones.mixamorigLeftArm) }; }) : null;
+  // 每只手一个哑铃：穿过拳心，沿手的卷曲轴
+  const addDumbbells = () => {
     const holder = new THREE.Group(), list = [makeDumbbell(), makeDumbbell()];
     list.forEach((d) => holder.add(d));
-    addGear(holder, () => {                                        // 每只手一个：穿过拳心，沿手的卷曲轴
+    addGear(holder, () => {
       for (const [i, side] of [[0, "Left"], [1, "Right"]]) {
         list[i].position.copy(gripPoint(side));
         list[i].quaternion.setFromUnitVectors(X_AXIS, gripAxis(side));
       }
     });
+  };
+  if (gearId === "barbell") {
+    const b = makeBarbell();                                       // 双手握一根：放两握点中点，沿两手连线，片贴到握点外侧
+    addGear(b.group, () => layBarbell(b, gripPoint("Left"), gripPoint("Right")));
+  } else if (gearId === "dumbbells") {
+    addDumbbells();
   } else if (gearId === "chestPress") {
     const m = makeChestPress(), p = m.p;
     addGear(m.group, () => {
@@ -383,20 +623,121 @@ async function render(buf, name, moveId, propName) {
       p.gripL.position.copy(gL); p.gripR.position.copy(gR);
       p.gripL.quaternion.copy(p.bar.quaternion); p.gripR.quaternion.copy(p.bar.quaternion);
     });
+  } else if (gearId === "shoulderPress") {
+    // 转轴在头顶外侧。位置定在「离起始握点和终点握点一样远」的地方，摇臂的长度两头才一样；存成相对肩关节的偏移，跟着人走
+    const m = makeShoulderPress(), p = m.p, g0 = keyGrips[0];
+    const rel = pivotFor(g0.L, keyGrips[1].L, g0.sh.clone().add(vec(0.375, -0.05, 0.075))).sub(g0.sh);
+    addGear(m.group, () => {
+      const hip = wp(bones.mixamorigHips), pvL = wp(bones.mixamorigLeftArm).add(rel), pvR = wp(bones.mixamorigRightArm).add(mirrorX(rel));
+      placeSeat(p, hip, -0.20, -0.10, -0.20);
+      layTube(p.column, vec(hip.x, 0, hip.z - 0.55), vec(hip.x, pvL.y + 0.06, hip.z - 0.55));
+      p.stack.position.set(hip.x, 0.50, hip.z - 0.40);
+      layTube(p.cross, vec(pvR.x, pvL.y, hip.z - 0.55), vec(pvL.x, pvL.y, hip.z - 0.55));
+      layTube(p.stubL, vec(pvL.x, pvL.y, hip.z - 0.55), pvL); layTube(p.stubR, vec(pvR.x, pvR.y, hip.z - 0.55), pvR);
+      for (const [pivot, pv] of [[p.pivotL, pvL], [p.pivotR, pvR]]) { pivot.position.copy(pv); pivot.rotation.set(Math.PI / 2, 0, 0); }
+      for (const [arm, grip, side, pv] of [[p.armL, p.gripL, "Left", pvL], [p.armR, p.gripR, "Right", pvR]]) {
+        layTube(arm, pv, gripPoint(side));
+        grip.position.copy(gripPoint(side)); grip.quaternion.setFromUnitVectors(X_AXIS, gripAxis(side));
+      }
+    });
+  } else if (gearId === "preacher") {
+    addDumbbells();
+    const m = makePreacher(), p = m.p;
+    addGear(m.group, () => {
+      const hip = wp(bones.mixamorigHips), shL = wp(bones.mixamorigLeftArm), el = wp(bones.mixamorigLeftForeArm);
+      p.base.position.set(hip.x, 0.035, hip.z + 0.10);
+      p.seat.position.set(hip.x, hip.y - 0.085, hip.z);
+      layTube(p.seatPost, vec(hip.x, 0.03, hip.z), vec(hip.x, hip.y - 0.13, hip.z));
+      const mid = shL.clone().add(el).multiplyScalar(0.5);                 // 上臂的中点
+      p.armPad.position.set(hip.x, mid.y - 0.10, mid.z + 0.12);             // 板面在上臂下方约 4cm，后端顶在胸口前面
+      p.armPad.rotation.x = Math.atan2(shL.y - el.y, el.z - shL.z);         // 和上臂平行，往前下斜
+      layTube(p.padPost, vec(hip.x, 0.03, mid.z + 0.28), vec(hip.x, mid.y - 0.17, mid.z + 0.26));
+    });
+  } else if (gearId === "latPulldown") {
+    const m = makeLatPulldown(), p = m.p;
+    addGear(m.group, () => {
+      const hip = wp(bones.mixamorigHips), gL = gripPoint("Left"), gR = gripPoint("Right");
+      const top = hip.y + 1.22, pz = hip.z + 0.15, mid = gL.clone().add(gR).multiplyScalar(0.5), rz = hip.z + 0.22;   // 顶梁比起始位置的横杆高一点就行：太高了图里一半是空的
+      p.base.position.set(hip.x, 0.035, pz);
+      layTube(p.postL, vec(0.66, 0, pz), vec(0.66, top, pz)); layTube(p.postR, vec(-0.66, 0, pz), vec(-0.66, top, pz));
+      layTube(p.top, vec(-0.66, top, pz), vec(0.66, top, pz));
+      for (const [pulley, x] of [[p.pulleyL, 0.58], [p.pulleyR, -0.58]]) { pulley.position.set(x, top - 0.06, pz); pulley.rotation.x = Math.PI / 2; }
+      p.seat.position.set(hip.x, hip.y - 0.085, hip.z);
+      layTube(p.seatPost, vec(hip.x, 0.03, hip.z), vec(hip.x, hip.y - 0.13, hip.z));
+      p.roller.position.set(hip.x, hip.y + 0.07, rz);                       // 压在大腿上面的滚轴
+      layTube(p.rollL, vec(0.33, hip.y - 0.05, rz), vec(0.33, hip.y + 0.07, rz)); layTube(p.rollR, vec(-0.33, hip.y - 0.05, rz), vec(-0.33, hip.y + 0.07, rz));
+      p.bar.position.copy(mid);                                              // 横杆长度固定、保持水平
+      layTube(p.cableL, vec(0.58, mid.y, mid.z), vec(0.58, top - 0.06, pz)); layTube(p.cableR, vec(-0.58, mid.y, mid.z), vec(-0.58, top - 0.06, pz));
+    });
+  } else if (gearId === "legExtension") {
+    const m = makeLegExtension(), p = m.p;
+    addGear(m.group, () => {
+      const hip = wp(bones.mixamorigHips), knee = wp(bones.mixamorigLeftLeg);
+      placeSeat(p, hip, -0.22, -0.08, 0.10);
+      const ax = vec(hip.x, knee.y, knee.z);                                 // 膝盖轴：两个膝盖的高度和前后位置
+      layTube(p.axle, ax.clone().setX(0.29), ax.clone().setX(-0.29));
+      layTube(p.sideL, vec(0.29, 0.03, hip.z + 0.30), ax.clone().setX(0.29)); layTube(p.sideR, vec(-0.29, 0.03, hip.z + 0.30), ax.clone().setX(-0.29));
+      const an = wp(bones.mixamorigLeftFoot).add(wp(bones.mixamorigRightFoot)).multiplyScalar(0.5), shin = an.clone().sub(knee).normalize();
+      const pad = an.clone().addScaledVector(vec(0, shin.z, -shin.y), 0.09);                               // 滚轴顶在两个脚背前面：沿小腿的垂直方向往前，摆臂长度才不变
+      layTube(p.armL, ax.clone().setX(0.27), pad.clone().setX(0.27)); layTube(p.armR, ax.clone().setX(-0.27), pad.clone().setX(-0.27));
+      p.roller.position.copy(pad);
+    });
+  } else if (gearId === "seatedRow") {
+    const m = makeSeatedRow(), p = m.p;
+    addGear(m.group, () => {
+      const hip = wp(bones.mixamorigHips), gL = gripPoint("Left"), gR = gripPoint("Right");
+      const an = wp(bones.mixamorigLeftFoot).add(wp(bones.mixamorigRightFoot)).multiplyScalar(0.5);   // 两个脚踝的中点
+      const pz = an.z + 0.34, mid = gL.clone().add(gR).multiplyScalar(0.5);
+      p.base.position.set(hip.x, 0.035, (hip.z + pz) / 2); p.base.scale.z = pz - hip.z + 0.2;
+      p.seat.position.set(hip.x, hip.y - 0.085, hip.z);
+      layTube(p.seatPost, vec(hip.x, 0.03, hip.z), vec(hip.x, hip.y - 0.13, hip.z));
+      p.foot.position.set(hip.x, 0.22, an.z + 0.19);                       // 脚踏板竖着立在脚尖前面
+      p.stack.position.set(hip.x, 0.135, pz + 0.15);
+      layTube(p.mast, vec(hip.x, 0.20, pz + 0.12), vec(hip.x, 0.30, pz));
+      p.pulley.position.set(hip.x, 0.30, pz); p.pulley.rotation.z = Math.PI / 2;
+      p.bar.position.copy(mid);                                            // 把手长度固定、保持水平
+      layTube(p.cable, mid, vec(hip.x, 0.30, pz));
+    });
+  } else if (gearId === "bench") {
+    const m = makeBench(), p = m.p, B = kf.bench;                           // 凳子前缘贴着指定的那根骨头，高度和进深写在动作上
+    addGear(m.group, () => {
+      const zc = wp(bones[B.bone]).z + B.dz - B.depth / 2;
+      p.top.position.set(0, B.h - 0.04, zc); p.top.scale.z = B.depth;
+      layTube(p.legL, vec(0.25, 0.03, zc), vec(0.25, B.h - 0.08, zc)); layTube(p.legR, vec(-0.25, 0.03, zc), vec(-0.25, B.h - 0.08, zc));
+    });
+  } else if (gearId === "pullUpBar") {
+    const m = makePullUpBar(), p = m.p;
+    addGear(m.group, () => {
+      const hL = wp(bones.mixamorigLeftHand), hR = wp(bones.mixamorigRightHand), y = (hL.y + hR.y) / 2 + 0.075, z = (hL.z + hR.z) / 2;
+      layTube(p.postL, vec(0.75, 0, z), vec(0.75, y + 0.05, z)); layTube(p.postR, vec(-0.75, 0, z), vec(-0.75, y + 0.05, z));
+      p.bar.position.set(0, y, z);
+    });
+  } else if (gearId === "parallelBars") {
+    const m = makeParallelBars(), p = m.p;
+    addGear(m.group, () => {
+      const hL = wp(bones.mixamorigLeftHand), hR = wp(bones.mixamorigRightHand), y = (hL.y + hR.y) / 2, z = (hL.z + hR.z) / 2;
+      const xl = hL.x - 0.075, xr = hR.x + 0.075, ends = [[z - 0.7, p.bases[0]], [z + 0.9, p.bases[1]]];   // 杠从手往后 0.7m、往前 0.9m
+      layTube(p.railL, vec(xl, y, z - 0.7), vec(xl, y, z + 0.9)); layTube(p.railR, vec(xr, y, z - 0.7), vec(xr, y, z + 0.9));
+      ends.forEach(([ze, base], i) => {
+        layTube(p.legs[i * 2], vec(xl, 0.03, ze), vec(xl, y, ze)); layTube(p.legs[i * 2 + 1], vec(xr, 0.03, ze), vec(xr, y, ze));
+        base.position.set(0, 0.03, ze); base.scale.x = xl - xr;
+      });
+    });
   }
   // 握杠铃（内置动作）：让拳心的轴（手骨的局部 X）对准杆，也就是两只手的连线。
   // 摆姿势只管骨头指向哪、不管绕自己转多少，杆横着穿过拳头时拳心是侧着的（实测偏 60~90°）。
   // 掌心朝哪边：第一帧按 KEYFRAME_MOVES 里的 palm（没写就沿用跟着前臂转出来的朝向），之后两个解里挑离上一帧近的，中途不会翻面。
   const lastPalm = {}, palm0 = kf && kf.palm ? new THREE.Vector3(kf.palm[0], kf.palm[1], kf.palm[2]) : null;
   const handsOnBar = () => {
-    const axis = wp(hand("Right")).sub(wp(hand("Left"))).normalize();       // 用手腕连线就够准（握点跟着手转会动一点）
+    const axis = kf.barAxis ? new THREE.Vector3(kf.barAxis[0], kf.barAxis[1], kf.barAxis[2]).normalize()
+      : wp(hand("Right")).sub(wp(hand("Left"))).normalize();                  // 默认 = 两手腕连线；两根平行的杠由动作指定方向
     for (const side of ["Left", "Right"]) {
       const h = hand(side), q = wq(h);
       const y = Y_AXIS.clone().applyQuaternion(q).addScaledVector(axis, -Y_AXIS.clone().applyQuaternion(q).dot(axis));   // 手指的方向，让它垂直于杆
       if (y.lengthSq() < 1e-4) continue;                                      // 手指顺着杆：定不了，保持原样
       y.normalize();
       const x = axis.clone(), z = new THREE.Vector3().crossVectors(x, y);     // 拳心的轴 = 杆，掌心法线 = 杆 × 手指
-      const ref = lastPalm[side] || palm0 || Z_AXIS.clone().applyQuaternion(q);
+      const ref = lastPalm[side] || (palm0 && palm0.clone().setX(side === "Left" ? palm0.x : -palm0.x)) || Z_AXIS.clone().applyQuaternion(q);   // palm 写的是左手的，右手镜像
       if (z.dot(ref) < 0) { x.negate(); z.negate(); }                         // 杆两头都行，挑掌心不翻面的那头
       lastPalm[side] = z;
       h.parent.getWorldQuaternion(_parent);
@@ -422,7 +763,7 @@ async function render(buf, name, moveId, propName) {
     }
   };
   const placeGear = () => {
-    if (kf) { if (gearId === "barbell") handsOnBar(); else handsFace(cur); }
+    if (kf) { if (gearId === "barbell" || kf.bar) handsOnBar(); else handsFace(cur); }
     gear.forEach((g) => g.place());
   };
 
@@ -442,7 +783,7 @@ async function render(buf, name, moveId, propName) {
   // 落地：FBX 自带动作用静止姿势的脚底（= 站立时的脚底表面）；内置动作用整段里最低的骨头。
   // 两脚中点做水平中心。器械按骨头的世界坐标摆放，模型挪了它自动跟着。
   setPose(0);
-  const sole = kf ? lowBone : new THREE.Box3().setFromObject(model).min.y;
+  const sole = kf ? lowBone - (kf.lift || 0) : new THREE.Box3().setFromObject(model).min.y;
   const fl = wp(bones.mixamorigLeftFoot), fr = wp(bones.mixamorigRightFoot);
   model.position.set(-(fl.x + fr.x) / 2, -sole, -(fl.z + fr.z) / 2);
   measure();
@@ -456,9 +797,10 @@ async function render(buf, name, moveId, propName) {
   // ---- 自动取景 ----
   // 要装进画面的范围：整个动作的包围盒的 8 个角 + 地面上的定位圈（16 个方向，斜向的也要装下）。
   // 相机在给定的方位角 / 俯角方向上，从远到近二分找最近的、能把这些点都装进视锥的距离，再乘余量。
-  const camera = new THREE.PerspectiveCamera(CAM.fov, 1, 0.05, 100);
-  const target = new THREE.Vector3(0, H * CAM.look, 0);
-  const dir = new THREE.Vector3(Math.sin(CAM.phi) * Math.sin(CAM.theta), Math.cos(CAM.phi), Math.sin(CAM.phi) * Math.cos(CAM.theta)).normalize();
+  const cam = Object.assign({}, CAM, (kf && kf.cam) || {});                      // 动作上可以写 cam 覆盖角度（箭步蹲、硬拉这类侧着看才清楚）
+  const camera = new THREE.PerspectiveCamera(cam.fov, 1, 0.05, 100);
+  const target = new THREE.Vector3(0, H * cam.look, 0);
+  const dir = new THREE.Vector3(Math.sin(cam.phi) * Math.sin(cam.theta), Math.cos(cam.phi), Math.sin(cam.phi) * Math.cos(cam.theta)).normalize();
   const pts = [];
   for (const x of [big.min.x, big.max.x]) for (const y of [0, big.max.y]) for (const z of [big.min.z, big.max.z]) pts.push(new THREE.Vector3(x, y, z));
   for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * RING.outer, 0, Math.sin(a) * RING.outer)); }
@@ -475,11 +817,11 @@ async function render(buf, name, moveId, propName) {
   };
   let lo = 0.5, hi = 30;
   for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
-  camera.position.copy(target).addScaledVector(dir, hi * CAM.margin);
+  camera.position.copy(target).addScaledVector(dir, hi * cam.margin);
   camera.lookAt(target);
 
   // 调试出口：在浏览器控制台（或自动化）里摆任意一帧、量两只手的握点、就近拍特写
-  window.__dbg = { THREE, scene, model, bones, camera, renderer, setPose, placeGear, gripPoint, gripAxis };
+  window.__dbg = { THREE, scene, model, bones, camera, renderer, setPose, placeGear, gripPoint, gripAxis, restW: pose.restW };
 
   const sheet = document.getElementById("sheet");
   sheet.width = CELL * FRAMES; sheet.height = CELL;
@@ -491,14 +833,15 @@ async function render(buf, name, moveId, propName) {
     ctx.drawImage(renderer.domElement, i * CELL, 0);
     status("渲染 " + (i + 1) + " / " + FRAMES);
   }
-  const what = kf ? kf.label + "（内置，器械 " + (GEAR_LABEL[kf.gear]) + "）" : "FBX 自带动作，器械 " + GEAR_LABEL[gearId];
+  const what = kf ? kf.label + "（内置，器械 " + (GEAR_LABEL[kf.gear] || "无") + "）" : "FBX 自带动作，器械 " + GEAR_LABEL[gearId];
   status("完成：" + what + " · " + FRAMES + " 帧 · 周期 " + cycleMs + "ms · 另存为 assets/" + (kf ? "kf-" + moveId.slice(3) : name.replace(/\.fbx$/i, "")) + ".png（class 名用 sprite-" + cycleMs + "）· 右键图片另存为");
 }
 
 // ---- 手里的器械 ----
 // 内置动作的器械在 KEYFRAME_MOVES 的 gear 里指定；FBX 自带动作的在页面上下拉里选（只列能挂在手上的）。
 // make 返回一个器械；双手握一根的放法在 render 里单独写了（要按握距调片的位置）
-const GEAR_LABEL = { none: "无", barbell: "杠铃（双手）", dumbbells: "哑铃（每手一个）", chestPress: "推胸机" };
+const GEAR_LABEL = { none: "无", barbell: "杠铃（双手）", dumbbells: "哑铃（每手一个）", chestPress: "推胸机",
+  shoulderPress: "推肩机", preacher: "牧师凳", latPulldown: "高位下拉机", legExtension: "腿屈伸机", seatedRow: "坐姿绳索划船机", bench: "平凳", pullUpBar: "单杠", parallelBars: "双杠" };
 const PROPS = {
   none: null,
   barbell: { label: GEAR_LABEL.barbell },
