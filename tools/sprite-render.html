@@ -86,21 +86,43 @@ const layTube = (mesh, a, b) => {                                       // 把�
   mesh.scale.set(1, len, 1);
 };
 
-// 杠铃：全长 1.25m（真实奥杆 2.2m；1.9m 的杆会把画面撑宽到人只占格子一半高），片紧贴在握点外侧
+// 杠铃：杆的长短、片的位置都跟着握距变 —— 片贴在握点外侧，杆端再往外伸出一点。
+// 不这么做的话，窄握的动作（直立划船）片会穿过手肘。全长 1.25m 是按深蹲的握距（约 0.75m）算的，
+// 不是真实的 2.2m：真实长度会把画面撑宽到人只占格子一半高。
+// gap：片组离握点多远；reach：杆端比片组再往外多少。两个数是按原来钉死的那根（深蹲握距 0.75m）反推的，
+// 所以深蹲渲出来和以前一模一样。
+const BARBELL = { gap: 0.056, reach: 0.195 };                       // 深蹲握距实量 0.747m
 function makeBarbell() {
-  const g = new THREE.Group();
-  const along = (m, x) => { m.rotation.z = Math.PI / 2; m.position.x = x; g.add(m); return m; };
-  along(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.25, 16), MAT.steel), 0);
-  for (const s of [-1, 1]) {
-    along(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 16), MAT.steel), s * 0.52);
-    along(new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 16), MAT.steel), s * 0.405);
-    for (const off of [0.43, 0.465]) {
-      along(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 40), MAT.iron), s * off);
+  const g = new THREE.Group(), p = {};
+  p.bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 16), MAT.steel);          // 单位长的杆，长度每帧按握距定
+  p.bar.rotation.z = Math.PI / 2;
+  g.add(p.bar);
+  // 一侧的套筒、卡箍、两片杠铃片，按「离握点多远」摆，s = +1 往右、-1 往左（外侧）；
+  // 整组的位置每帧跟着握点走。两片的位置不对称，所以两侧要各按自己的方向装
+  const side = (s) => {
+    const g = new THREE.Group();
+    const along = (m, x) => { m.rotation.z = Math.PI / 2; m.position.x = s * x; g.add(m); return m; };
+    along(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 16), MAT.steel), 0.090);   // 套筒
+    along(new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 16), MAT.steel), -0.025);  // 卡箍
+    for (const off of [0, 0.035]) {                                                                 // 两片，里外各一
+      along(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 40), MAT.iron), off);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.007, 8, 40), MAT.steel);
       rim.rotation.y = Math.PI / 2; rim.position.x = s * (off + 0.016); g.add(rim);
     }
-  }
-  return g;
+    return g;
+  };
+  p.left = side(-1); p.right = side(1);
+  g.add(p.left, p.right);
+  return { group: g, p };
+}
+// 按两只手的握点摆杠铃：放在两握点中点，轴向沿两手连线，片贴到握点外侧
+function layBarbell(b, L, R) {
+  const axis = R.clone().sub(L), half = axis.length() / 2;
+  b.group.position.copy(L).add(R).multiplyScalar(0.5);
+  b.group.quaternion.setFromUnitVectors(X_AXIS, axis.normalize());
+  b.p.bar.scale.y = 2 * (half + BARBELL.gap + BARBELL.reach);       // 圆柱的长度在它自己的 Y 轴上
+  b.p.left.position.x = -(half + BARBELL.gap);
+  b.p.right.position.x = half + BARBELL.gap;
 }
 // 包胶哑铃：银色握杆 + 两端黑色鼓形胶头 + 一圈红色环
 function makeDumbbell() {
@@ -162,11 +184,44 @@ const K = {
     mixamorigRightUpLeg: [-0.05, -0.08, 1], mixamorigRightLeg: [0, -1, 0], mixamorigRightFoot: [0, -0.2, 1],
     mixamorigLeftArm: [0.15, -0.10, 1], mixamorigLeftForeArm: [0.10, 0, 1],
     mixamorigRightArm: [-0.15, -0.10, 1], mixamorigRightForeArm: [-0.10, 0, 1] },
+  // 站姿，肘弯 90°、哑铃举在肩上方（推肩的起始）
+  ELBOW_HIGH: { mixamorigLeftArm: [0.7, -0.5, 0.5], mixamorigLeftForeArm: [-0.1, 1, 0.1], mixamorigRightArm: [-0.7, -0.5, 0.5], mixamorigRightForeArm: [0.1, 1, 0.1] },
+  // 站姿，手臂向上伸直、略向外
+  ARM_UP: { mixamorigLeftArm: [0.22, 1, 0.05], mixamorigLeftForeArm: [0.16, 1, 0.05], mixamorigRightArm: [-0.22, 1, 0.05], mixamorigRightForeArm: [-0.16, 1, 0.05] },
+  // 站姿，手臂水平向前
+  ARM_FRONT: { mixamorigLeftArm: [0.22, 0.05, 1], mixamorigLeftForeArm: [0.22, 0.05, 1], mixamorigRightArm: [-0.22, 0.05, 1], mixamorigRightForeArm: [-0.22, 0.05, 1] },
+  // 上身前倾（俯身动作的身体）：腿还是站直的，躯干朝前上方倒，略抬头
+  BENT_OVER: { mixamorigSpine: [0, 0.25, 1], mixamorigSpine1: [0, 0.25, 1], mixamorigSpine2: [0, 0.25, 1], mixamorigNeck: [0, 0.6, 1] },
+  // 弯举（掌心朝上的那种）：上臂夹在体侧全程不动（略向外，两只哑铃才不挨着），前臂从向前垂下弯到朝上略向前。
+  // 手略在大腿前面一点，不然横着的哑铃会插进大腿。palmL / palmR：掌心朝前 → 朝上偏后，所以哑铃全程是横的
+  CURL_DOWN: { mixamorigLeftArm: [0.35, -1, 0.3], mixamorigLeftForeArm: [0.05, -1, 0.4], mixamorigRightArm: [-0.35, -1, 0.3], mixamorigRightForeArm: [-0.05, -1, 0.4], palmL: [0, 0, 1], palmR: [0, 0, 1] },
+  CURL_UP: { mixamorigLeftArm: [0.35, -1, 0.3], mixamorigLeftForeArm: [0.05, 0.9, 0.45], mixamorigRightArm: [-0.35, -1, 0.3], mixamorigRightForeArm: [-0.05, 0.9, 0.45], palmL: [0, 0.5, -0.85], palmR: [0, 0.5, -0.85] },
 };
-// hipShift：髋相对站立位置的移动（米），坐姿要往下、往后
+// hipShift：髋相对站立位置的移动（米），坐姿要往下、往后；俯身时往后挪一点，重心才在脚上
+// gear：器械。每个动作一个循环（2400ms 上下一个来回，16 帧）
 const KEYFRAME_MOVES = {
   "dumbbell-lateral-raise": { label: "哑铃侧平举", cycleMs: 2400, hipShift: null, keys: [K.ARM_DOWN, K.ARM_OUT], gear: "dumbbells" },
   "seated-chest-press": { label: "坐姿推胸", cycleMs: 2400, hipShift: [0, -0.49, -0.03], keys: [K.PRESS_IN, K.PRESS_OUT], gear: "chestPress" },
+  "dumbbell-shoulder-press": { label: "哑铃推肩", cycleMs: 2400, hipShift: null, keys: [K.ELBOW_HIGH, K.ARM_UP], gear: "dumbbells" },
+  "dumbbell-front-raise": { label: "哑铃前平举", cycleMs: 2400, hipShift: null, keys: [K.ARM_DOWN, K.ARM_FRONT], gear: "dumbbells" },
+  "bent-over-lateral-raise": { label: "俯身侧平举", cycleMs: 2400, hipShift: [0, -0.05, -0.18], gear: "dumbbells", keys: [
+    { ...K.BENT_OVER, mixamorigLeftArm: [0.25, -1, 0.25], mixamorigLeftForeArm: [0.30, -1, 0.22], mixamorigRightArm: [-0.25, -1, 0.25], mixamorigRightForeArm: [-0.30, -1, 0.22] },
+    { ...K.BENT_OVER, mixamorigLeftArm: [1, 0.05, 0.10], mixamorigLeftForeArm: [1, 0.05, 0.10], mixamorigRightArm: [-1, 0.05, 0.10], mixamorigRightForeArm: [-1, 0.05, 0.10] }] },
+  // 窄握：两手离得近（约 11cm），杠铃从大腿前贴着身体提到下巴。半路肘要是横着甩出去，前臂够不着，手就会跟着外甩、
+  // 看着像杠铃变长，所以要中途那一段（肘从身体前上方绕过去）。三段的握点都在离中轴 0.11m：
+  // 起始垂在大腿前（肘朝下）→ 中途到下胸（肘平肩、在身前）→ 终点到下巴（肘高于手）
+  "upright-row": { label: "直立划船", cycleMs: 2400, hipShift: null, gear: "barbell", keys: [
+    { mixamorigLeftArm: [-0.1, -1, 0.35], mixamorigLeftForeArm: [-0.05, -1, 0.45], mixamorigRightArm: [0.1, -1, 0.35], mixamorigRightForeArm: [0.05, -1, 0.45] },
+    { mixamorigLeftArm: [0.51, -0.19, 0.83], mixamorigLeftForeArm: [-0.70, -0.62, -0.05], mixamorigRightArm: [-0.51, -0.19, 0.83], mixamorigRightForeArm: [0.70, -0.62, -0.05] },
+    { mixamorigLeftArm: [0.70, 0.61, 0.36], mixamorigLeftForeArm: [-0.91, -0.36, 0.2], mixamorigRightArm: [-0.70, 0.61, 0.36], mixamorigRightForeArm: [0.91, -0.36, 0.2] }] },
+  // 起始杠铃架在锁骨前（肘在身前朝下）→ 中途到额头、肘绕到体侧 → 终点手臂向上伸直。
+  // 握距全程 48~55cm；半路肘横着甩到体侧的话手会跟着外甩（同直立划船），所以也要中途那一段
+  // palm：第一帧掌心朝哪边（握杠铃时拳心对杆有两个解，挑和它接近的那个；之后一帧帧接着上一帧）。架杠铃是掌心朝后上托着
+  "barbell-overhead-press": { label: "杠铃推举", cycleMs: 2400, hipShift: null, gear: "barbell", palm: [0, 0.5, -1], keys: [
+    { mixamorigLeftArm: [0.2, -0.95, 0.5], mixamorigLeftForeArm: [0.18, 0.95, 0.25], mixamorigRightArm: [-0.2, -0.95, 0.5], mixamorigRightForeArm: [-0.18, 0.95, 0.25] },
+    { mixamorigLeftArm: [0.75, 0.1, 0.6], mixamorigLeftForeArm: [-0.47, 0.85, 0.15], mixamorigRightArm: [-0.75, 0.1, 0.6], mixamorigRightForeArm: [0.47, 0.85, 0.15] },
+    { mixamorigLeftArm: [0.45, 1, 0.05], mixamorigLeftForeArm: [-0.1, 1, 0.05], mixamorigRightArm: [-0.45, 1, 0.05], mixamorigRightForeArm: [0.1, 1, 0.05] }] },
+  "dumbbell-bicep-curl": { label: "哑铃弯举", cycleMs: 2400, hipShift: null, keys: [K.CURL_DOWN, K.CURL_UP], gear: "dumbbells" },
 };
 
 // ===================== 摆姿势 =====================
@@ -223,7 +278,7 @@ function makePoser(model, wp, wq, bones) {
   return pose;
 }
 const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);                   // 起停平滑
-const mixPose = (a, b, t) => { const o = {}; for (const k in a) o[k] = a[k].clone().lerp(b[k], t).normalize(); return o; };
+const mixPose = (a, b, t) => { const o = {}; for (const k in a) o[k] = a[k].clone().lerp(b[k] || a[k], t).normalize(); return o; };   // b 里没写的项保持 a 的
 
 const status = (t) => { document.getElementById("status").textContent = t; };
 
@@ -257,11 +312,18 @@ async function render(buf, name, moveId, propName) {
     cycleMs = Math.round(clip.duration * 1000);
   }
   const toV = (o) => { const r = {}; for (const k in o) r[k] = new THREE.Vector3(o[k][0], o[k][1], o[k][2]); return r; };
-  const keyA = kf ? toV(kf.keys[0]) : null, keyB = kf ? toV(kf.keys[1]) : null;
+  const keys = kf ? kf.keys.map(toV) : null;
   const hipShift = kf && kf.hipShift ? new THREE.Vector3(kf.hipShift[0], kf.hipShift[1], kf.hipShift[2]) : null;
-  // setPose(t)：摆出这个动作第 t（0~1）帧的姿势
+  // setPose(t)：摆出这个动作第 t（0~1）帧的姿势。关键姿势按顺序走过去再原路回来：
+  // 两个 = 起始 → 终点 → 起始；三个 = 起始 → 中途 → 终点 → 中途 → 起始（半路手会甩出去的动作要这么写）。
+  // 起停的整体平滑做在全程上，中间那个姿势不停顿。
+  let cur = null;                                                 // 当前帧混合出来的目标方向（摆掌心要用）
   const setPose = kf
-    ? (t) => { const u = t < 0.5 ? t * 2 : 2 - t * 2; pose(mixPose(keyA, keyB, ease(u)), hipShift); }   // 起始 → 终点 → 起始
+    ? (t) => {
+      const p = ease(t < 0.5 ? t * 2 : 2 - t * 2) * (keys.length - 1), i = Math.min(Math.floor(p), keys.length - 2);
+      cur = mixPose(keys[i], keys[i + 1], p - i);
+      pose(cur, hipShift);
+    }
     : (t) => { mixer.setTime(clip.duration * t); model.updateMatrixWorld(true); };
 
   // ---- 场景 ----
@@ -276,27 +338,31 @@ async function render(buf, name, moveId, propName) {
   scene.add(keyLight);
   scene.add(model);
 
-  // ---- 器械：每帧跟着人走 ----
+  // ---- 器械：每帧跟着人走。内置动作的器械在 KEYFRAME_MOVES 里指定，FBX 自带动作的在页面上选 ----
   const hand = (side) => bones["mixamorig" + side + "Hand"];
-  // FBX 自带动作里的手本来是握着的：握点 = 手腕往中指根方向 35%
-  const gripMid = (side) => {
-    const w = wp(hand(side)), m = bones["mixamorig" + side + "HandMiddle1"];
-    return m ? w.clone().addScaledVector(wp(m).sub(w), 0.35) : w;
-  };
-  // 握拳之后杆穿过拳心：手骨位置在手腕，拳心在「沿手指方向 7.5cm、往掌心 3cm」（手骨局部坐标，单位 cm）
-  const fistCenter = (side) => hand(side).localToWorld(new THREE.Vector3(0, 7.5, 3.0));
+  // 握点。FBX 自带动作里的手本来是握着的：握点 = 手腕往中指根方向 35%；
+  // 内置动作里手握成拳，握点 = 拳心（手骨位置在手腕，拳心在「沿手指方向 7.5cm、往掌心 3cm」，手骨局部坐标，单位 cm）
+  const gripPoint = kf
+    ? (side) => hand(side).localToWorld(new THREE.Vector3(0, 7.5, 3.0))
+    : (side) => { const w = wp(hand(side)), m = bones["mixamorig" + side + "HandMiddle1"]; return m ? w.clone().addScaledVector(wp(m).sub(w), 0.35) : w; };
+  // 每只手握一根时，杆的方向 = 手的卷曲轴（手骨的局部 X 轴，握拳就是绕它弯的）
+  const gripAxis = (side) => X_AXIS.clone().applyQuaternion(wq(hand(side)));
   const gear = [];                                                 // { obj, place }
-  const addGear = (obj, place) => { if (obj) scene.add(obj); gear.push({ obj, place }); };
-  if (kf && kf.gear === "dumbbells") {
-    const list = [makeDumbbell(), makeDumbbell()];
-    addGear(new THREE.Group(), () => {                             // 每只手一个哑铃，杆穿过拳心、沿手的卷曲轴
+  const addGear = (obj, place) => { scene.add(obj); gear.push({ obj, place }); };
+  const gearId = kf ? kf.gear : propName;
+  if (gearId === "barbell") {
+    const b = makeBarbell();                                       // 双手握一根：放两握点中点，沿两手连线，片贴到握点外侧
+    addGear(b.group, () => layBarbell(b, gripPoint("Left"), gripPoint("Right")));
+  } else if (gearId === "dumbbells") {
+    const holder = new THREE.Group(), list = [makeDumbbell(), makeDumbbell()];
+    list.forEach((d) => holder.add(d));
+    addGear(holder, () => {                                        // 每只手一个：穿过拳心，沿手的卷曲轴
       for (const [i, side] of [[0, "Left"], [1, "Right"]]) {
-        list[i].position.copy(fistCenter(side));
-        list[i].quaternion.setFromUnitVectors(X_AXIS, X_AXIS.clone().applyQuaternion(wq(hand(side))));
+        list[i].position.copy(gripPoint(side));
+        list[i].quaternion.setFromUnitVectors(X_AXIS, gripAxis(side));
       }
     });
-    list.forEach((d) => gear[gear.length - 1].obj.add(d));
-  } else if (kf && kf.gear === "chestPress") {
+  } else if (gearId === "chestPress") {
     const m = makeChestPress(), p = m.p;
     addGear(m.group, () => {
       const hip = wp(bones.mixamorigHips), shL = wp(bones.mixamorigLeftShoulder), shR = wp(bones.mixamorigRightShoulder);
@@ -311,17 +377,54 @@ async function render(buf, name, moveId, propName) {
       const pvL = new THREE.Vector3(shL.x + 0.16, pvY, hip.z - 0.42), pvR = new THREE.Vector3(shR.x - 0.16, pvY, hip.z - 0.42);
       p.pivotL.position.copy(pvL); p.pivotR.position.copy(pvR);
       // 摇臂和横杆跟着两只手
-      const gL = fistCenter("Left"), gR = fistCenter("Right"), along = gR.clone().sub(gL).normalize();
+      const gL = gripPoint("Left"), gR = gripPoint("Right"), along = gR.clone().sub(gL).normalize();
       layTube(p.bar, gL.clone().addScaledVector(along, -0.05), gR.clone().addScaledVector(along, 0.05));
       layTube(p.armL, pvL, gL); layTube(p.armR, pvR, gR);
       p.gripL.position.copy(gL); p.gripR.position.copy(gR);
       p.gripL.quaternion.copy(p.bar.quaternion); p.gripR.quaternion.copy(p.bar.quaternion);
     });
-  } else if (PROPS[propName]) {
-    const bar = PROPS[propName].make();                            // 双手握一根：放在两握点中点，轴向沿两手连线
-    addGear(bar, () => { const L = gripMid("Left"), R = gripMid("Right"); bar.position.copy(L).add(R).multiplyScalar(0.5); bar.quaternion.setFromUnitVectors(X_AXIS, R.clone().sub(L).normalize()); });
   }
-  const placeGear = () => gear.forEach((g) => g.place());
+  // 握杠铃（内置动作）：让拳心的轴（手骨的局部 X）对准杆，也就是两只手的连线。
+  // 摆姿势只管骨头指向哪、不管绕自己转多少，杆横着穿过拳头时拳心是侧着的（实测偏 60~90°）。
+  // 掌心朝哪边：第一帧按 KEYFRAME_MOVES 里的 palm（没写就沿用跟着前臂转出来的朝向），之后两个解里挑离上一帧近的，中途不会翻面。
+  const lastPalm = {}, palm0 = kf && kf.palm ? new THREE.Vector3(kf.palm[0], kf.palm[1], kf.palm[2]) : null;
+  const handsOnBar = () => {
+    const axis = wp(hand("Right")).sub(wp(hand("Left"))).normalize();       // 用手腕连线就够准（握点跟着手转会动一点）
+    for (const side of ["Left", "Right"]) {
+      const h = hand(side), q = wq(h);
+      const y = Y_AXIS.clone().applyQuaternion(q).addScaledVector(axis, -Y_AXIS.clone().applyQuaternion(q).dot(axis));   // 手指的方向，让它垂直于杆
+      if (y.lengthSq() < 1e-4) continue;                                      // 手指顺着杆：定不了，保持原样
+      y.normalize();
+      const x = axis.clone(), z = new THREE.Vector3().crossVectors(x, y);     // 拳心的轴 = 杆，掌心法线 = 杆 × 手指
+      const ref = lastPalm[side] || palm0 || Z_AXIS.clone().applyQuaternion(q);
+      if (z.dot(ref) < 0) { x.negate(); z.negate(); }                         // 杆两头都行，挑掌心不翻面的那头
+      lastPalm[side] = z;
+      h.parent.getWorldQuaternion(_parent);
+      h.quaternion.copy(_parent.invert().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))));
+      model.updateMatrixWorld(true);
+    }
+  };
+  // 掌心朝向（拿哑铃的动作）：关键姿势里可以写 palmL / palmR = 掌心朝哪边（世界方向），两个姿势之间线性过渡。
+  // 做法是让前臂绕自己的轴转，把掌心法线转到目标方向（投到垂直于前臂的平面上）：手指和掌心的关系不变，哑铃跟着手转。
+  // 不写就沿用跟着前臂转出来的朝向——比如弯举，掌心半路会自己转半圈，不像掌心全程朝上的标准弯举。
+  const handsFace = (dirs) => {
+    for (const side of ["Left", "Right"]) {
+      const want = dirs["palm" + side[0]];                                       // 关键姿势里写的是 palmL / palmR
+      if (!want) continue;
+      const h = hand(side), q = wq(h);
+      const f = wp(h).sub(wp(bones["mixamorig" + side + "ForeArm"])).normalize();         // 前臂的方向 = 转轴
+      const flat = (v) => v.clone().addScaledVector(f, -v.dot(f));
+      const now = flat(Z_AXIS.clone().applyQuaternion(q)), to = flat(want);
+      if (now.lengthSq() < 1e-6 || to.lengthSq() < 1e-6) continue;                          // 掌心顺着前臂：定不了
+      h.parent.getWorldQuaternion(_parent);
+      h.quaternion.copy(_parent.invert().multiply(_q.setFromAxisAngle(f, now.angleTo(to) * (Math.sign(f.dot(now.cross(to))) || 1))).multiply(q));
+      model.updateMatrixWorld(true);
+    }
+  };
+  const placeGear = () => {
+    if (kf) { if (gearId === "barbell") handsOnBar(); else handsFace(cur); }
+    gear.forEach((g) => g.place());
+  };
 
   // ---- 整个动作的包围盒：按骨头的实际位置量，再加上器械 ----
   // 不能用网格的包围盒：蒙皮网格的包围盒不跟动画，量到的是静止姿势，遇到跳起来、手举过头的动作会出画。
@@ -375,6 +478,9 @@ async function render(buf, name, moveId, propName) {
   camera.position.copy(target).addScaledVector(dir, hi * CAM.margin);
   camera.lookAt(target);
 
+  // 调试出口：在浏览器控制台（或自动化）里摆任意一帧、量两只手的握点、就近拍特写
+  window.__dbg = { THREE, scene, model, bones, camera, renderer, setPose, placeGear, gripPoint, gripAxis };
+
   const sheet = document.getElementById("sheet");
   sheet.width = CELL * FRAMES; sheet.height = CELL;
   const ctx = sheet.getContext("2d");
@@ -385,14 +491,18 @@ async function render(buf, name, moveId, propName) {
     ctx.drawImage(renderer.domElement, i * CELL, 0);
     status("渲染 " + (i + 1) + " / " + FRAMES);
   }
-  const what = kf ? kf.label + "（内置，器械 " + (kf.gear || "无") + "）" : "FBX 自带动作，器械 " + (PROPS[propName] ? PROPS[propName].label : "无");
+  const what = kf ? kf.label + "（内置，器械 " + (GEAR_LABEL[kf.gear]) + "）" : "FBX 自带动作，器械 " + GEAR_LABEL[gearId];
   status("完成：" + what + " · " + FRAMES + " 帧 · 周期 " + cycleMs + "ms · 另存为 assets/" + (kf ? "kf-" + moveId.slice(3) : name.replace(/\.fbx$/i, "")) + ".png（class 名用 sprite-" + cycleMs + "）· 右键图片另存为");
 }
 
-// ---- 「手里的器械」只对 FBX 自带的动作有效；内置动作的器械是动作自带的 ----
+// ---- 手里的器械 ----
+// 内置动作的器械在 KEYFRAME_MOVES 的 gear 里指定；FBX 自带动作的在页面上下拉里选（只列能挂在手上的）。
+// make 返回一个器械；双手握一根的放法在 render 里单独写了（要按握距调片的位置）
+const GEAR_LABEL = { none: "无", barbell: "杠铃（双手）", dumbbells: "哑铃（每手一个）", chestPress: "推胸机" };
 const PROPS = {
   none: null,
-  barbell: { label: "杠铃（双手）", make: makeBarbell },
+  barbell: { label: GEAR_LABEL.barbell },
+  dumbbells: { label: GEAR_LABEL.dumbbells },
 };
 
 const drop = document.getElementById("drop"), file = document.getElementById("file");

@@ -14,6 +14,12 @@ const MOVES = [
   { slug: 'mixamo-back-squat', name: '杠铃深蹲', note: 'Mixamo 自带动作 + 杠铃', cycleMs: 2267 },
   { slug: 'kf-dumbbell-lateral-raise', name: '哑铃侧平举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
   { slug: 'kf-seated-chest-press', name: '坐姿推胸', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-dumbbell-shoulder-press', name: '哑铃推肩', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-dumbbell-front-raise', name: '哑铃前平举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-bent-over-lateral-raise', name: '俯身侧平举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-upright-row', name: '直立划船', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-barbell-overhead-press', name: '杠铃推举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
+  { slug: 'kf-dumbbell-bicep-curl', name: '哑铃弯举', note: '没有用动捕，关键姿势做的', cycleMs: 2400 },
 ];
 
 export default {
