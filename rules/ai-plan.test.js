@@ -7,7 +7,7 @@ const { defaults, emptyMemory } = require('./memory.js');
 const { menuView } = require('./menu.js');
 
 const NOW = 1800000000000;
-const DEFAULT_COND = defaults(emptyMemory(), NOW);          // 没有记忆时的默认，和冷启动一样
+const DEFAULT_COND = defaults(emptyMemory(), [], NOW);          // 没有记忆时的默认，和冷启动一样
 
 const names = (lv) => lv.rows.map((r) => r.name).join(',');
 const values = (lv) => lv.rows.map((r) => r.value).join(',');

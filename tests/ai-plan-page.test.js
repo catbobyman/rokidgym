@@ -120,13 +120,15 @@ global.getApp = () => app;
   console.assert(global.wx.navigated.join() === '/pages/train/index,/pages/train/index,/pages/train/index' && app.globalData.plan.id === 'ai-胸-入门-30', '点「开练」按钮：带着方案去跟练页');
 
   // ---- 偏好记忆：打开时的默认值从记忆里来；手选的难度、哑铃记回去；跳过的动作被换掉 ----
+  // 练过三次胸（20、20、15 分钟的方案），每次都是第一组就跳过，一组都没做满
+  global.wx.store.records = [20, 20, 15].map((minutes) => ({ at: minutes, seconds: 5, finished: false,
+    plan: { id: 'x', name: 'x', blocks: [{ slug: 's', name: 's', part: '胸', sets: minutes, workSec: 60, restSec: 0 }] }, results: ['p' + 'n'.repeat(minutes - 1)] }));
   global.wx.store.memory = {
-    sessions: [20, 20, 15].map((minutes) => ({ at: minutes, part: '胸', minutes, done: false })),   // 开练过三次，都没练完
     signals: [{ at: 1, slug: 'bodyweight-squat', delta: -1 }],                                          // 训练中跳过过徒手深蹲
     level: '中等', dumbbell: true, exclude: { jump: false, lunge: false, slugs: [] },
   };
   const remembered = await open();
-  console.assert(values(remembered) === '20 分钟,全身,中等,有', '默认值来自记忆：常用时长 20、等级中等、有哑铃；没练完过，部位还是全身: ' + values(remembered));
+  console.assert(values(remembered) === '20 分钟,全身,中等,有', '默认值：常用时长 20 从训练记录里数，等级中等、有哑铃来自记忆；一组都没做满过，部位还是全身: ' + values(remembered));
   remembered.tapRow(tap(2));                                        // 难度
   remembered.tapRow(tap(0));                                        // 入门
   console.assert(global.wx.store.memory.level === '入门' && values(remembered) === '20 分钟,全身,入门,有', '手选了难度：记进记忆，条件也变了');
@@ -135,11 +137,11 @@ global.getApp = () => app;
   console.assert(global.wx.store.memory.dumbbell === false && values(remembered) === '20 分钟,全身,入门,没有', '手选了哑铃：记进记忆');
   remembered.tapRow(tap(1));                                        // 部位
   remembered.tapRow(tap(2));                                        // 胸
-  console.assert(values(remembered) === '20 分钟,胸,入门,没有' && global.wx.store.memory.sessions.length === 3, '手选了部位：条件变了，但不往记忆里记（部位有自己的算法）');
+  console.assert(values(remembered) === '20 分钟,胸,入门,没有' && global.wx.store.memory.sessions === undefined && global.wx.store.records.length === 3, '手选了部位：条件变了，但不往记忆里记，也不动训练记录（部位有自己的算法）');
   remembered.tapRow(tap(1)); remembered.tapRow(tap(0));             // 部位改回全身
   remembered.tapButton();                                           // 排课
   console.assert(remembered.data.title === '全身 · 入门 · 20 分钟' && names(remembered) === '臀桥,上斜俯卧撑,卷腹,手臂向前画圈', '跳过过的徒手深蹲被同部位的臀桥顶上: ' + names(remembered));
-  console.assert(global.wx.store.memory.signals.length === 1 && global.wx.store.memory.sessions[0].minutes === 20, '排课本身不改记忆');
+  console.assert(global.wx.store.memory.signals.length === 1 && global.wx.store.records.length === 3 && global.wx.store.records[0].results[0].length === 20, '排课本身不改记忆，也不改训练记录');
 
   console.done('ai-plan-page.test.js');
 })().catch((e) => { console.error(e); process.exit(1); });

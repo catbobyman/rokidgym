@@ -2,6 +2,7 @@
 // 用法: s = createSession(plan, {moves}); ev = s.start(); ev = s.tick()  // 每秒一次
 // tick 返回事件数组 [{type:'announce'|'count'|'pause'|'resume', text}]，由页面决定怎么播。
 // 时间用墙钟补算：页面被切走再回来，一次性把欠的秒数结算掉（每秒一步，不会跳组）。
+// s.outcome() 给出这次的结局：每一组的结果、走过的秒数、是否走到了最后一组。训练记录由它拼出来（rules/record.js）。
 // trainKey(state, code) -> 'toggle' | 'skip' | 'exit' | null：跟练页的镜腿键决策，页面和测试用同一份。
 
 // 一次 tick 推进多步时（页面切走后补算），只保留最后一条播报，避免语音队列积压
@@ -28,6 +29,11 @@ export function createSession(plan, opts) {
   const name = (b) => opts.moves[b.slug].name;
   const s = { phase: 'work', block: 0, set: 1, remain: blocks[0].workSec, done: false, paused: false,
     lastTick: null, _events: [] };
+  // 每一组的结果，一个动作一行，一组一个字：f 做满，p 未做满，n 没做。同一组重做过只留最后一次
+  const results = blocks.map((b) => Array(b.sets).fill('n'));
+  let seconds = 0;                                  // 训练和休息实际走过的秒数，暂停不算
+  const mark = (r) => { results[s.block][s.set - 1] = r; };
+  const fullSets = () => results.reduce((a, row) => a + row.filter((r) => r === 'f').length, 0);
   const cur = () => blocks[s.block];
   const push = (type, text) => s._events.push({ type, text });
 
@@ -40,16 +46,17 @@ export function createSession(plan, opts) {
     const next = s.set < cur().sets ? `下一组${name(cur())}` : name(blocks[s.block + 1]);
     push('announce', `休息${cur().restSec}秒。接下来是${next}`);
   }
-  function finish() { s.done = true; s.phase = 'done'; s.remain = 0; push('announce', '训练完成，共' + totalSets() + '组。'); }
+  function finish() { s.done = true; s.phase = 'done'; s.remain = 0; push('announce', '训练完成，共' + fullSets() + '组。'); }
   // 休息结束：下一组，或者下一个动作的第 1 组
   function startNext() {
     if (s.set < cur().sets) s.set += 1;
     else { s.block += 1; s.set = 1; }
     s.phase = 'work'; s.remain = cur().workSec; sayWork();
   }
-  // 推进一步。训练完：后面还有就进休息，最后一组做完直接完成，不再休息。休息完：开始下一组。
-  function step() {
+  // 推进一步。训练完：记下这一组的结果（倒计时走完是做满，被跳过是未做满），后面还有就进休息，最后一组直接完成，不再休息。休息完：开始下一组。
+  function step(result) {
     if (s.phase === 'work') {
+      mark(result);
       if (!hasNext()) { finish(); return; }
       s.phase = 'rest'; s.remain = cur().restSec; sayRest(); return;
     }
@@ -68,16 +75,17 @@ export function createSession(plan, opts) {
       if (s.done || s.paused) return [];
       s.lastTick = now;                       // 新的一段从现在开始计，补算不能把之前的时间算到它头上
       if (s.phase === 'rest') startNext();
-      else step();
+      else step('p');
       return s._events.splice(0);
     },
     // 倒退（向后滑）：休息中 = 重做刚做完的那一组；训练中 = 回到上一组从头做。第 1 组没有上一组，什么都不做。
     back(now = Date.now()) {
       if (s.done || s.paused) return [];
       if (s.phase === 'work') {
+        if (s.set === 1 && s.block === 0) return [];
+        mark('n');                              // 离开的这一组改回没做；回去的那一组等重做的这次有了结局再改
         if (s.set > 1) s.set -= 1;
-        else if (s.block > 0) { s.block -= 1; s.set = cur().sets; }
-        else return [];
+        else { s.block -= 1; s.set = cur().sets; }
       }
       s.lastTick = now;
       s.phase = 'work'; s.remain = cur().workSec; sayWork();
@@ -89,11 +97,18 @@ export function createSession(plan, opts) {
       if (secs <= 0) return [];
       s.lastTick += secs * 1000;
       for (let i = 0; i < secs && !s.done; i++) {      // 一秒一步
-        s.remain -= 1;
-        if (s.remain <= 0) step();
+        s.remain -= 1; seconds += 1;
+        if (s.remain <= 0) step('f');
         else if (s.phase === 'work' && s.remain <= 5) push('count', String(s.remain));
       }
       return compact(s._events.splice(0));
+    },
+    // 这次的结局。正在做的那一组还没有结局，这时停下它就是未做满，所以给出去的那份里把它记成 p。
+    // any：有没有哪一组已经结束过（做满，或被跳过）。一组都没结束过的不留训练记录
+    outcome() {
+      const rows = results.map((row) => row.slice());
+      if (!s.done && s.phase === 'work') rows[s.block][s.set - 1] = 'p';
+      return { results: rows.map((row) => row.join('')), seconds, finished: s.done, any: results.some((row) => row.some((r) => r !== 'n')) };
     },
     snapshot() {
       return { phase: s.phase, block: s.block, set: s.set, remain: Math.max(0, s.remain), done: s.done, paused: s.paused,

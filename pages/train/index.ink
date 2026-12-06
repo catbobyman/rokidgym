@@ -11,22 +11,26 @@ import { createSession, trainKey } from '../../rules/session.js';
 import { trainView } from '../../rules/train-view.js';
 import { speak, stop } from '../../platform/speech.js';
 import { currentPlan } from '../../platform/appstate.js';
-import { loadMemory, saveMemory } from '../../platform/storage.js';
-import { noteStart, noteDone, bump, skipSignal } from '../../rules/memory.js';
+import { loadMemory, saveMemory, saveRecord } from '../../platform/storage.js';
+import { bump, skipSignal } from '../../rules/memory.js';
+import { makeRecord, summary } from '../../rules/record.js';
 
 // 跟练页：三个位置固定。第一行「现在的事  ▶暂停  ◀退出」，休息时在它下面多一行下一个动作的发力要点；
 // 中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画；最后一行是暗的进度，右边是「跳过」「倒退」。
 // 三个操作（决策在 rules/session.js 的 trainKey）：单击暂停/继续，向前滑跳过，向后滑倒退，双击退出。手机上点对应的文字。
 // 语音是主角：会话给什么口令就念什么。屏幕只负责被扫一眼。
+// 训练记录：一组一结束就存一次（同一次跟练覆盖同一条），退出和练完时再存最后一次。一组都没结束过就不留记录。
+// 练完的那一屏不显示倒计时，换成三行小结：做满几组、用时、训练重点。
 export default {
   data: { title: '', toggleText: '', showToggle: true, showExit: true, showTimer: true, phaseLabel: '', timerText: '', metaText: '',
-    showCue: false, cueText: '', showNav: true, spriteCls: 'sprite hidden', spriteStyle: '' },
+    showCue: false, cueText: '', showNav: true, spriteCls: 'sprite hidden', spriteStyle: '',
+    showSummary: false, sumSets: '', sumTime: '', sumFocus: '', showFocus: false },
 
   onLoad() {
     this.plan = currentPlan() || defaultPlan();      // 首页进到第四层单击的那套；直接打开本页时用出厂自带的「全身入门」
     this.session = createSession(this.plan, { moves: MOVES });
-    saveMemory(noteStart(loadMemory(), this.plan, Date.now()));      // 偏好记忆：开练就记一笔（部位、时长）
-    this.counted = false;                                             // 练完那一笔只记一次
+    this.at = Date.now();                                             // 开练时刻，也是这次训练记录的标识
+    this.kept = '';                                                   // 上一次存下的记录是什么样，没变就不重复存
     this.hidden = false;
     this.apply();
     this.say(this.session.start());
@@ -47,7 +51,7 @@ export default {
   onShow() { this.hidden = false; },
   // 首次显示完会触发一次（平台文档：onLoad → onShow → onReady）。万一 onShow 被意外抢在前面，这里兜底把语音恢复
   onReady() { this.hidden = false; },
-  onUnload() { if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; stop(); },
+  onUnload() { this.keep(true); if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; stop(); },
 
   // 会话给的事件 → 语音 + 刷新屏幕
   say(events) {
@@ -63,18 +67,25 @@ export default {
 
   apply() {
     const snap = this.session.snapshot();
-    if (snap.done && !this.counted) {                                 // 偏好记忆：练完了，把这一笔记成练完（「练过什么」只看练完的）
-      this.counted = true;
-      saveMemory(noteDone(loadMemory(), Date.now()));
-    }
-    this.setData(trainView(snap, this.plan));
+    this.keep(false);
+    this.setData(trainView(snap, this.plan, snap.done && this.record ? summary(this.record) : null));
+  },
+
+  // 训练记录：每组的结果变了就存一次；last 是退出或卸载时的最后一次，用时变了也存。一组都没结束过时没有记录，什么都不存
+  keep(last) {
+    this.record = makeRecord(this.at, this.plan, MOVES, this.session.outcome());
+    if (!this.record) return;
+    const mark = this.record.results.join() + this.record.finished + (last ? this.record.seconds : '');
+    if (mark === this.kept) return;
+    this.kept = mark;
+    saveRecord(this.record);
   },
 
   // 四个动作，镜腿键和手机点按走同一套（决策在 rules/session.js 的 trainKey，看会话处在什么状态）
   toggle() { this.say(this.session.state.paused ? this.session.resume() : this.session.pause()); },   // 单击：暂停 / 继续
   skip() { this.say(this.session.skip()); },                                                          // 向前滑：跳过这一组，或跳过休息
   back() { this.say(this.session.back()); },                                                          // 向后滑：回到上一组重做
-  exit() { wx.navigateBack(); },                                                                      // 双击，或做完之后的「返回」
+  exit() { this.keep(true); wx.navigateBack(); },                                                     // 双击，或做完之后的「返回」。走之前把训练记录存最后一次
 
   act(code) {
     const a = trainKey(this.session.state, code);
@@ -116,6 +127,12 @@ export default {
 
     <text class="cue" ink:if="{{showCue}}">{{cueText}}</text>
 
+    <view class="sum" ink:if="{{showSummary}}">
+      <text class="sumline">{{sumSets}}</text>
+      <text class="sumline">{{sumTime}}</text>
+      <text class="sumline" ink:if="{{showFocus}}">{{sumFocus}}</text>
+    </view>
+
     <view class="mid">
       <view class="mid-left">
         <text class="phase" ink:if="{{showTimer}}">{{phaseLabel}}</text>
@@ -152,6 +169,9 @@ export default {
 .phase { display: block; font-size: 24px; line-height: 30px; font-weight: bold; }
 .timer { display: block; font-size: 48px; line-height: 56px; font-weight: bold; }
 .cue { display: block; width: 100%; font-size: 18px; line-height: 24px; opacity: 0.6; margin-top: 4px; }   /* 休息时才显示：下一个动作的发力要点 */
+/* 练完的三行小结：主要内容，全亮，22 号字 */
+.sum { display: flex; flex-direction: column; align-items: stretch; width: 100%; margin-top: 12px; }
+.sumline { display: block; width: 100%; font-size: 22px; line-height: 40px; }
 .foot { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
 .meta { display: block; font-size: 14px; line-height: 20px; opacity: 0.35; }
 .nav { display: flex; flex-direction: row; }

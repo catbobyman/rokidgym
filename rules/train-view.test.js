@@ -55,7 +55,13 @@ console.assert(v.showCue === false && v.showNav === false && v.title === '已暂
 v = trainView(snap({ phase: 'done', done: true, remain: 0, doneSets: 3, set: 1, move: { name: 'B', cue: '' }, blockData: plan.blocks[1] }), plan);
 console.assert(v.title === '训练完成' && v.toggleText === '返回' && v.showExit === false, '完成：第一行「训练完成」，只剩 ▶返回');
 console.assert(v.showTimer === false && v.phaseLabel === '' && v.showCue === false && v.showNav === false, '完成后没有倒计时、要点、跳过倒退');
-console.assert(v.metaText === '共 3 组 · 2 分钟', '完成页显示总组数和方案时长（2×45 秒 + 1×30 秒 = 120 秒 = 2 分钟）: ' + v.metaText);
+console.assert(v.metaText === '' && v.showSummary === false, '完成页不显示进度；没给小结就不显示小结: ' + v.metaText);
+v = trainView(snap({ phase: 'done', done: true, remain: 0, doneSets: 3, set: 1, move: { name: 'B', cue: '' }, blockData: plan.blocks[1] }), plan, { sets: '做满 2 组 / 共 3 组', time: '用时 1 分 40 秒', focus: '训练重点：腿' });
+console.assert(v.showSummary === true && v.sumSets === '做满 2 组 / 共 3 组' && v.sumTime === '用时 1 分 40 秒' && v.sumFocus === '训练重点：腿' && v.showFocus === true, '完成页显示三行小结: ' + JSON.stringify([v.sumSets, v.sumTime, v.sumFocus]));
+v = trainView(snap({ phase: 'done', done: true, remain: 0, doneSets: 3 }), plan, { sets: '做满 0 组 / 共 3 组', time: '用时 9 秒', focus: '' });
+console.assert(v.showSummary === true && v.showFocus === false, '一组都没做满：没有训练重点这一行');
+v = trainView(snap({}), plan, { sets: 'x', time: 'y', focus: 'z' });
+console.assert(v.showSummary === false && trainView(snap({ paused: true }), plan).showSummary === false, '训练中、暂停时不显示小结');
 
 // ---- 数字格式 ----
 console.assert(trainView(snap({ remain: 65 }), plan).timerText === '01:05', '超过一分钟显示分:秒');

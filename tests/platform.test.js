@@ -56,8 +56,19 @@ console.assert(spoken[0][2] === 'zh-CN' && spoken[0][3] === 1.3, '语音设成�
 
 // ---- 偏好记忆：一张表，存在本机 ----
 console.assert(storage.loadMemory() === null, '没存过记忆时读到 null（规则层会当成一张空表）');
-storage.saveMemory({ sessions: [{ at: 1, part: '胸', minutes: 20, done: true }], signals: [], level: null, dumbbell: true, exclude: { jump: false, lunge: false, slugs: [] } });
-console.assert(storage.loadMemory().dumbbell === true && storage.loadMemory().sessions[0].part === '胸' && storage.loadMemory().signals.length === 0, '存了记忆就能读到，套在里面内容也在');
-console.assert(global.wx.store.memory.sessions[0].part === '胸', '记忆存在本机的 memory 键下');
+storage.saveMemory({ signals: [{ at: 1, slug: 'push-up', delta: -1 }], level: null, dumbbell: true, exclude: { jump: false, lunge: false, slugs: [] } });
+console.assert(storage.loadMemory().dumbbell === true && storage.loadMemory().signals[0].slug === 'push-up', '存了记忆就能读到，套在里面内容也在');
+console.assert(global.wx.store.memory.signals[0].slug === 'push-up', '记忆存在本机的 memory 键下');
+
+// ---- 训练记录：一张列表，存在本机 ----
+console.assert(JSON.stringify(storage.loadRecords()) === '[]', '没存过训练记录时读到空列表');
+storage.saveRecord({ at: 1, results: ['fn'] }); storage.saveRecord({ at: 2, results: ['f'] });
+storage.saveRecord({ at: 1, results: ['ff'] });                            // 同一次跟练又存了一次
+console.assert(storage.loadRecords().length === 2 && storage.loadRecords()[0].results[0] === 'ff' && storage.loadRecords()[1].at === 2, '同一个开练时刻覆盖旧的，新的在后: ' + JSON.stringify(storage.loadRecords()));
+console.assert(global.wx.store.records.length === 2, '训练记录存在本机的 records 键下');
+for (let i = 3; i <= 60; i++) storage.saveRecord({ at: i, results: ['f'] });
+console.assert(storage.loadRecords().length === 50 && storage.loadRecords()[0].at === 11 && storage.loadRecords()[49].at === 60, '只留最近 50 条');
+storage.removeRecord(60); storage.removeRecord(999);
+console.assert(storage.loadRecords().length === 49 && storage.loadRecords()[48].at === 59, '删一条；没有这条就不动');
 
 console.done('platform.test.js');

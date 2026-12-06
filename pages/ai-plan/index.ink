@@ -5,7 +5,7 @@
 </script>
 
 <script setup>
-import { hintSeen, bumpHint, loadMemory, saveMemory } from '../../platform/storage.js';
+import { hintSeen, bumpHint, loadMemory, saveMemory, loadRecords } from '../../platform/storage.js';
 import { setCurrentPlan } from '../../platform/appstate.js';
 import { menuAction, menuView } from '../../rules/menu.js';
 import { createAiMenu } from '../../rules/ai-plan.js';
@@ -25,12 +25,12 @@ export default {
     button: null, btnName: '', btnSel: false, btnOff: false },
 
   // 条件记在菜单里。从跟练页返回时页面还在，所以条件和停在哪一层都还在。
-  // 打开时的默认条件和好感度从偏好记忆里来；在值层手选了难度、哑铃，记回记忆（记什么由 rules/memory.js 定）
+  // 打开时的默认条件和好感度从偏好记忆和训练记录里来（常用时长、练过什么是从训练记录里数的）；在值层手选了难度、哑铃，记回记忆（记什么由 rules/memory.js 定）
   onLoad() {
-    const mem = loadMemory();
+    const mem = loadMemory(), records = loadRecords();
     this.menu = createAiMenu({
-      initial: defaults(mem, Date.now()),
-      likes: likesOf(mem),
+      initial: defaults(mem, records, Date.now()),
+      likes: likesOf(mem, records),
       onPick: (pick) => saveMemory(notePick(loadMemory(), pick)),
     });
   },

@@ -3,8 +3,8 @@
 // 最后一行是暗的进度，右边是「跳过」「倒退」两个提示。
 // 发力要点只在休息时显示，连同下一个动作的名字：这时候人有空读。训练中不显示，要点由语音在一组开始时念。
 // 示范动画：训练时是当前动作；暂停时小人停住；休息时是接下来要做的那个动作。
+// 练完的那一屏不显示倒计时和进度，换成三行小结（做满几组、用时、训练重点），字由 rules/record.js 的 summary 给。
 import { MOVES } from '../data/moves.js';
-import { planMinutes } from './plan-edit.js';
 
 const mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 const progress = (s) => `第 ${s.doneSets + (s.phase === 'work' ? 1 : 0)}/${s.total} 组 · 进度 ${s.doneSets}/${s.total}`;
@@ -19,16 +19,21 @@ function spriteOf(slug, still) {
   return { showSprite: show, spriteCls: show ? (still ? 'sprite' : 'sprite sprite-' + m.cycleMs) : 'sprite hidden', spriteStyle: show ? 'background-image:url(/assets/' + slug + '.png)' : '' };
 }
 
-export function trainView(s, plan) {
+// 小结三行。只有练完那一屏显示；没有训练重点（一组都没做满）时第三行不显示
+const NO_SUM = { showSummary: false, sumSets: '', sumTime: '', sumFocus: '', showFocus: false };
+const sumOf = (sum) => (sum ? { showSummary: true, sumSets: sum.sets, sumTime: sum.time, sumFocus: sum.focus, showFocus: !!sum.focus } : NO_SUM);
+
+// s 会话快照；plan 方案；sum 这次训练的小结（练完才用得上；一组都没结束过就没有记录，也没有小结）
+export function trainView(s, plan, sum) {
   if (s.done) {
     return { title: '训练完成', toggleText: '返回', showToggle: true, showExit: false,
-      showTimer: false, phaseLabel: '', timerText: '', metaText: `共 ${s.total} 组 · ${planMinutes(plan)} 分钟`,
-      showCue: false, cueText: '', ...NO_NAV, ...spriteOf('') };
+      showTimer: false, phaseLabel: '', timerText: '', metaText: '',
+      showCue: false, cueText: '', ...NO_NAV, ...spriteOf(''), ...sumOf(sum) };
   }
   if (s.paused) {
     return { title: '已暂停', toggleText: '继续', showToggle: true, showExit: true,
       showTimer: false, phaseLabel: '', timerText: '', metaText: progress(s),
-      showCue: false, cueText: '', ...NO_NAV, ...spriteOf(s.slug, true) };
+      showCue: false, cueText: '', ...NO_NAV, ...spriteOf(s.slug, true), ...NO_SUM };
   }
   const rest = s.phase === 'rest';
   const next = rest ? nextInfo(s, plan) : null;
@@ -39,7 +44,7 @@ export function trainView(s, plan) {
     showTimer: true, phaseLabel: rest ? '休息' : '训练', timerText: mmss(Math.max(0, s.remain)),
     metaText: progress(s),
     showCue: !!(rest && next), cueText: (rest && next && next.cue) || '',
-    ...spriteOf(rest ? (next && next.slug) : s.slug),
+    ...spriteOf(rest ? (next && next.slug) : s.slug), ...NO_SUM,
   };
 }
 

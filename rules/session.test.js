@@ -81,7 +81,7 @@ const w2 = createSession(plan, { moves: MOVES }); w2.start(); let tw2 = Date.now
 for (let i = 0; i < 10 && !w2.state.done; i++) { tw2 += 1000; w2.tick(tw2); }
 console.assert(w2.snapshot().phase === 'work' && w2.snapshot().block === 1, '走到最后一个动作的第 1 组: ' + JSON.stringify(w2.snapshot().phase));
 const ew2 = w2.skip(tw2);
-console.assert(w2.snapshot().done && ew2.length === 1 && ew2[0].text === '训练完成，共3组。', '最后一组向前滑 = 直接完成: ' + JSON.stringify(ew2));
+console.assert(w2.snapshot().done && ew2.length === 1 && ew2[0].text === '训练完成，共2组。', '最后一组向前滑 = 直接完成，口令里只数做满的 2 组: ' + JSON.stringify(ew2));
 // 暂停时不能跳
 const kp = createSession(plan, { moves: MOVES }); kp.start();
 kp.pause();
@@ -135,6 +135,32 @@ for (let i = 0; i < 3; i++) { t8 += 1000; rev.push(...r.tick(t8)); }
 console.assert(rev.some(e => e.text === '休息2秒。接下来是下一组A'), '两组之间的休息预告: ' + JSON.stringify(rev));
 for (let i = 0; i < 6; i++) { t8 += 1000; rev.push(...r.tick(t8)); }     // 休 2 + 第 2 组 3 秒 → 进入换动作的休息
 console.assert(rev.some(e => e.text === '休息2秒。接下来是B'), '换动作的休息预告: ' + JSON.stringify(rev.slice(-3)));
+
+// ---- 这次的结局：每一组的结果（f 做满，p 未做满，n 没做）、走过的秒数、是否走到了最后一组 ----
+// 方案：A 两组（做 3 秒休 2 秒），B 一组（做 2 秒）。全程 3+2+3+2+2 = 12 秒
+const run = (steps) => {                          // steps：数字 = 过几秒；字符串 = 调会话的那个操作
+  const x = createSession(plan, { moves: MOVES }); x.start(); let tx = Date.now();
+  for (const st of steps) { if (typeof st === 'number') for (let i = 0; i < st; i++) { tx += 1000; x.tick(tx); } else x[st](tx); }
+  return x.outcome();
+};
+const res = (steps) => run(steps).results.join(' ');
+console.assert(res([12]) === 'ff f' && run([12]).finished === true && run([12]).seconds === 12 && run([12]).any === true, '倒计时都走到 0：每组做满，走到了最后，用了 12 秒: ' + JSON.stringify(run([12])));
+console.assert(res([1]) === 'pn n' && run([1]).any === false && run([1]).finished === false, '第一组做到一半就停：这一组未做满，后面没做；还没有哪一组结束过: ' + JSON.stringify(run([1])));
+console.assert(res([1, 'skip']) === 'pn n' && run([1, 'skip']).any === true, '训练中向前滑跳过：未做满；这一组算结束过');
+console.assert(res([3]) === 'fn n' && res([3, 'skip']) === 'fp n', '休息中跳过休息：刚做满的那组不变；下一组已经开始，这时停下它是未做满: ' + res([3, 'skip']));
+console.assert(res([3, 'back']) === 'pn n' && run([3, 'back']).any === true, '休息中向后滑重做，做到一半停：只留最后一次，未做满: ' + res([3, 'back']));
+console.assert(res([3, 'back', 3]) === 'fn n', '重做的这次做满了：做满');
+console.assert(res([6, 'back']) === 'pn n', '训练中向后滑回到上一组：离开的那组改回没做，上一组重做到一半是未做满: ' + res([6, 'back']));
+console.assert(res([6, 'back', 3, 2, 3]) === 'ff n', '回去重做以后两组又都做满');
+console.assert(res([3, 2, 1, 'skip', 'back', 'back']) === 'pn n', '第 2 组跳过后倒回去重做，再倒回第 1 组：第 2 组改回没做: ' + res([3, 2, 1, 'skip', 'back', 'back']));
+console.assert(res([100]) === 'ff f' && run([100]).seconds === 12, '页面切走 100 秒回来：补算走完的每一组都是做满；练完以后的时间不算: ' + run([100]).seconds);
+console.assert(res([10, 'skip']) === 'ff p' && run([10, 'skip']).finished === true, '最后一组向前滑：未做满，但走到了最后');
+console.assert(res([11]) === 'ff p' && run([11]).finished === false, '最后一组做到一半停：未做满，没走到最后');
+console.assert(run([1, 'pause', 30, 'resume', 1]).seconds === 2, '暂停的时间不算进用了多久: ' + run([1, 'pause', 30, 'resume', 1]).seconds);
+const full2 = createSession(plan, { moves: MOVES }); full2.start(); let tf = Date.now(); const fe = [];
+tf += 1000; full2.tick(tf); full2.skip(tf);                                   // 第 1 组跳过
+for (let i = 0; i < 20 && !full2.state.done; i++) { tf += 1000; fe.push(...full2.tick(tf)); }
+console.assert(fe.filter(e => e.type === 'announce').at(-1).text === '训练完成，共2组。', '完成的口令只数做满的组: ' + JSON.stringify(fe.at(-1)));
 
 // 放最后：中途打印「全过」的话，后面再有断言失败就自相矛盾
 console.done('session.test.js');

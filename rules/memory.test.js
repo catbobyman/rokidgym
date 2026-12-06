@@ -1,59 +1,67 @@
 require('../tests/tap.js');
 // 偏好记忆的规则自检：node rules/memory.test.js
-// 六项：常用时长、练过什么、等级、有没有哑铃、排除表、动作好感度。规则来自策划案 §5.3，四处没写死的 2026-12-02 小陈定了：
-//   练「全身」记成全身一项；7 天没练默认全身；排课页上手选的难度和哑铃算「明确说了」；默认时长取最近 5 次的中位数并取整到 5 分钟。
-const { emptyMemory, noteStart, noteDone, bump, skipSignal, setLevel, setDumbbell, notePick, likesOf, usualMinutes, leastTrained, defaults } = require('./memory.js');
+// 六项：常用时长、练过什么、等级、有没有哑铃、排除表、动作好感度。规则来自策划案 §5.3。
+// 常用时长、练过什么不存在记忆表里，从训练记录里数（票 24，docs/adr/0005）；表里只存等级、哑铃、排除表、好感度的加减。
+// 2026-12-02 小陈定的：7 天没练默认全身；排课页上手选的难度和哑铃算「明确说了」；默认时长取最近 5 次的中位数并取整到 5 分钟。
+// 2026-12-06：练过什么按做满的组数比，算到动作的部位上，不看那次练完没有。
+const { emptyMemory, bump, skipSignal, setLevel, setDumbbell, notePick, likesOf, usualMinutes, trainedSets, leastTrained, defaults } = require('./memory.js');
+const { dropRecord } = require('./record.js');
 
 const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR, NOW = 1800000000000;
-// 一套「正好 N 分钟」的方案：N 组，每组 60 秒不休息
-const planOf = (part, minutes) => ({ part, blocks: [{ sets: minutes, workSec: 60, restSec: 0 }] });
-const start = (mem, part, minutes, at) => noteDone(noteStart(mem, planOf(part, minutes), at), at);   // 开练并练完
+// 一条训练记录：一个动作、练 part、方案正好 minutes 分钟（minutes 组，每组 60 秒不休息），做满了 full 组
+const rec = (at, part, minutes, full = minutes) => ({ at, seconds: full * 60, finished: full === minutes,
+  plan: { id: 'x', name: 'x', blocks: [{ slug: 's', name: 's', part, sets: minutes, workSec: 60, restSec: 0 }] }, results: ['f'.repeat(full) + 'n'.repeat(minutes - full)] });
 const mem = () => JSON.parse(JSON.stringify(emptyMemory()));
 
 // ---- 冷启动：没有记录时 15 分钟、全身、入门、无哑铃 ----
-console.assert(JSON.stringify(defaults(emptyMemory(), NOW)) === JSON.stringify({ minutes: 15, part: '全身', level: '入门', dumbbell: false }), '没有记录时的默认');
-console.assert(JSON.stringify(emptyMemory()) === JSON.stringify({ sessions: [], signals: [], level: null, dumbbell: null, exclude: { jump: false, lunge: false, slugs: [] } }), '一张空的记忆表');
+console.assert(JSON.stringify(defaults(emptyMemory(), [], NOW)) === JSON.stringify({ minutes: 15, part: '全身', level: '入门', dumbbell: false }), '没有记录时的默认');
+console.assert(JSON.stringify(emptyMemory()) === JSON.stringify({ signals: [], level: null, dumbbell: null, exclude: { jump: false, lunge: false, slugs: [] } }), '一张空的记忆表：里面没有训练流水');
 
-// ---- 常用时长：最近 5 次开练的时长，取中位数，取整到 5 分钟 ----
-let m = mem();
-[15, 20, 20, 10, 30].forEach((min, i) => { m = noteStart(m, planOf('胸', min), NOW - (5 - i) * DAY); });
-console.assert(usualMinutes(m) === 20 && defaults(m, NOW).minutes === 20, '15、20、20、10、30 的中位数是 20: ' + usualMinutes(m));
-m = noteStart(m, planOf('腿', 60), NOW);
-console.assert(usualMinutes(m) === 20, '只看最近 5 次，第 6 次的 60 分钟不算: ' + usualMinutes(m));
-let ten = mem();
-for (let i = 0; i < 10; i++) ten = noteStart(ten, planOf('胸', i < 5 ? 5 : 20), NOW - (10 - i) * MIN);   // 前五次 5 分钟，后五次 20 分钟
-console.assert(usualMinutes(ten) === 20, '开练过十次：只有最近五次算数，是 20 而不是全部的 15: ' + usualMinutes(ten));
-let m2 = mem(); [5, 8, 9].forEach((min) => { m2 = noteStart(m2, planOf('肩', min), NOW); });
-console.assert(usualMinutes(m2) === 10, '5、8、9 的中位数 8 取整到 5 的倍数是 10: ' + usualMinutes(m2));
-let m3 = mem(); [15, 20].forEach((min) => { m3 = noteStart(m3, planOf('肩', min), NOW); });
-console.assert(usualMinutes(m3) === 20, '两次的中位数 17.5 取整是 20: ' + usualMinutes(m3));
-console.assert(usualMinutes(noteStart(mem(), planOf('腹', 90), NOW)) === 60 && usualMinutes(noteStart(mem(), planOf('腹', 2), NOW)) === 5, '夹在 5 到 60 之间');
+// ---- 常用时长：最近 5 条训练记录的方案时长，取中位数，取整到 5 分钟 ----
+let rs = [15, 20, 20, 10, 30].map((min, i) => rec(NOW - (5 - i) * DAY, '胸', min));
+console.assert(usualMinutes(rs) === 20 && defaults(mem(), rs, NOW).minutes === 20, '15、20、20、10、30 的中位数是 20: ' + usualMinutes(rs));
+console.assert(usualMinutes(rs.concat([rec(NOW, '腿', 60)])) === 20, '只看最近 5 条，再加一条 60 分钟，最早的 15 被挤出去，中位数还是 20');
+const ten = []; for (let i = 0; i < 10; i++) ten.push(rec(NOW - (10 - i) * MIN, '胸', i < 5 ? 5 : 20));   // 前五次 5 分钟，后五次 20 分钟
+console.assert(usualMinutes(ten) === 20, '练过十次：只有最近五次算数，是 20 而不是全部的 15: ' + usualMinutes(ten));
+console.assert(usualMinutes([5, 8, 9].map((m) => rec(NOW, '肩', m))) === 10, '5、8、9 的中位数 8 取整到 5 的倍数是 10');
+console.assert(usualMinutes([15, 20].map((m) => rec(NOW, '肩', m))) === 20, '两次的中位数 17.5 取整是 20');
+console.assert(usualMinutes([rec(NOW, '腹', 90)]) === 60 && usualMinutes([rec(NOW, '腹', 2)]) === 5, '夹在 5 到 60 之间');
+console.assert(usualMinutes([rec(NOW, '胸', 20, 1)]) === 20, '看的是方案的时长，不是实际做了多久：20 分钟的方案做满 1 组就退出，也算一次 20 分钟');
 
-// ---- 练过什么：练完的才算；默认部位是最近 7 天练得最少的；并列按 全身、肩、胸、腹、腿 ----
-let l = start(mem(), '腿', 5, NOW - HOUR);
-console.assert(leastTrained(l, NOW) === '全身', '练完一次腿：练得最少的是全身');
-l = start(l, '腿', 5, NOW - MIN);
+// ---- 练过什么：每个做满的组算到动作的部位上；默认部位是最近 7 天做满组数最少的；并列按 全身、肩、胸、腹、腿 ----
+let l = [rec(NOW - HOUR, '腿', 5)];
+console.assert(leastTrained(l, NOW) === '全身', '练过腿：练得最少的是全身');
+l = l.concat([rec(NOW - MIN, '腿', 5)]);
 console.assert(leastTrained(l, NOW) === '全身', '连练两次腿，默认部位不是腿: ' + leastTrained(l, NOW));
-l = start(l, '全身', 5, NOW);
-console.assert(leastTrained(l, NOW) === '肩', '全身也练过一次了，轮到肩: ' + leastTrained(l, NOW));
-console.assert(leastTrained(noteStart(mem(), planOf('腿', 5), NOW), NOW) === '全身', '开了练没练完的不算');
-let nd = mem(); ['全身', '肩', '胸', '腹'].forEach((p) => { nd = start(nd, p, 5, NOW); });
-nd = noteStart(nd, planOf('腿', 5), NOW);                            // 腿开了练，没练完
-console.assert(leastTrained(nd, NOW) === '腿', '别的四个部位各练完一次，腿只开练没练完：缺的还是腿: ' + leastTrained(nd, NOW));
-console.assert(leastTrained(start(mem(), '腿', 5, NOW - 8 * DAY), NOW) === '全身', '7 天以前的不算');
-console.assert(leastTrained(start(mem(), '腿', 5, NOW - 6 * DAY), NOW) === '全身', '7 天以内都算，哪怕是第六天');
-let six = mem(); ['肩', '胸', '腹', '腿', '全身'].forEach((p, i) => { six = start(six, p, 5, NOW - i * MIN); });
-six = start(six, '腿', 5, NOW); six = start(six, '腿', 5, NOW);
-console.assert(leastTrained(six, NOW) === '全身', '腿练了三次、别的各一次，练得最少的是并列里排最前的全身: ' + leastTrained(six, NOW));
-console.assert(defaults(l, NOW).part === '肩', '默认部位的取法一样');
+l = l.concat([rec(NOW, '全身', 5)]);
+console.assert(leastTrained(l, NOW) === '肩' && defaults(mem(), l, NOW).part === '肩', '全身也练过了，轮到肩: ' + leastTrained(l, NOW));
+const four = ['全身', '肩', '胸', '腹'].map((p) => rec(NOW, p, 5));
+console.assert(leastTrained(four.concat([rec(NOW, '腿', 5, 0)]), NOW) === '腿', '腿那次一组都没做满：不算练过，缺的还是腿');
+console.assert(leastTrained(four.concat([rec(NOW, '腿', 9, 2)]), NOW) === '腿', '腿那次没练完，但做满了 2 组：算 2 组，比别的部位的 5 组少，默认还是腿');
+console.assert(JSON.stringify(trainedSets(four.concat([rec(NOW, '腿', 9, 2)]), NOW)) === JSON.stringify({ 全身: 5, 肩: 5, 胸: 5, 腹: 5, 腿: 2 }), '没练完的那次，做满的 2 组照样算: ' + JSON.stringify(trainedSets(four.concat([rec(NOW, '腿', 9, 2)]), NOW)));
+// 按组数比，不按次数比：肩练了两次共 4 组，腿练了一次 9 组，别的各一次 5 组 → 最少的是肩
+const bySets = [rec(NOW, '全身', 5), rec(NOW, '肩', 2), rec(NOW, '肩', 2), rec(NOW, '胸', 5), rec(NOW, '腹', 5), rec(NOW, '腿', 9)];
+console.assert(leastTrained(bySets, NOW) === '肩', '按做满的组数比，不按练了几次比: ' + leastTrained(bySets, NOW));
+console.assert(leastTrained([rec(NOW - 8 * DAY, '全身', 5)], NOW) === '全身', '7 天以前的不算');
+console.assert(leastTrained([rec(NOW - 6 * DAY, '全身', 5)], NOW) === '肩', '7 天以内都算，哪怕是第六天');
+// 一套方案里有两个部位的动作：各算各的，不看方案叫什么
+const mixed = { at: NOW, seconds: 0, finished: true, plan: { id: 'm', name: '全身入门', blocks: [
+  { slug: 'a', name: 'a', part: '腿', sets: 2, workSec: 30, restSec: 0 }, { slug: 'b', name: 'b', part: '胸', sets: 3, workSec: 30, restSec: 0 }] }, results: ['ff', 'ffp'] };
+console.assert(JSON.stringify(trainedSets([mixed], NOW)) === JSON.stringify({ 腿: 2, 胸: 2 }), '按动作的部位算，方案叫「全身」也不算到全身上: ' + JSON.stringify(trainedSets([mixed], NOW)));
+// 删掉一条训练记录，由它数出来的跟着变
+const before = [rec(NOW - DAY, '全身', 5), rec(NOW, '全身', 30)];
+console.assert(defaults(mem(), before, NOW).part === '肩' && usualMinutes(before) === 20, '删之前：全身练过，时长是 5 和 30 的中位数取整');
+const after = dropRecord(dropRecord(before, NOW), NOW - DAY);
+console.assert(defaults(mem(), after, NOW).part === '全身' && usualMinutes(after) === 15, '两条都删掉：回到没有记录时的默认');
+console.assert(usualMinutes(dropRecord(before, NOW)) === 5 && leastTrained(dropRecord(before, NOW), NOW) === '肩', '只删一条：按剩下的那条重算');
 
 // ---- 等级、有没有哑铃：用户明确说了才有，否则入门、无哑铃 ----
-console.assert(defaults(setLevel(mem(), '中等'), NOW).level === '中等' && defaults(setDumbbell(mem(), true), NOW).dumbbell === true, '说了就记');
-console.assert(defaults(setLevel(mem(), '中等'), NOW).dumbbell === false && defaults(setDumbbell(mem(), true), NOW).level === '入门', '各记各的，互不影响');
+console.assert(defaults(setLevel(mem(), '中等'), [], NOW).level === '中等' && defaults(setDumbbell(mem(), true), [], NOW).dumbbell === true, '说了就记');
+console.assert(defaults(setLevel(mem(), '中等'), [], NOW).dumbbell === false && defaults(setDumbbell(mem(), true), [], NOW).level === '入门', '各记各的，互不影响');
 let p = mem();
 p = notePick(p, { level: '进阶' }); p = notePick(p, { dumbbell: true }); p = notePick(p, { minutes: 25 });
 console.assert(p.level === '进阶' && p.dumbbell === true, '在排课页选了难度、哑铃，都记下来');
-console.assert(p.sessions.length === 0 && p.signals.length === 0, '在排课页选时长不记任何东西（时长有专门的算法）');
+console.assert(p.signals.length === 0 && Object.keys(p).sort().join() === 'dumbbell,exclude,level,signals', '在排课页选时长不记任何东西（时长有专门的算法）');
 console.assert(emptyMemory().level === null && emptyMemory().dumbbell === null, '不改原来那张表');
 
 // ---- 动作好感度：练中跳过 −1；点名要 +2、主动加入 +1、换掉删掉 −1；只看最近 10 次训练 ----
@@ -61,28 +69,31 @@ console.assert(skipSignal({ phase: 'work', paused: false, done: false, slug: 'pu
 console.assert(skipSignal({ phase: 'rest', paused: false, done: false, slug: 'push-up' }) === null, '跳过休息：不扣分');
 console.assert(skipSignal({ phase: 'work', paused: true, done: false, slug: 'push-up' }) === null && skipSignal({ phase: 'done', done: true, slug: 'x' }) === null, '暂停时、做完后没有跳过');
 let k = bump(bump(bump(mem(), 'push-up', 2, NOW), 'push-up', 1, NOW), 'push-up', -1, NOW);
-console.assert(likesOf(k)['push-up'] === 2 && likesOf(k)['crunches'] === undefined, '同一个动作的分数累加，没记过的没有分数: ' + JSON.stringify(likesOf(k)));
+console.assert(likesOf(k, [])['push-up'] === 2 && likesOf(k, [])['crunches'] === undefined, '同一个动作的分数累加，没记过的没有分数: ' + JSON.stringify(likesOf(k, [])));
 k = bump(bump(k, 'crunches', -1, NOW), 'crunches', -1, NOW);
-console.assert(likesOf(k).crunches === -2, '负分也累加');
-let old = bump(mem(), 'push-up', -1, NOW - 100 * DAY);                   // 很久以前跳过过一次
-for (let i = 9; i > 0; i--) old = noteStart(old, planOf('胸', 5), NOW - i * HOUR);   // 之后开练 9 次
-console.assert(likesOf(old)['push-up'] === -1, '才 9 次训练，以前的信号还算');
-old = noteStart(old, planOf('胸', 5), NOW);                                // 第 10 次
-console.assert(!likesOf(old)['push-up'], '第 10 次以后，10 次训练之前的信号淡出: ' + JSON.stringify(likesOf(old)));
-let recent = bump(mem(), 'crunches', -1, NOW - 5 * HOUR);
-for (let i = 10; i > 0; i--) recent = noteStart(recent, planOf('胸', 5), NOW - i * HOUR);
-console.assert(likesOf(recent).crunches === -1, '10 次训练之内的信号还在');
-console.assert(likesOf(mem())['push-up'] === undefined, '没有信号就没有分数');
+console.assert(likesOf(k, []).crunches === -2, '负分也累加');
+const old = bump(mem(), 'push-up', -1, NOW - 100 * DAY);                   // 很久以前跳过过一次
+const nine = []; for (let i = 9; i > 0; i--) nine.push(rec(NOW - i * HOUR, '胸', 5));   // 之后练了 9 次
+console.assert(likesOf(old, nine)['push-up'] === -1, '才 9 次训练，以前的信号还算');
+console.assert(!likesOf(old, nine.concat([rec(NOW, '胸', 5)]))['push-up'], '第 10 次以后，10 次训练之前的信号淡出');
+const recent = bump(mem(), 'crunches', -1, NOW - 5 * HOUR);
+const tenRecs = []; for (let i = 10; i > 0; i--) tenRecs.push(rec(NOW - i * HOUR, '胸', 5));
+console.assert(likesOf(recent, tenRecs).crunches === -1, '10 次训练之内的信号还在');
+console.assert(likesOf(mem(), [])['push-up'] === undefined, '没有信号就没有分数');
 
 // ---- 只存规则和计数，不存别的话 ----
-const KEYS = { sessions: 1, signals: 1, level: 1, dumbbell: 1, exclude: 1 };
-const full = bump(setDumbbell(setLevel(start(mem(), '胸', 20, NOW), '中等'), false), 'push-up', -1, NOW);
-console.assert(Object.keys(full).every((k) => KEYS[k]) && Object.keys(full.sessions[0]).sort().join() === 'at,done,minutes,part' && Object.keys(full.signals[0]).sort().join() === 'at,delta,slug', '表里只有这几样字段，没有可以放原话的地方: ' + JSON.stringify(full));
+const KEYS = { signals: 1, level: 1, dumbbell: 1, exclude: 1 };
+const full = bump(setDumbbell(setLevel(mem(), '中等'), false), 'push-up', -1, NOW);
+console.assert(Object.keys(full).every((k) => KEYS[k]) && Object.keys(full).length === 4 && Object.keys(full.signals[0]).sort().join() === 'at,delta,slug', '表里只有这几样字段，没有可以放原话的地方: ' + JSON.stringify(full));
 console.assert(JSON.stringify(full).indexOf('膝盖') < 0, '不存健康信息原话');
+// 票 24 之前存下的表里还带着开练流水 sessions：读到就当没有，再存的时候它就不在了
+const legacy = { sessions: [{ at: 1, part: '胸', minutes: 20, done: true }], signals: [], level: '中等', dumbbell: true, exclude: { jump: false, lunge: false, slugs: [] } };
+console.assert(bump(legacy, 'x', -1, NOW).sessions === undefined && setLevel(legacy, '进阶').sessions === undefined && notePick(legacy, { minutes: 5 }).sessions === undefined, '旧表里的流水不带进新表');
+console.assert(defaults(legacy, [], NOW).minutes === 15 && defaults(legacy, [], NOW).level === '中等' && legacy.sessions.length === 1, '旧流水不再算时长；等级照旧；传进来的那张表不改');
 
-// ---- 还没有记忆表（本机里什么都没存）时，直接当一张空表用 ----
-console.assert(defaults(null, NOW).minutes === 15 && defaults(null, NOW).part === '全身', '没有表：默认值就是冷启动那套');
-console.assert(noteStart(null, planOf('胸', 20), NOW).sessions.length === 1 && noteDone(null, NOW).sessions.length === 0 && bump(null, 'push-up', -1, NOW).signals.length === 1, '没有表也能直接记');
-console.assert(likesOf(null)['push-up'] === undefined && usualMinutes(null) === 15 && leastTrained(null, NOW) === '全身', '没有表：时长、部位、好感度都是空的');
+// ---- 还没有记忆表、还没有训练记录（本机里什么都没存）时，直接当空的用 ----
+console.assert(defaults(null, null, NOW).minutes === 15 && defaults(null, null, NOW).part === '全身', '都没有：默认值就是冷启动那套');
+console.assert(bump(null, 'push-up', -1, NOW).signals.length === 1, '没有表也能直接记');
+console.assert(likesOf(null, null)['push-up'] === undefined && usualMinutes(null) === 15 && leastTrained(null, NOW) === '全身', '都没有：时长、部位、好感度都是空的');
 
 console.done('memory.test.js');

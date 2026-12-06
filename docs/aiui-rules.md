@@ -9,6 +9,9 @@
 - 【实测】我们在 Studio 模拟器里亲眼看到过
 - 【教训】我们自己的代码出过的问题
 - 【未验证】没有任何人验证过，用之前先在小范围试
+- 【文档 v0.21】2026-12-06 直接读官方文档原文得到的，不经 Rokid 开发智能体转述。和早先的【文档】条目冲突时，以这个为准
+
+官方文档在 `open.rokid.com/aiui`，源码在 GitHub 的 `yodaos-project/AIUI`，分支 `v0.21.x`，目录 `documentation/`。页面接口的细则另见同仓库的 `skills/aiui-cloud-apis/`。要查平台支不支持某件事，先读这里的原文。
 
 ## 1. 显示
 
@@ -92,6 +95,9 @@
 
 - `new SpeechRecognition()`，`start()` 开始听，`stop()` 停下并尽量出结果，`abort()` 放弃。结果在 `onresult` 里（`resultIndex`、`results`、`sessionId`），识别出的文字在 `event.results[event.resultIndex][0].transcript`。属性 `lang`、`continuous`、`interimResults`、`maxAlternatives`，默认 `''`、false、false、1。【文档】
 - `interimResults` 必须保持 false。设成 true，眼镜会报 NotSupportedError（错误码是 network，真正的原因在 message 里）。只处理最终结果，不写 interim 分支。【校验规则】
+  官方文档的示例里设了 `interimResults = true`，并且提供 `SpeechRecognitionSession.getCapabilities()`，返回值里的 `interimResults` 说明当前运行环境支不支持。所以它不是一律禁用，是要先查再开。我们只要最终结果，保持 false 不变。【文档 v0.21】
+- `start()` 必须在用户交互中调用，文档原文：「该方法必须在用户交互中调用」。也就是说页面不能凭空开始听。训练中要听「暂停」「跳过」，只有两条路：用户先说唤醒词，页面在 `onVoiceWakeup` 里开始听；或者在开练那次单击里开一个 `continuous = true` 的识别。唤醒事件算不算「用户交互」、持续识别能开多久，文档都没写。【文档 v0.21】【未验证】
+- 支持自定义热词和识别上下文（文档「添加自定义热词」「更新 ASR 上下文」两节）。可以把 45 个动作名当热词喂进去，提高「波比换成箭步蹲」这类话的识别率。【文档 v0.21】【未验证】
 - 录麦克风要在 `app.json.permissions` 里声明 `RECORD_AUDIO` 并取得授权；语音识别本身不再需要单独的权限。不声明会怎样文档没细说，Rokid 推断 `start()` 会失败。【文档】+【推测】
 - 新的 `start()` 要求拥有它的页面保持可交互。【文档】
 - `onVoiceWakeup(event)`：被语音或触摸叫醒时页面会收到。`event.keyword` 的已知值有 乐奇、Hi Rokid、clickAiAssist（点按钮叫醒）。默认不要按 keyword 过滤；只有要替换宿主的默认动作时才 `preventDefault()`。叫醒之后用户说的那句话在不在这个事件里，文档没写，只列了 keyword。【文档】+【未验证】
@@ -106,15 +112,27 @@
 - 可用的 `model` 名单文档没列。没有超时机制，要自己加兜底（比如 Promise.race）。【文档没有】
 
 **Agent Worker。** 页面或小组件打开时运行（`onOpen`，异步的活用 `event.waitUntil(promise)` 等着）。它碰不到页面：没有页面对象、window、document、路由、渲染、录音。有没有 `fetch`：2026-11 的回答说没有、外部请求必须在页面层发；2026-12-02 的回答说有。两次冲突，按「没验证」处理。我们的外部请求都从页面经 `platform/` 发，不依赖它。
+官方文档原文明确：Agent Worker 可以使用定时器、Promise、`fetch` 和 `WebSocket`，「可以直接发起网络请求」。运行时长只有 `instant` 和 `foreground` 两种；`background` 是预留值，写了会让 `app.json` 校验失败。所以没有后台任务这个结论不变。【文档 v0.21】
 
 **AGENTS.md 定义的那个智能体，听懂之后怎么把结果交给页面代码：文档里没有这个机制。** framework.md 只有 `onLoad(query)` 收路由参数、`onVoiceWakeup(event)` 收唤醒事件。所以语音这条路走「页面自己听、自己问模型」，不靠那条链路。【文档没有】
+v0.21 的文档有了一个通道：`getApp().getAgent()` 拿到当前 Agent 会话，可以发用户消息（`conversation.sendMessage`）、给模型背景数据（`provideContext`）、调远端工具（`callTool`），还能收 `toolinput` 事件。但文档自己写了：在 Rokid Glasses 2 代上用 `aix launch-page` 预览本地页面时，`connectionState` 是 `unavailable`，能力列表全空。上架后的真实会话里可不可用没有人验证过。结论不变：不依赖它，页面自己听、自己问模型。【文档 v0.21】【未验证】
 
 ## 7. 存储、账号接口、网络
 
 - `wx.setStorageSync` 能持久化，能存对象数组。文档只说作用域是「当前上下文」。手机存的值眼镜读不读得到，没有人验证过。Rokid 助手先说是「运行时硬限制」，被追问后承认那是推测。仓库里的同步测试页就是为实测这个准备的。【文档】【未验证】
 - 账号接口：`import { createOpenAPI } from 'open'`。`saveThirdToken` 按登录账号存，同一账号同一家智能体只存一份，30 天滚动，`meta` 字段可以放 JSON。`getThirdToken` 读回来。`account.getProfile()` 给出账号标识。【文档】
+  `saveThirdToken` 的请求体是 `{ company, token, refreshToken?, meta?, expireInMs? }`，前两项必填。有效期不是固定的：`expireInMs` 可以自己设，不传默认 30 天，每次保存都会刷新。存的时候按「当前账号 + company」分，读的时候按「当前账号 + 当前智能体」取。`meta` 是字符串，可以放 JSON 文本，大小上限文档没写。【文档 v0.21】
+  这个接口的本意是存第三方平台的登录令牌。拿 `meta` 存个人方案和偏好记忆是挪用，提审时可能被问。【推测】
 - 没有通用的跨设备同步接口。【文档】
-- Agent Worker 里没有 `fetch`，外部请求要在页面层发，用 `wx.request`，并且声明联网权限。【文档】
+- Agent Worker 里没有 `fetch`，外部请求要在页面层发，用 `wx.request`，并且声明联网权限。【文档】这一条的前半句已被原文推翻，见第 6 节 Agent Worker。联网权限的名字是 `INTERNET`，文档写「建议声明」，不是所有网络接口都检查它。【文档 v0.21】
+- 本机存储按智能体隔离，别的智能体读不到。除了 `wx.setStorageSync` 和 `localStorage`，还有一套私有文件系统（OPFS）：`navigator.storage.getDirectory()` 拿根目录，`navigator.storage.estimate()` 查已用量和配额。适合存比键值大的东西，比如攒多了的训练记录。宿主没提供时会报 NotSupportedError。【文档 v0.21】【未验证】
+- 要用开发者 SK 的接口只能从服务端调：通知下发（推送一条消息到用户的眼镜，点了能打开指定页面）、暂存消息、校验账号校验码。SK 不能写进智能体代码。所以定时提醒、开门叫练这一类功能必须有后端；P0 没有这类功能。【文档 v0.21】
+
+**不建后端做不做得到（2026-12-06 核对）。** P0 用到的四样平台能力都有文档化的页面接口：本机存储、语音播报、语音识别、大模型。结论是做得到。下面三件事文档不支持或没写，设计时不能当成已有：
+
+- 智能体页面在手机上运行：整套文档的运行目标只有 Rokid Glasses。Rokid AI App 在文档里做四件事：连接眼镜、更新眼镜资源包、三方服务授权、智能体商店。没有一处说页面会在手机上渲染，也没有手机端的视口、触控、设计规范。「手机排课、眼镜读取」没有文档依据，票 17 和票 18 的跨设备部分要先在真机上确认。【文档 v0.21 没有】
+- 训练中屏幕常亮、切到后台继续运行：文档里没有这类接口。计时继续按真实时间补算。【文档 v0.21 没有】
+- 不碰眼镜就开始听：见第 6 节，`start()` 要用户交互。【文档 v0.21】
 
 ## 8. 组件和动画
 
@@ -128,7 +146,7 @@
 
 - 从 GitHub 导入，是 Rokid 的服务器代为调用 GitHub 接口。报「GitHub 限流或鉴权失败」有两种原因：匿名额度被全平台用户共用着耗光了，或者仓库是私有的。现在改用本地导入，不走这条路。【实测】
 - 导入会带上 `assets/` 里的文件。之后新增的素材不会自动同步，要在 Studio 的文件树里上传，文件名区分大小写。【实测】
-- 手机 APP 要上架审核通过之后才能跑智能体。跨设备测试需要眼镜连着。【事实】
+- 手机 APP 要上架审核通过之后才能跑智能体。跨设备测试需要眼镜连着。【事实】官方文档里找不到「手机上跑智能体页面」的说明，见第 7 节；这句的来源要再确认。
 - Rokid 开发智能体的三个陷阱：
   1. 它按 Studio 项目里的代码快照回答。Studio 没同步到最新，它就对着旧代码诊断。让它先读最新代码。
   2. 泛泛地问「平台支不支持某功能」，它只会背文档。要以我们的智能体为主体，写清页面名、键名、流程再问。
