@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rokidgym 架构图</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* 布局思路：一张分层图居中，图下是读图用的四块说明；颜色只表达「做完没有」 */
+:root {
+  --bg: #f3f5f0;
+  --panel: #ffffff;
+  --layer: #e8ede3;
+  --ink: #17211a;
+  --muted: #5a695d;
+  --line: #b4c0b3;
+  --accent: #1c7439;
+  --warn: #a86400;
+  --ban: #bf3a2b;
+  --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1411; --panel: #19211c; --layer: #141b17; --ink: #e5eee5;
+    --muted: #94a696; --line: #38463c; --accent: #62d083; --warn: #e2a440; --ban: #f07363;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1411; --panel: #19211c; --layer: #141b17; --ink: #e5eee5;
+  --muted: #94a696; --line: #38463c; --accent: #62d083; --warn: #e2a440; --ban: #f07363;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.7; }
+main { max-width: 1240px; margin: 0 auto; padding: 36px 20px 56px; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-direction: column; gap: 8px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--accent); letter-spacing: .06em; }
+h1 { font-size: 30px; line-height: 1.25; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 17px; margin: 0 0 10px; font-weight: 700; text-wrap: balance; }
+p { margin: 0; }
+.lede { max-width: 46em; color: var(--muted); }
+code { font-family: var(--font-mono); font-size: .88em; }
+
+figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.scroll { overflow-x: auto; }
+svg { display: block; width: 100%; min-width: 940px; height: auto; color: var(--muted); font-family: var(--font-body); }
+figcaption { margin-top: 12px; padding: 0 4px; color: var(--muted); font-size: 13.5px; max-width: 60em; }
+
+/* SVG 里的记号 */
+.layer { fill: var(--layer); stroke: var(--line); stroke-width: 1; }
+.box { fill: var(--panel); stroke: var(--accent); stroke-width: 1.4; }
+.grp { fill: var(--panel); stroke: var(--line); stroke-width: 1; }
+.planned { fill: var(--panel); stroke: var(--muted); stroke-width: 1.3; stroke-dasharray: 5 4; }
+.unverified { fill: var(--panel); stroke: var(--warn); stroke-width: 1.5; }
+.lt { fill: var(--accent); font-size: 13px; font-weight: 700; }
+.t { fill: var(--ink); font-size: 14px; font-weight: 700; }
+.f { fill: var(--ink); font-size: 12.5px; font-family: var(--font-mono); font-weight: 600; }
+.d { fill: var(--muted); font-size: 11.5px; }
+.a { fill: var(--ink); font-size: 11.5px; }
+.w { fill: var(--warn); font-size: 11.5px; }
+.b { fill: var(--ban); font-size: 11.5px; font-weight: 700; }
+.arrow { stroke: currentColor; stroke-width: 1.4; fill: none; }
+.arrow-d { stroke: currentColor; stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; }
+.banline { stroke: var(--ban); stroke-width: 1.4; fill: none; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 20px; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; min-width: 0; }
+section.wide { grid-column: 1 / -1; }
+ol, ul { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-top: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; font-size: 12.5px; border-top: 0; }
+td:first-child { white-space: nowrap; font-weight: 700; }
+.pill { display: inline-block; white-space: nowrap; font-size: 12px; padding: 1px 9px; border-radius: 99px; border: 1.3px solid var(--muted); color: var(--muted); }
+.pill.part { border-color: var(--warn); color: var(--warn); }
+.pill.none { border-style: dashed; }
+.note { color: var(--muted); font-size: 13.5px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">ROKID SPATIAL JOY 2026 · AI 赛道</div>
+    <h1>Rokidgym 架构图</h1>
+    <p class="lede">运行在 Rokid AI 眼镜和手机 AI APP 上的健身跟练智能体，同一套代码两端用。代码按性质分四层：界面、规则、平台接口、数据。规则全是纯函数，能在电脑上测；碰设备的事只有平台接口那一层做。</p>
+  </header>
+
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1200 980" role="img" aria-label="Rokidgym 架构：镜腿键和手机点按进入页面层，页面调用规则层和平台接口层，规则读数据层，平台接口调用 Rokid 运行时；测试守住三条禁令，离线脚本生成动作数据和示范动画。">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+
+      <!-- 输入 -->
+      <rect class="box" x="40" y="24" width="250" height="64" rx="6"/>
+      <text class="t" x="56" y="50">眼镜镜腿键</text>
+      <text class="d" x="56" y="72">单击 · 双击 · 向前滑 · 向后滑</text>
+      <rect class="box" x="305" y="24" width="250" height="64" rx="6"/>
+      <text class="t" x="321" y="50">手机点按</text>
+      <text class="d" x="321" y="72">同一页面、同一个处理函数，不判断设备</text>
+      <rect class="planned" x="570" y="24" width="260" height="64" rx="6"/>
+      <text class="t" x="586" y="50">语音输入</text>
+      <text class="d" x="586" y="72">识别 + 大模型，票 11 到 15，未开始</text>
+
+      <line class="arrow" x1="165" y1="88" x2="165" y2="128" marker-end="url(#ah)"/>
+      <text class="a" x="173" y="113">onKeyUp</text>
+      <line class="arrow" x1="430" y1="88" x2="430" y2="128" marker-end="url(#ah)"/>
+      <text class="a" x="438" y="113">bindtap</text>
+      <line class="arrow-d" x1="700" y1="88" x2="700" y2="128" marker-end="url(#ah)"/>
+      <text class="d" x="708" y="113">页面内发起</text>
+
+      <!-- 图例 -->
+      <text class="lt" x="860" y="36">图例</text>
+      <rect class="box" x="860" y="48" width="22" height="13" rx="3"/>
+      <text class="a" x="890" y="59">已完成</text>
+      <rect class="planned" x="950" y="48" width="22" height="13" rx="3"/>
+      <text class="a" x="980" y="59">未开始或重做中</text>
+      <rect class="unverified" x="860" y="72" width="22" height="13" rx="3"/>
+      <text class="a" x="890" y="83">真机未验证</text>
+      <text class="b" x="955" y="83">✕</text>
+      <text class="a" x="980" y="83">禁止的调用</text>
+
+      <!-- 界面层 -->
+      <rect class="layer" x="40" y="130" width="790" height="170" rx="8"/>
+      <text class="lt" x="56" y="154">pages/　界面：每屏一个 index.ink，只管显示和转发操作</text>
+
+      <rect class="box" x="56" y="170" width="170" height="112" rx="6"/>
+      <text class="t" x="70" y="196">首页</text>
+      <text class="f" x="70" y="220">pages/index</text>
+      <text class="d" x="70" y="244">四层菜单选方案</text>
+      <text class="d" x="70" y="262">预设方案 / AI 排课</text>
+
+      <rect class="box" x="262" y="170" width="170" height="112" rx="6"/>
+      <text class="t" x="276" y="196">跟练页</text>
+      <text class="f" x="276" y="220">pages/train</text>
+      <text class="d" x="276" y="244">倒计时 · 口令 · 示范动画</text>
+      <text class="d" x="276" y="262">每秒 tick 一次</text>
+
+      <rect class="box" x="468" y="170" width="170" height="112" rx="6"/>
+      <text class="t" x="482" y="196">AI 排课页</text>
+      <text class="f" x="482" y="220">pages/ai-plan</text>
+      <text class="d" x="482" y="244">条件 → 选值 → 结果</text>
+      <text class="d" x="482" y="262">只按规则排，未接模型</text>
+
+      <rect class="planned" x="660" y="170" width="156" height="112" rx="6"/>
+      <text class="t" x="674" y="196">动作库页 · 排课页</text>
+      <text class="f" x="674" y="220">library · plan</text>
+      <text class="d" x="674" y="244">票 03、05</text>
+      <text class="d" x="674" y="262">删除重做中</text>
+
+      <line class="arrow" x1="226" y1="226" x2="260" y2="226" marker-end="url(#ah)"/>
+      <text class="a" x="231" y="218">开练</text>
+      <line class="arrow" x1="468" y1="226" x2="434" y2="226" marker-end="url(#ah)"/>
+      <text class="a" x="439" y="218">开练</text>
+
+      <!-- 界面 → 规则 / 平台 -->
+      <line class="arrow" x1="290" y1="300" x2="290" y2="338" marker-end="url(#ah)"/>
+      <text class="a" x="298" y="324">调规则，拿回要显示的字段</text>
+      <line class="arrow" x1="715" y1="300" x2="715" y2="338" marker-end="url(#ah)"/>
+      <text class="a" x="610" y="324">存 · 说 · 传状态</text>
+
+      <!-- 规则层 -->
+      <rect class="layer" x="40" y="340" width="500" height="320" rx="8"/>
+      <text class="lt" x="56" y="364">rules/　规则：纯函数，不碰设备，Node 里直接测</text>
+
+      <rect class="grp" x="52" y="380" width="152" height="268" rx="6"/>
+      <text class="t" x="64" y="404">菜单与输入</text>
+      <text class="f" x="64" y="432">menu.js</text>
+      <text class="d" x="64" y="448">分层、选中、开窗、按钮</text>
+      <text class="f" x="64" y="476">home.js</text>
+      <text class="d" x="64" y="492">首页四层各显示什么</text>
+      <text class="f" x="64" y="520">ai-plan.js</text>
+      <text class="d" x="64" y="536">AI 排课三层与选值</text>
+      <text class="f" x="64" y="564">input.js</text>
+      <text class="d" x="64" y="580">镜腿方向只在这里定</text>
+
+      <rect class="grp" x="214" y="380" width="160" height="268" rx="6"/>
+      <text class="t" x="226" y="404">排课</text>
+      <text class="f" x="226" y="432">planner.js</text>
+      <text class="d" x="226" y="448">排课条件 → 方案，会放宽</text>
+      <text class="f" x="226" y="476">memory.js</text>
+      <text class="d" x="226" y="492">偏好记忆六项</text>
+      <text class="f" x="226" y="520">builtin-plans.js</text>
+      <text class="d" x="226" y="536">部位 × 难度派生 15 套</text>
+      <text class="f" x="226" y="564">library.js</text>
+      <text class="d" x="226" y="580">按条件筛动作</text>
+      <text class="f" x="226" y="608">plan-edit.js</text>
+      <text class="d" x="226" y="624">数值边界、总时长</text>
+
+      <rect class="grp" x="384" y="380" width="146" height="268" rx="6"/>
+      <text class="t" x="396" y="404">跟练</text>
+      <text class="f" x="396" y="432">session.js</text>
+      <text class="d" x="396" y="448">会话状态机、墙钟补算</text>
+      <text class="f" x="396" y="476">train-view.js</text>
+      <text class="d" x="396" y="492">快照 → 屏幕字段</text>
+      <text class="f" x="396" y="520">navigation.js</text>
+      <text class="d" x="396" y="536">动作库导航，等页面</text>
+
+      <!-- 禁令：规则不调平台 -->
+      <line class="banline" x1="542" y1="500" x2="598" y2="500"/>
+      <text class="b" x="563" y="494" font-size="15">✕</text>
+      <text class="b" x="549" y="518">不许调用</text>
+
+      <!-- 平台接口层 -->
+      <rect class="layer" x="600" y="340" width="230" height="320" rx="8"/>
+      <text class="lt" x="614" y="364">platform/　平台接口</text>
+
+      <rect class="box" x="614" y="380" width="202" height="60" rx="6"/>
+      <text class="f" x="626" y="404">storage.js</text>
+      <text class="d" x="626" y="424">个人方案、偏好记忆、提示次数</text>
+      <rect class="box" x="614" y="448" width="202" height="60" rx="6"/>
+      <text class="f" x="626" y="472">appstate.js</text>
+      <text class="d" x="626" y="492">页面间传当前方案、草稿</text>
+      <rect class="box" x="614" y="516" width="202" height="60" rx="6"/>
+      <text class="f" x="626" y="540">speech.js</text>
+      <text class="d" x="626" y="560">让眼镜说话、停</text>
+      <rect class="unverified" x="614" y="584" width="202" height="60" rx="6"/>
+      <text class="f" x="626" y="608">account.js</text>
+      <text class="w" x="626" y="628">账号级存储，跨设备读取未实测</text>
+
+      <!-- 规则 → 数据 / 平台 → 运行时 -->
+      <line class="arrow" x1="290" y1="660" x2="290" y2="698" marker-end="url(#ah)"/>
+      <text class="a" x="298" y="684">读动作和名单</text>
+      <line class="arrow" x1="715" y1="660" x2="715" y2="698" marker-end="url(#ah)"/>
+      <text class="a" x="723" y="684">调用</text>
+
+      <!-- 数据层 -->
+      <rect class="layer" x="40" y="700" width="500" height="100" rx="8"/>
+      <text class="lt" x="56" y="724">data/　数据：内容，不是逻辑</text>
+      <rect class="box" x="56" y="736" width="230" height="52" rx="6"/>
+      <text class="f" x="68" y="758">moves.js</text>
+      <text class="d" x="68" y="776">45 个动作，脚本生成，不手改</text>
+      <rect class="box" x="298" y="736" width="228" height="52" rx="6"/>
+      <text class="f" x="310" y="758">plans.js</text>
+      <text class="d" x="310" y="776">5 个部位、3 档难度的名单</text>
+
+      <!-- 运行时 -->
+      <rect class="layer" x="600" y="700" width="230" height="100" rx="8"/>
+      <text class="lt" x="614" y="724">Rokid AIUI 运行时</text>
+      <text class="a" x="614" y="748">本机存储 · 全局对象 · 语音合成</text>
+      <text class="w" x="614" y="768">账号接口：未验证</text>
+      <text class="d" x="614" y="788">语音识别、大模型：未接</text>
+
+      <!-- 测试 -->
+      <rect class="layer" x="860" y="130" width="300" height="670" rx="8"/>
+      <text class="lt" x="876" y="154">tests/　自动检查</text>
+      <text class="d" x="876" y="174">npm test 跑 17 个文件，现在全过</text>
+
+      <text class="t" x="876" y="214">规则测试</text>
+      <text class="f" x="876" y="236">rules/*.test.js</text>
+      <text class="d" x="876" y="254">只测公开函数，期望值取自策划案的算例</text>
+
+      <text class="t" x="876" y="298">页面测试</text>
+      <text class="f" x="876" y="320">tests/*-page.test.js</text>
+      <text class="d" x="876" y="338">把页面脚本放到假的 wx、getApp 上真跑</text>
+      <text class="d" x="876" y="354">按键、点按、跳转都走一遍</text>
+
+      <text class="t" x="876" y="398">结构测试</text>
+      <text class="f" x="876" y="420">pages-structure.test.js</text>
+      <text class="d" x="876" y="438">页面四段齐全，三条禁令没被违反</text>
+
+      <text class="t" x="876" y="482">流程测试</text>
+      <text class="f" x="876" y="504">flow.test.js</text>
+      <text class="d" x="876" y="522">页面之间的跳转不走错</text>
+
+      <text class="t" x="876" y="566">平台接口测试</text>
+      <text class="f" x="876" y="588">platform.test.js</text>
+      <text class="d" x="876" y="606">假平台上的存、说、传</text>
+
+      <line class="arrow" x1="876" y1="650" x2="1144" y2="650" stroke-dasharray="2 4"/>
+      <text class="t" x="876" y="682">测不到的</text>
+      <text class="d" x="876" y="704">界面长什么样、语音、真机行为</text>
+      <text class="d" x="876" y="722">只在 AIUI Studio 模拟器或真机上验收</text>
+
+      <line class="arrow" x1="860" y1="226" x2="834" y2="226" marker-end="url(#ah)"/>
+      <line class="arrow" x1="860" y1="560" x2="834" y2="560" marker-end="url(#ah)"/>
+      <text class="a" x="836" y="216" text-anchor="middle">查</text>
+      <text class="a" x="847" y="550" text-anchor="middle">查</text>
+
+      <!-- 生成数据 -->
+      <polyline class="arrow" points="806,880 806,820 170,820 170,802" marker-end="url(#ah)"/>
+      <text class="a" x="330" y="814">生成 data/moves.js 和页面里的动画样式</text>
+
+      <!-- 离线管线 -->
+      <rect class="layer" x="40" y="840" width="1120" height="124" rx="8"/>
+      <text class="lt" x="56" y="864">tools/　素材管线：在电脑上离线跑，不随智能体上架</text>
+
+      <rect class="grp" x="56" y="880" width="130" height="68" rx="6"/>
+      <text class="t" x="68" y="908">参考视频</text>
+      <text class="d" x="68" y="930">只取姿态，不用画面</text>
+
+      <rect class="box" x="226" y="880" width="200" height="68" rx="6"/>
+      <text class="f" x="238" y="906">make_sheets.py</text>
+      <text class="d" x="238" y="926">提取姿态，重绘成人形</text>
+      <text class="d" x="238" y="942">姿态缓存在 tools/poses</text>
+
+      <rect class="box" x="466" y="880" width="200" height="68" rx="6"/>
+      <text class="f" x="478" y="906">assets/</text>
+      <text class="d" x="478" y="926">雪碧图：16 帧、黑底绿人</text>
+      <text class="d" x="478" y="942">被跟练页当示范动画播</text>
+
+      <rect class="box" x="706" y="880" width="200" height="68" rx="6"/>
+      <text class="f" x="718" y="906">gen_moves.py</text>
+      <text class="d" x="718" y="926">合并 mapping.json 的标签</text>
+      <text class="d" x="718" y="942">名称、部位、难度、哑铃、跳跃</text>
+
+      <rect class="unverified" x="946" y="880" width="200" height="68" rx="6"/>
+      <text class="f" x="958" y="906">subset_font.py</text>
+      <text class="d" x="958" y="926">裁剪像素字体到 385 个字</text>
+      <text class="w" x="958" y="942">字体在眼镜上是否生效还在试</text>
+
+      <line class="arrow" x1="186" y1="914" x2="224" y2="914" marker-end="url(#ah)"/>
+      <line class="arrow" x1="426" y1="914" x2="464" y2="914" marker-end="url(#ah)"/>
+      <line class="arrow" x1="666" y1="914" x2="704" y2="914" marker-end="url(#ah)"/>
+    </svg>
+    </div>
+    <figcaption>一次操作从上往下走：镜腿键或点按进到页面，页面问规则「该怎么办、该显示什么」，要存、要说、要在页面间传东西时走平台接口。规则只读数据，不知道设备存在，所以右边的测试能在电脑上把它跑完。</figcaption>
+  </figure>
+
+  <div class="grid">
+    <section>
+      <h2>三条调用规矩</h2>
+      <ol>
+        <li><code>rules</code> 不调 <code>platform</code>，也不调页面。一碰设备就没法在电脑上测。</li>
+        <li><code>platform</code> 不调页面。</li>
+        <li>页面不直接用平台的存储、语音、全局对象和账号接口，只经过 <code>platform/</code>。页面跳转留在页面里。</li>
+      </ol>
+      <p class="note">这三条写在 <code>docs/skeleton.md</code>，由 <code>tests/pages-structure.test.js</code> 自动查，违反了测试就报错。</p>
+    </section>
+
+    <section>
+      <h2>一次跟练在代码里怎么走</h2>
+      <ol>
+        <li>首页用 <code>home.js</code> 和 <code>menu.js</code> 走到第四层，单击后把选中的方案交给 <code>appstate.js</code>，跳到跟练页。</li>
+        <li>跟练页用这份方案建一个会话（<code>session.js</code>），并在偏好记忆里记一笔「开练」。</li>
+        <li>页面每秒叫会话走一步，会话按真实时间补算，返回要说的口令。</li>
+        <li>口令交给 <code>speech.js</code> 念；会话快照交给 <code>train-view.js</code> 翻成屏幕上的字。</li>
+        <li>单击、滑动、双击先问 <code>trainKey</code> 该做什么：暂停、跳过、倒退或退出。跳过会给那个动作的好感度减分。</li>
+        <li>练完再记一笔「练完」，下次 AI 排课的默认值就从这些记录里取。</li>
+      </ol>
+    </section>
+
+    <section class="wide">
+      <h2>策划案 v3.0 的六个环节，代码做到哪了</h2>
+      <div class="tablewrap">
+      <table>
+        <thead><tr><th>环节</th><th>状态</th><th>已经有的</th><th>还没有的</th></tr></thead>
+        <tbody>
+          <tr><td>得到方案</td><td><span class="pill part">部分</span></td><td>15 套内置方案、AI 排课页（点着选条件）</td><td>手动排课和动作库页在重做；语音排课未开始</td></tr>
+          <tr><td>确认方案</td><td><span class="pill part">部分</span></td><td>AI 排课结果页列出动作和组数，点「开练」才开始</td><td>排课理由、语音复述摘要</td></tr>
+          <tr><td>眼镜带练</td><td><span class="pill part">部分</span></td><td>按时间的组、四种口令、暂停、跳过、倒退、切走后补算</td><td>按次数的动作、单侧换边、就位确认、换动作的长休息、自动暂停</td></tr>
+          <tr><td>结束与反馈</td><td><span class="pill none">未开始</span></td><td>只有「训练完成，共 N 组」</td><td>小结三项、估算消耗、感受题</td></tr>
+          <tr><td>训练记录</td><td><span class="pill none">未开始</span></td><td>无</td><td>原方案与实际执行的差异、训练详情、存回方案</td></tr>
+          <tr><td>规划下一次</td><td><span class="pill part">部分</span></td><td>偏好记忆六项和排课器的规则</td><td>用户档案、感受题调等级、模型听懂话和挑动作</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section class="wide">
+      <h2>策划案和代码之间的一道缝</h2>
+      <p>现在的代码是按居家版做的：45 个徒手和哑铃动作，每一组都按时间推进，规格是 <code>.scratch/p0/spec.md</code>（来源是 v2.0 策划案）。v3.0 策划案把场景换到了健身房：60 到 80 个器械动作，要分按次数、按时间和单侧三类，还要补上训练记录和练后反馈这两环。</p>
+      <p class="note">策划案第 13.3 节已经写明哪些能直接沿用：工程骨架和自动检查、三个页面和菜单机制、排课器的时间算法和放宽规则、示范动画的生成管线。要重做的主要在数据层（动作库名单和素材）和跟练会话（状态变多）。</p>
+    </section>
+  </div>
+</main>
+</body>
+</html>
