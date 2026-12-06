@@ -56,8 +56,8 @@ console.assert(spoken[0][2] === 'zh-CN' && spoken[0][3] === 1.3, '语音设成�
 
 // ---- 偏好记忆：一张表，存在本机 ----
 console.assert(storage.loadMemory() === null, '没存过记忆时读到 null（规则层会当成一张空表）');
-storage.saveMemory({ signals: [{ at: 1, slug: 'push-up', delta: -1 }], level: null, dumbbell: true, exclude: { jump: false, lunge: false, slugs: [] } });
-console.assert(storage.loadMemory().dumbbell === true && storage.loadMemory().signals[0].slug === 'push-up', '存了记忆就能读到，套在里面内容也在');
+storage.saveMemory({ signals: [{ at: 1, slug: 'push-up', delta: -1 }], level: null, gear: true, exclude: { jump: false, lunge: false, slugs: [] } });
+console.assert(storage.loadMemory().gear === true && storage.loadMemory().signals[0].slug === 'push-up', '存了记忆就能读到，套在里面内容也在');
 console.assert(global.wx.store.memory.signals[0].slug === 'push-up', '记忆存在本机的 memory 键下');
 
 // ---- 训练记录：一张列表，存在本机 ----

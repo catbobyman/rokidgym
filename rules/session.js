@@ -26,7 +26,8 @@ export function trainKey(s, code) {
 
 export function createSession(plan, opts) {
   const blocks = plan.blocks;
-  const name = (b) => opts.moves[b.slug].name;
+  // 单侧的动作在方案里拆成左边、右边两段（block 带 side: 'l' | 'r'），口令里说清左边右边；别的动作不加
+  const name = (b) => (b.side === 'l' ? '左边' : b.side === 'r' ? '右边' : '') + opts.moves[b.slug].name;
   const s = { phase: 'work', block: 0, set: 1, remain: blocks[0].workSec, done: false, paused: false,
     lastTick: null, _events: [] };
   // 每一组的结果，一个动作一行，一组一个字：f 做满，p 未做满，n 没做。同一组重做过只留最后一次
@@ -43,8 +44,10 @@ export function createSession(plan, opts) {
   function sayWork() { push('announce', `第${s.set}组，${name(cur())}，${cur().workSec}秒。${opts.moves[cur().slug].cue}`); }
   // 休息只在「后面还有下一组或下一个动作」时出现，所以总能说出接下来是什么
   function sayRest() {
-    const next = s.set < cur().sets ? `下一组${name(cur())}` : name(blocks[s.block + 1]);
-    push('announce', `休息${cur().restSec}秒。接下来是${next}`);
+    if (s.set < cur().sets) { push('announce', `休息${cur().restSec}秒。接下来是下一组${name(cur())}`); return; }
+    const next = blocks[s.block + 1];
+    const swap = next.slug === cur().slug ? '换边，' : '';            // 下一段还是同一个动作 = 从左边换到右边
+    push('announce', `休息${cur().restSec}秒。${swap}接下来是${name(next)}`);
   }
   function finish() { s.done = true; s.phase = 'done'; s.remain = 0; push('announce', '训练完成，共' + fullSets() + '组。'); }
   // 休息结束：下一组，或者下一个动作的第 1 组

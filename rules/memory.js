@@ -1,17 +1,17 @@
 // 偏好记忆的规则：记住用户的偏好，AI 排课的默认条件和挑动作的顺序跟着变。不碰界面和平台，存取由 platform/ 做。
 // 只存规则和计数，不存用户原话，也不存身体数据。
-// 六项里自己存的是四项：等级、有没有哑铃、排除表、动作好感度的加减。常用时长、练过什么不存，每次从训练记录里数（rules/record.js，docs/adr/0005）。
+// 六项里自己存的是四项：等级、有没有器械、排除表、动作好感度的加减。常用时长、练过什么不存，每次从训练记录里数（rules/record.js，docs/adr/0005）。
 // 每个函数都收一张表、返回一张新表，不改传进来的那张。表可以是 null（本机里还没存过），当成一张空表。训练记录的列表也可以是 null。
 import { planMinutes } from './plan-edit.js';
 import { partSets } from './record.js';
+import { PARTS } from '../data/plans.js';                 // 并列时按这个顺序取第一个（全身在前）
 
 const DAY = 24 * 60 * 60 * 1000;
-const PARTS = ['全身', '肩', '胸', '腹', '腿'];                 // 并列时按这个顺序取第一个
 
-// 一张空表。signals：动作好感度的每一次加减 { at, slug, delta }
-export const emptyMemory = () => ({ signals: [], level: null, dumbbell: null, exclude: { jump: false, lunge: false, slugs: [] } });
-// 票 24 之前表里还有一份开练流水 sessions，现在不用了：读到就当没有，下次存的时候它就不在了
-const table = (mem) => { const { sessions, ...rest } = mem || emptyMemory(); return rest; };
+// 一张空表。signals：动作好感度的每一次加减 { at, slug, delta }；gear：有没有器械（null = 用户还没说）
+export const emptyMemory = () => ({ signals: [], level: null, gear: null, exclude: { jump: false, lunge: false, slugs: [] } });
+// 票 24 之前表里还有一份开练流水 sessions，「器械」那一项以前叫 dumbbell，现在都不用了：读到就当没有，下次存的时候它们就不在了
+const table = (mem) => { const { sessions, dumbbell, ...rest } = mem || emptyMemory(); return rest; };
 
 // 动作好感度加或减：点名要 +2、主动加入 +1、换掉删掉 −1、练中跳过 −1（加几减几由调用处定）
 export const bump = (mem, slug, delta, at) => {
@@ -22,14 +22,14 @@ export const bump = (mem, slug, delta, at) => {
 // 训练中跳过一组 = 这个动作扣一分；跳过休息不算。返回要扣分的动作，不该扣时返回 null
 export const skipSignal = (snap) => (snap.phase === 'work' && !snap.paused && !snap.done ? snap.slug : null);
 
-// 等级、有没有哑铃：用户明确说了（或在排课页自己选了）才记
+// 等级、有没有器械（哑铃 / 杠铃 / 健身房器械都算）：用户明确说了（或在排课页自己选了）才记
 export const setLevel = (mem, level) => Object.assign({}, table(mem), { level });
-export const setDumbbell = (mem, flag) => Object.assign({}, table(mem), { dumbbell: flag });
+export const setGear = (mem, flag) => Object.assign({}, table(mem), { gear: flag });
 
-// 在排课页选了一个值：难度和哑铃记下来；时长和部位不记，它们各有各的算法
+// 在排课页选了一个值：难度和器械记下来；时长和部位不记，它们各有各的算法
 export const notePick = (mem, pick) => {
   if (pick.level) return setLevel(mem, pick.level);
-  if (pick.dumbbell !== undefined) return setDumbbell(mem, pick.dumbbell);
+  if (pick.gear !== undefined) return setGear(mem, pick.gear);
   return table(mem);
 };
 
@@ -54,7 +54,7 @@ export function trainedSets(records, now) {
   return count;
 }
 
-// 没说部位时的默认：最近 7 天做满组数最少的部位；并列按 全身、肩、胸、腹、腿；7 天没练就是全身
+// 没说部位时的默认：最近 7 天做满组数最少的部位；并列按名单顺序（全身在前）；7 天没练就是全身
 export function leastTrained(records, now) {
   const count = trainedSets(records, now);
   return PARTS.reduce((best, p) => ((count[p] || 0) < (count[best] || 0) ? p : best), PARTS[0]);
@@ -72,5 +72,5 @@ export function likesOf(mem, records) {
 // 没说时用的默认条件
 export const defaults = (mem, records, now) => {
   const m = table(mem);
-  return { minutes: usualMinutes(records), part: leastTrained(records, now), level: m.level || '入门', dumbbell: m.dumbbell === null ? false : m.dumbbell };
+  return { minutes: usualMinutes(records), part: leastTrained(records, now), level: m.level || '入门', gear: m.gear === true };   // 只有明确记了「有」才算有；旧记忆里没有这一项的当成没有
 };

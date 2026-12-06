@@ -31,71 +31,87 @@ global.getApp = () => app;
 
   // ---- 打开首页：第一层 ----
   console.assert(page.data.title === 'Rokidgym', '打开时标题是Rokidgym');
-  console.assert(names(page) === '预设方案,AI 排课', '第一层两行: ' + names(page));
-  console.assert(page.data.pos === '1/2', '位置 1/2: ' + page.data.pos);
+  console.assert(names(page) === '预设方案,动作库,AI 排课', '第一层三行: ' + names(page));
+  console.assert(page.data.pos === '1/3', '位置 1/3: ' + page.data.pos);
   console.assert(page.data.showHint === true, '第一次打开显示提示');
 
   // ---- 眼镜：单击进层，向前滑选行，最后一层单击开练 ----
   let e = key('Enter'); page.onKeyUp(e);
   console.assert(e.prevented && page.data.title === '预设方案' && names(page) === '系统方案,我的方案', '单击「预设方案」进第二层');
   page.onKeyUp(key('Enter'));
-  console.assert(page.data.title === '系统方案' && names(page) === '全身,肩,胸,腹,腿' && page.data.pos === '1/5', '单击「系统方案」进第三层，全身在前: ' + names(page));
+  console.assert(page.data.title === '系统方案' && names(page) === '全身,胸,背,肩臂,腿' && page.data.pos === '1/7', '单击「系统方案」进第三层，全身在前（7 行，一屏先显示 5 行）: ' + names(page));
+  console.assert(page.data.next === true && page.data.prev === false, '7 行放不下一屏：选中第一行时右上角只出现「往后翻」');
   page.onKeyUp(key('ArrowUp'));
-  console.assert(page.data.pos === '2/5' && page.data.rows[1].sel === true && page.data.rows[1].mark === '▶' && page.data.rows[1].off === false, '向前滑选中第二行');
+  console.assert(page.data.pos === '2/7' && page.data.rows[1].sel === true && page.data.rows[1].mark === '▶' && page.data.rows[1].off === false, '向前滑选中第二行');
   console.assert(page.data.rows.filter((r) => r.sel).length === 1 && page.data.rows.filter((r) => r.mark).length === 1, '恰好一行选中');
   page.onKeyUp(key('Enter'));
-  console.assert(page.data.title === '肩 · 要哑铃' && names(page) === '入门,中等,进阶' && durs(page) === '5 分钟,8 分钟,9 分钟', '单击「肩」进第四层: ' + page.data.title + ' / ' + durs(page));
+  console.assert(page.data.title === '胸 · 要器械' && names(page) === '入门,中等,进阶' && durs(page) === '9 分钟,13 分钟,6 分钟', '单击「胸」进第四层: ' + page.data.title + ' / ' + durs(page));
+  console.assert(page.data.next === false && page.data.prev === false, '3 行放得下，没有翻页');
   page.onKeyUp(key('ArrowUp')); page.onKeyUp(key('ArrowUp'));
   console.assert(page.data.pos === '3/3', '滑到「进阶」');
   page.onKeyUp(key('Enter'));
   console.assert(global.wx.navigated.join() === '/pages/train/index', '单击开练 → 跳跟练页: ' + global.wx.navigated.join());
-  console.assert(app.globalData.plan && app.globalData.plan.id === 'cell-肩-进阶' && app.globalData.plan.blocks.length === 3, '传给跟练页的是肩进阶');
+  console.assert(app.globalData.plan && app.globalData.plan.id === 'cell-胸-进阶' && app.globalData.plan.blocks.length === 2, '传给跟练页的是胸进阶（上斜哑铃卧推、双杠臂屈伸）');
 
-  // ---- 从跟练页回来：还停在肩那一层；双击一层层回去，选中还原 ----
+  // ---- 从跟练页回来：还停在胸那一层；双击一层层回去，选中还原 ----
   page.onShow();
-  console.assert(page.data.title === '肩 · 要哑铃' && page.data.pos === '3/3', '回到首页还停在「肩」那一层，选中还是进阶');
+  console.assert(page.data.title === '胸 · 要器械' && page.data.pos === '3/3', '回到首页还停在「胸」那一层，选中还是进阶');
   e = key('Backspace'); page.onKeyUp(e);
-  console.assert(e.prevented && page.data.title === '系统方案' && page.data.pos === '2/5', '双击回第三层，选中是肩: ' + page.data.pos);
+  console.assert(e.prevented && page.data.title === '系统方案' && page.data.pos === '2/7', '双击回第三层，选中是胸: ' + page.data.pos);
+
+  // ---- 手机：右上角的 › ‹ 翻一屏，够得着第 6、7 行 ----
+  page.tapPrev();                                                     // 现在选中第 2 行（胸）
+  console.assert(page.data.pos === '1/7' && page.data.prev === false && page.data.next === true && page.data.rows[0].sel === true, '点 ‹ 往前翻一屏：回到第 1 行（全身），这时没有「往前翻」');
+  page.tapNext();
+  console.assert(page.data.pos === '6/7' && names(page) === '背,肩臂,腿,腹,拉伸' && page.data.rows[3].sel === true && page.data.rows[3].name === '腹', '点 › 往后翻一屏：选中跳 5 行到第 6 行（腹），窗口跟着挪: ' + names(page));
+  page.tapNext();
+  console.assert(page.data.pos === '7/7' && page.data.next === false && page.data.prev === true && page.data.rows[4].sel === true && page.data.rows[4].name === '拉伸', '再翻：到最后一行（拉伸）就停，只剩「往前翻」');
+  page.tapPrev();
+  console.assert(page.data.pos === '2/7' && page.data.rows[1].sel === true && page.data.rows[1].name === '胸', '点 ‹ 往前翻一屏：回到第 2 行（胸）');
   page.onKeyUp(key('Backspace'));
   console.assert(page.data.title === '预设方案' && page.data.pos === '1/2', '双击回第二层，选中是系统方案');
   page.onKeyUp(key('Backspace'));
-  console.assert(page.data.title === 'Rokidgym' && page.data.pos === '1/2', '双击回第一层');
+  console.assert(page.data.title === 'Rokidgym' && page.data.pos === '1/3', '双击回第一层');
   e = key('Backspace'); page.onKeyUp(e);
   console.assert(!e.prevented && page.data.title === 'Rokidgym' && global.wx.navigated.length === 1, '第一层双击不拦（交给系统退出智能体）');
   console.assert(page.data.showHint === false, '操作过三次以后提示不再显示');
 
   // ---- 第一层点「AI 排课」去排课页；其余的点哪行进哪行 ----
-  page.tapRow(tap(1));
+  page.tapRow(tap(2));
   console.assert(page.data.title === 'Rokidgym' && global.wx.navigated.join() === '/pages/train/index,/pages/ai-plan/index', '点「AI 排课」→ 去排课页');
   page.onShow();                                                     // 从排课页回来
-  console.assert(page.data.title === 'Rokidgym' && page.data.pos === '2/2' && page.data.rows[1].sel === true, '回来时首页还在第一层，选中在「AI 排课」');
+  console.assert(page.data.title === 'Rokidgym' && page.data.pos === '3/3' && page.data.rows[2].sel === true, '回来时首页还在第一层，选中在「AI 排课」');
+  page.tapRow(tap(1));
+  console.assert(page.data.title === 'Rokidgym' && global.wx.navigated.join() === '/pages/train/index,/pages/ai-plan/index,/pages/library/index', '点「动作库」→ 去动作库页');
+  page.onShow();
   page.tapRow(tap(0));
   console.assert(page.data.title === '预设方案', '点「预设方案」进第二层');
   page.tapRow(tap(1));
   console.assert(page.data.title === '我的方案' && names(page) === '下一版提供', '还没有自己的方案 → 占位行: ' + names(page));
   page.tapRow(tap(0));
-  console.assert(page.data.title === '我的方案' && global.wx.navigated.length === 2 && page.data.rows[0].sel === true, '占位行点了没反应');
+  console.assert(page.data.title === '我的方案' && global.wx.navigated.length === 3 && page.data.rows[0].sel === true, '占位行点了没反应');
 
   // ---- 有了自己排的方案：列出来，点了开练 ----
   global.wx.store.myPlans = [{ id: 'm1', name: '周日胸肩', blocks: [{ sets: 2, workSec: 30, restSec: 15 }] }];
   page.onShow();
   console.assert(names(page) === '周日胸肩' && durs(page) === '2 分钟', '我的方案列出存着的方案: ' + names(page) + ' / ' + durs(page));
   page.tapRow(tap(0));
-  console.assert(app.globalData.plan.id === 'm1' && global.wx.navigated.length === 3, '点自己排的方案 → 开练');
+  console.assert(app.globalData.plan.id === 'm1' && global.wx.navigated.length === 4, '点自己排的方案 → 开练');
 
-  // ---- 另开一个首页：全身入门是出厂自带的那套；别的部位不带「要哑铃」 ----
+  // ---- 另开一个首页：全身入门是出厂自带的那套；拉伸那一层全是徒手，标题不带「要器械」 ----
   delete global.wx.store.myPlans;
   const whole = await open();
   whole.tapRow(tap(0)); whole.tapRow(tap(0)); whole.tapRow(tap(0));
-  console.assert(whole.data.title === '全身' && names(whole) === '入门,中等,进阶' && durs(whole) === '5 分钟,8 分钟,9 分钟', '全身那一层: ' + whole.data.title + ' / ' + names(whole));
+  console.assert(whole.data.title === '全身 · 要器械' && names(whole) === '入门,中等,进阶' && durs(whole) === '9 分钟,15 分钟,9 分钟', '全身那一层（中等、进阶里有要器械的，所以标题提醒）: ' + whole.data.title + ' / ' + durs(whole));
   whole.tapRow(tap(0));
-  console.assert(app.globalData.plan.id === 'cell-全身-入门' && app.globalData.plan.blocks.map((b) => b.slug).join() === 'cardio-jumping-jacks,cardio-seal-jacks,cardio-lateral-shuffle', '全身入门 = 这一格的三个动作');
-  for (const part of ['胸', '腹', '腿']) {
-    const p = await open();
-    p.tapRow(tap(0)); p.tapRow(tap(0));
-    p.tapRow(tap(['全身', '肩', '胸', '腹', '腿'].indexOf(part)));
-    console.assert(p.data.title === part && p.data.rows.length === 3 && p.data.rows.every((r) => r.value), part + ' 那一层不带「要哑铃」，三行都有时长');
-  }
+  console.assert(app.globalData.plan.id === 'cell-全身-入门' && app.globalData.plan.blocks.map((b) => b.slug).join() === 'jumping-jack,cardio-seal-jacks,march-in-place,jog-in-place,shadow-boxing,side-step-touch', '全身入门 = 这一类里入门的 6 个动作');
+  const st = await open();
+  st.tapRow(tap(0)); st.tapRow(tap(0));
+  st.tapRow(tap(6));                                                  // 拉伸是第 7 行（眼镜上滑到，手机上翻一屏再点）
+  console.assert(st.data.title === '拉伸' && names(st) === '热身,放松,久坐' && durs(st) === '4 分钟,15 分钟,4 分钟', '拉伸那一层：三个场景，全是徒手（放松里单侧的动作左边一组、右边一组，所以是 15 分钟）: ' + st.data.title + ' / ' + durs(st));
+  st.tapRow(tap(1));
+  const relax = app.globalData.plan.blocks;
+  console.assert(app.globalData.plan.id === 'cell-拉伸-放松' && new Set(relax.map((b) => b.slug)).size === 18 && relax.length === 23 && relax.every((b) => b.sets === 1), '拉伸放松 = 18 个动作各一组；其中 5 个单侧的拆成左右两段，一共 23 段: ' + relax.length);
 
   console.done('home-page.test.js');
 })().catch((e) => { console.error(e); process.exit(1); });

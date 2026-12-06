@@ -6,10 +6,10 @@
 export const MAX_RECORDS = 50;                     // 本机只留最近这么多条
 
 // 由开练时刻、方案、动作库、会话的结局（session.outcome()）拼一条记录。一组都没结束过就没有记录，返回 null。
-// 方案的样子在这里抄一份，连动作的名称和部位：之后原方案改了、删了，动作库换了，这条记录都不受影响
+// 方案的样子在这里抄一份，连动作的名称和部位（单侧动作的那一段还带着 side：左边 'l'、右边 'r'）：之后原方案改了、删了，动作库换了，这条记录都不受影响
 export function makeRecord(at, plan, moves, outcome) {
   if (!outcome.any) return null;
-  const blocks = plan.blocks.map((b) => ({ slug: b.slug, name: moves[b.slug].name, part: moves[b.slug].part, sets: b.sets, workSec: b.workSec, restSec: b.restSec }));
+  const blocks = plan.blocks.map((b) => ({ slug: b.slug, ...(b.side ? { side: b.side } : {}), name: moves[b.slug].name, part: moves[b.slug].part, sets: b.sets, workSec: b.workSec, restSec: b.restSec }));
   return { at, seconds: outcome.seconds, finished: outcome.finished, plan: { id: plan.id, name: plan.name, blocks }, results: outcome.results.slice() };
 }
 

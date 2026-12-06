@@ -11,15 +11,15 @@ import { menuAction, menuView } from '../../rules/menu.js';
 import { createHomeMenu } from '../../rules/home.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
-const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index' };
+const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index' };
 
-// 首页是一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下，不用滚动：
-//   Rokidgym → 预设方案 → 系统方案 → 全身 / 肩 / 胸 / 腹 / 腿 → 入门 / 中等 / 进阶（单击开练）
-// 第一层另有「AI 排课」，单击去排课页。菜单的机制在 rules/menu.js，每一层显示什么在 rules/home.js。
+// 首页是一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下，不用滚动（一屏 5 行）：
+//   Rokidgym → 预设方案 → 系统方案 → 全身 / 胸 / 背 / 肩臂 / 腿 / 腹 / 拉伸 → 入门 / 中等 / 进阶（拉伸是 热身 / 放松 / 久坐；单击开练）
+// 第一层另有「动作库」（单击去看每个动作的动画）和「AI 排课」（单击去排课页）。菜单的机制在 rules/menu.js，每一层显示什么在 rules/home.js。
 // 眼镜：向前滑下一行、向后滑上一行、单击进入（最后一层是开练）、双击回上一层；第一层双击不拦，就是退出智能体。
-// 手机：点哪行进哪行。
+// 手机：点哪行进哪行；系统方案那一层有 7 类、超过一屏，右上角的 › ‹ 翻一屏（和 AI 排课页一样）。
 export default {
-  data: { title: 'Rokidgym', pos: '', rows: [], showHint: true },
+  data: { title: 'Rokidgym', pos: '', rows: [], prev: false, next: false, showHint: true },
 
   // 走到哪一层、选中第几行记在菜单里。从跟练页返回时页面还在，所以还停在刚才那一层
   onLoad() { this.menu = createHomeMenu(() => loadPlans()); },
@@ -45,6 +45,9 @@ export default {
 
   // 手机：点哪行就进哪行
   tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
+  // 手机：列表比一屏长时，点右上角的 › ‹ 翻一屏（选中跳 5 行，到头就停）
+  tapNext() { this.menu.page(1); this.refresh(); },
+  tapPrev() { this.menu.page(-1); this.refresh(); },
 
   onKeyUp(event) {
     const menu = this.menu;
@@ -64,7 +67,11 @@ export default {
   <view class="root">
     <view class="hdr">
       <text class="title">{{title}}</text>
-      <text class="pos">{{pos}}</text>
+      <view class="acts">
+        <text class="pos">{{pos}}</text>
+        <text class="tap" ink:if="{{prev}}" bindtap="tapPrev">‹</text>
+        <text class="tap" ink:if="{{next}}" bindtap="tapNext">›</text>
+      </view>
     </view>
 
     <view class="list">
@@ -92,8 +99,11 @@ export default {
 .root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; padding: 20px 24rpx 16px; box-sizing: border-box; background: #000; color: #40FF5E; }
 .hdr { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; width: 100%; }
 .title { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
+/* 右上角：位置指示，加上列表比一屏长时的翻页（手机点，眼镜用滑动）。写法和 AI 排课页一样 */
+.acts { display: flex; flex-direction: row; align-items: baseline; }
 .pos { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-/* 列表在标题和提示之间垂直居中。每一层最多 5 行（五个部位）= 250，眼镜高 352 去掉上下留白放得下，所以不用滚动 */
+.tap { display: block; margin-left: 16rpx; padding: 3px 0; font-size: 22px; line-height: 20px; opacity: 0.6; }
+/* 列表在标题和提示之间垂直居中。一屏最多 5 行 = 250，眼镜高 352 去掉上下留白放得下，所以不用滚动；更长的列表开一个小窗 */
 .list { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
 .row { display: flex; flex-direction: row; align-items: center; width: 100%; height: 50px; }
 .mark { display: block; width: 34rpx; font-size: 20px; line-height: 50px; }

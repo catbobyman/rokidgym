@@ -1,51 +1,81 @@
-"""assets/moves.json -> data/moves.js + 动作库页动画 CSS。
+"""tools/moves-final.json -> data/moves.js + 页面里的动画 CSS。
 用法: python -I tools/gen_moves.py
+
+moves-final.json 是小陈定的新动作清单（122 个，7 类：胸、背、肩臂、腿、腹、全身、拉伸）。每个动作：
+  name / part / level（拉伸写的是场景：热身 / 放松 / 久坐，页面上当成「档位」用）/ cue 发力要点 / type 计次还是计时
+  sprite   图名（assets/<sprite>.png）；有它 = 已经做好动画
+  spriteR  单侧的动作右边的镜像图名（有它 = 这个动作左边、右边各看一次）
+  cycleMs  动画一轮多长      unilateral 是不是单侧
+  gear     要什么器械：dumbbell / barbell / machine；没有就是徒手
+  jump     带不带跳跃
+生成之前核对：带 sprite 的动作图都在、都是 32 帧单行 6400×200。核对不过直接报错，不生成。
 """
-import json, os
+import json, os, struct
+from collections import Counter
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.join(here, "..")
-moves = json.load(open(os.path.join(root, "assets", "moves.json"), encoding="utf-8"))
-cycles = sorted({m["cycleMs"] for m in moves if m["hasSprite"]})
+moves = json.load(open(os.path.join(here, "moves-final.json"), encoding="utf-8"))
 
-# 每个动作的两个标签：dumbbell（要哑铃）、jump（带跳跃）。源在 tools/mapping.json，按 slug 对到 moves.json 的条目上。
-# 这两个标签决定 AI 排课和动作库怎么筛动作，缺了或不是 true/false 就直接报错，不能悄悄生成一份缺标签的数据。
-tags = {t["slug"]: t for t in json.load(open(os.path.join(here, "mapping.json"), encoding="utf-8"))}
+
+def png_size(path):
+    """PNG 的第 16–24 字节是宽、高。不引图像库：这里只需要知道尺寸"""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        raise SystemExit("%s 不是 PNG" % path)
+    return struct.unpack(">II", head[16:24])
+
+
+CELL = 200                                                                # 素材一帧的原始尺寸；页面上元素也这么大
+FRAMES = 32                                                               # 图都是 32 帧单行
 for m in moves:
-    t = tags.get(m["slug"])
-    if t is None:
-        raise SystemExit("mapping.json 里没有动作 %s，补上它的 dumbbell / jump 标签再生成" % m["slug"])
-    for k in ("dumbbell", "jump"):
-        if not isinstance(t.get(k), bool):
-            raise SystemExit("mapping.json 里 %s 的 %s 不是 true/false" % (m["slug"], k))
-        m[k] = t[k]
+    for k in ("name", "part", "level", "cue", "type"):
+        if not m.get(k):
+            raise SystemExit("%s 没写 %s" % (m.get("slug"), k))
+    if not isinstance(m.get("jump"), bool):
+        raise SystemExit("%s 的 jump 不是 true/false" % m["slug"])
+    if m.get("sprite"):
+        if bool(m.get("unilateral")) != bool(m.get("spriteR")):
+            raise SystemExit("%s：有 spriteR 就该标 unilateral（或反过来）" % m["slug"])
+        for key in filter(None, (m["sprite"], m.get("spriteR"))):
+            path = os.path.join(root, "assets", key + ".png")
+            if not os.path.exists(path):
+                raise SystemExit("%s 的图不在: assets/%s.png" % (m["name"], key))
+            if png_size(path) != (CELL * FRAMES, CELL):
+                raise SystemExit("%s 的图不是 %d 帧单行 %d×%d: assets/%s.png 是 %s" % (m["name"], FRAMES, CELL * FRAMES, CELL, key, png_size(path)))
+        if not m.get("cycleMs"):
+            raise SystemExit("%s 没写 cycleMs（动画一轮多长）" % m["name"])
 
 # 1) data/moves.js
-L = ["// 由 tools/gen_moves.py 生成，勿手改。hasSprite=false 的动作没有动画，只显示文字。dumbbell / jump 是筛选用的标签。",
+q = lambda v: json.dumps(v, ensure_ascii=False)
+L = ["// 由 tools/gen_moves.py 生成，勿手改。数据来自 tools/moves-final.json。",
+     "// hasSprite=false 的动作还没有动画，只显示文字。有动画的：sprite 是图名（assets/<sprite>.png，都是 %d 帧单行），cycleMs 是一轮多长，" % FRAMES,
+     "// spriteR 是单侧动作右边的镜像图名。level 是难度；拉伸不分难度，写的是场景（热身 / 放松 / 久坐）。gear / jump 是筛选用的标签。",
      "export const MOVES = {"]
 for m in moves:
-    L.append("  %s: { name: %s, part: %s, level: %s, cue: %s, hasSprite: %s, cycleMs: %d, dumbbell: %s, jump: %s }," % (
-        json.dumps(m["slug"]), json.dumps(m["name"], ensure_ascii=False), json.dumps(m["part"], ensure_ascii=False),
-        json.dumps(m["level"], ensure_ascii=False), json.dumps(m["cue"], ensure_ascii=False),
-        "true" if m["hasSprite"] else "false", m["cycleMs"], "true" if m["dumbbell"] else "false", "true" if m["jump"] else "false"))
+    fields = ["name: %s" % q(m["name"]), "part: %s" % q(m["part"]), "level: %s" % q(m["level"]), "cue: %s" % q(m["cue"])]
+    if m.get("sprite"):
+        fields.append("hasSprite: true, sprite: %s, cycleMs: %d" % (q(m["sprite"]), m["cycleMs"]))
+        if m.get("spriteR"):
+            fields.append("spriteR: %s" % q(m["spriteR"]))
+    else:
+        fields.append("hasSprite: false")
+    fields.append("gear: %s, jump: %s" % (q(m.get("gear")), "true" if m["jump"] else "false"))
+    L.append("  %s: { %s }," % (q(m["slug"]), ", ".join(fields)))
 L.append("};")
-with open(os.path.join(root, "data", "moves.js"), "w", encoding="utf-8") as f:
+with open(os.path.join(root, "data", "moves.js"), "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(L) + "\n")
-print("moves.js: %d 动作, 要哑铃 %d, 带跳跃 %d" % (
-    len(moves), sum(m["dumbbell"] for m in moves), sum(m["jump"] for m in moves)))
 
-# 2) 页面 <style> 里标记区间的动画 CSS（运行时不支持 CSS 变量，数值必须写死）。
-#    跟练页和动作库页都要这段。页面还没做、或页里没放标记区间时，只跳过并提示，不报错——重做页面期间会用到。
-#    元素尺寸必须等于素材里一帧的原始尺寸（200）：这里只用 background-position 逐帧挪，
-#    元素比帧小的话每一步会错位 40 像素，画面会抖（2026-12-02 发现之前动作库页的 160 就是这么错的）。要缩小显示就用 transform: scale()。
-FRAME = 200
+# 2) 页面 <style> 里标记区间的动画 CSS（运行时不支持 CSS 变量，数值必须写死）。跟练页和动作库页都要这段。
+#    元素尺寸必须等于一帧的原始尺寸（200）：这里只用 background-position 逐帧挪，元素比帧小的话每一步会错位，画面会抖。
+cycles = sorted({m["cycleMs"] for m in moves if m.get("sprite")})
 css_done = []
 for page in ("train", "library"):
-    cell = FRAME
     css = ["/* SPRITE-CSS-BEGIN */", ".sprite.hidden { display: none; }"]
     for c in cycles:
-        css.append(".sprite-%d { width: %dpx; height: %dpx; animation: play-%d %dms steps(16) infinite; }" % (c, cell, cell, c, c))
-        css.append("@keyframes play-%d { from { background-position: 0 0; } to { background-position: -%dpx 0; } }" % (c, cell * 16))
+        css.append(".sprite-%d { width: %dpx; height: %dpx; animation: play-%d %dms steps(%d) infinite; }" % (c, CELL, CELL, c, c, FRAMES))
+        css.append("@keyframes play-%d { from { background-position: 0 0; } to { background-position: -%dpx 0; } }" % (c, CELL * FRAMES))
     css.append("/* SPRITE-CSS-END */")
     pp = os.path.join(root, "pages", page, "index.ink")
     B, E = "/* SPRITE-CSS-BEGIN */", "/* SPRITE-CSS-END */"
@@ -53,13 +83,14 @@ for page in ("train", "library"):
         print("提示：pages/%s/index.ink 不存在，跳过动画 CSS 注入" % page)
         continue
     t = open(pp, encoding="utf-8").read()
-    if B in t and E in t:
-        a, b = t.index(B), t.index(E) + len(E)
-        with open(pp, "w", encoding="utf-8") as f:
-            f.write(t[:a] + chr(10).join(css) + t[b:])
-        css_done.append(page)
-    else:
-        print("提示：pages/%s/index.ink 里没有 SPRITE-CSS 标记区间，跳过动画 CSS 注入" % page)
+    if B not in t or E not in t:
+        raise SystemExit("pages/%s/index.ink 里没有 SPRITE-CSS 标记区间" % page)
+    a, b = t.index(B), t.index(E) + len(E)
+    with open(pp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(t[:a] + "\n".join(css) + t[b:])
+    css_done.append(page)
 
-print("moves.js: %d 动作, %d 带动画, %d 种周期; 动画 CSS 已注入: %s" % (
-    len(moves), sum(m["hasSprite"] for m in moves), len(cycles), ", ".join(css_done) or "无"))
+print("moves.js: %d 动作, %d 带动画, %d 要器械, %d 带跳跃; 周期 %s; 动画 CSS 已注入: %s" % (
+    len(moves), sum(1 for m in moves if m.get("sprite")), sum(1 for m in moves if m.get("gear")), sum(m["jump"] for m in moves),
+    "/".join(str(c) for c in cycles), ", ".join(css_done)))
+print("按类别: " + "、".join("%s %d" % kv for kv in Counter(m["part"] for m in moves).items()))

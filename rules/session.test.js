@@ -162,5 +162,23 @@ tf += 1000; full2.tick(tf); full2.skip(tf);                                   //
 for (let i = 0; i < 20 && !full2.state.done; i++) { tf += 1000; fe.push(...full2.tick(tf)); }
 console.assert(fe.filter(e => e.type === 'announce').at(-1).text === '训练完成，共2组。', '完成的口令只数做满的组: ' + JSON.stringify(fe.at(-1)));
 
+// ---- 单侧动作：方案里拆成左边、右边两段（block 带 side），先左后右。口令说清左边右边，从左换到右的休息里提示换边 ----
+const sidePlan = { blocks: [{ slug: 'a', side: 'l', sets: 2, workSec: 3, restSec: 2 }, { slug: 'a', side: 'r', sets: 1, workSec: 3, restSec: 2 }, { slug: 'b', sets: 1, workSec: 2, restSec: 0 }] };
+const sd = createSession(sidePlan, { moves: MOVES }); const sev = sd.start(); let ts = Date.now(); const said = [];
+for (let i = 0; i < 40 && !sd.state.done; i++) { ts += 1000; sev.push(...sd.tick(ts)); }
+for (const e of sev) if (e.type === 'announce') said.push(e.text);
+console.assert(sev[0].text === '第1组，左边A，3秒。a1', '左边那一组的口令: ' + sev[0].text);
+console.assert(said.includes('休息2秒。接下来是下一组左边A'), '同一边的下一组，照旧预告: ' + JSON.stringify(said));
+console.assert(said.includes('休息2秒。换边，接下来是右边A'), '从左边换到右边：休息预告里说换边: ' + JSON.stringify(said));
+console.assert(said.includes('第1组，右边A，3秒。a1'), '右边那一组的口令: ' + JSON.stringify(said));
+console.assert(said.includes('休息2秒。接下来是B') && !said.some((t) => t.includes('换边，接下来是B')), '右边做完换别的动作：不说换边: ' + JSON.stringify(said.slice(-3)));
+console.assert(sd.snapshot().total === 4 && said.at(-1) === '训练完成，共4组。', '组数把左右两边都算上（左 2 + 右 1 + B 1）: ' + said.at(-1));
+// 向后滑跨过换边：在做右边第 1 组时向后滑，回到左边最后一组
+const sb = createSession(sidePlan, { moves: MOVES }); sb.start(); let tsb = Date.now();
+for (let i = 0; i < 12 && sb.state.block === 0; i++) { tsb += 1000; sb.tick(tsb); }   // 左 3 + 休 2 + 左 3 + 休 2 + 2 秒：右边第 1 组做了 2 秒
+console.assert(sb.state.block === 1 && sb.state.phase === 'work', '正在做右边: ' + JSON.stringify([sb.state.block, sb.state.phase]));
+const esb = sb.back(tsb);
+console.assert(sb.state.block === 0 && sb.state.set === 2 && esb[0].text === '第2组，左边A，3秒。a1', '做右边时向后滑：回到左边的最后一组: ' + JSON.stringify(esb));
+
 // 放最后：中途打印「全过」的话，后面再有断言失败就自相矛盾
 console.done('session.test.js');
