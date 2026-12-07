@@ -31,9 +31,9 @@ console.assert(system.rows.every((r) => r.plan === undefined && r.go === undefin
 
 const whole = menuLevel(['preset', 'system', '全身'], none);
 console.assert(whole.title === '全身 · 要器械' && names(whole) === '入门,中等,进阶', '第四层：全身的三个难度（中等、进阶里有战绳、壶铃、跳箱，所以标题提醒要器械；入门那套本身是徒手的）: ' + whole.title);
-console.assert(whole.rows.map((r) => r.value).join(',') === '9 分钟,15 分钟,9 分钟', '每个难度一行，右边是算出来的时长（6 个 × 2 组 × 45 秒 = 9 分钟…）: ' + whole.rows.map((r) => r.value).join(','));
+console.assert(whole.rows.map((r) => r.value).join(',') === '5 分钟,15 分钟,9 分钟', '每个难度一行，右边是算出来的时长（3 个 × 2 组 × 45 秒 ≈ 5 分钟…）: ' + whole.rows.map((r) => r.value).join(','));
 console.assert(whole.rows.every((r) => r.plan && r.go === 'train' && r.plan.part === '全身' && r.plan.level === r.name && r.plan.id === 'cell-全身-' + r.name && r.next === undefined), '每一行带着可以直接开练的那套方案，通向跟练页');
-console.assert(planMinutes(whole.rows[0].plan) === 9, '行上的时长和方案自己对得上');
+console.assert(planMinutes(whole.rows[0].plan) === 5, '行上的时长和方案自己对得上');
 
 const arm = menuLevel(['preset', 'system', '肩臂'], none);
 console.assert(arm.title === '肩臂 · 要器械' && arm.rows.every((r) => r.plan.needsGear), '肩臂的标题提醒要器械（哑铃、杠铃、健身房器械都算）: ' + arm.title);
@@ -96,7 +96,7 @@ const last = menuView(system, 6, true);
 console.assert(last.pos === '7/7' && last.prev === true && last.next === false && last.rows.map((r) => r.name).join() === '背,肩臂,腿,腹,拉伸' && last.rows[4].sel === true, '选中最后一行时窗口挪到最后 5 行，只能往前翻: ' + last.rows.map((r) => r.name).join());
 console.assert(view.showHint === true && menuView(system, 0, false).showHint === false, '提示开关原样带过去（显示过三次之后不再显示）');
 const v4 = menuView(whole, 0, false);
-console.assert(v4.pos === '1/3' && v4.rows[0].name === '入门' && v4.rows[0].value === '9 分钟' && v4.prev === false && v4.next === false, '第四层：难度在左，时长在右；3 行放得下，不用翻页');
+console.assert(v4.pos === '1/3' && v4.rows[0].name === '入门' && v4.rows[0].value === '5 分钟' && v4.prev === false && v4.next === false, '第四层：难度在左，时长在右；3 行放得下，不用翻页');
 
 // ---- 翻一屏（手机点右上角的 ‹ ›）：选中跳 5 行，到头就停 ----
 const mp = createHomeMenu(() => none);

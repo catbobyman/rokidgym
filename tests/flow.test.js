@@ -33,7 +33,7 @@ function planPress(app, code) {
 }
 // --- 动作库页 onKeyUp ---
 function libraryKey(app, code) {
-  if (code === 'Enter') currentDraft().blocks.push({ slug: 'x' });
+  if (code === 'Enter') currentDraft().blocks.push({ slug: 'push-up' });
   else if (code === 'Backspace') wx.navigateBack();
 }
 

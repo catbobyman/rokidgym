@@ -92,7 +92,7 @@ global.getApp = () => app;
   console.assert(page.data.title === '我的方案' && global.wx.navigated.length === 3 && page.data.rows[0].sel === true, '占位行点了没反应');
 
   // ---- 有了自己排的方案：列出来，点了开练 ----
-  global.wx.store.myPlans = [{ id: 'm1', name: '周日胸肩', blocks: [{ sets: 2, workSec: 30, restSec: 15 }] }];
+  global.wx.store.myPlans = [{ id: 'm1', name: '周日胸肩', blocks: [{ slug: 'push-up', sets: 2, workSec: 30, restSec: 15 }] }];
   page.onShow();
   console.assert(names(page) === '周日胸肩' && durs(page) === '2 分钟', '我的方案列出存着的方案: ' + names(page) + ' / ' + durs(page));
   page.tapRow(tap(0));
@@ -102,9 +102,9 @@ global.getApp = () => app;
   delete global.wx.store.myPlans;
   const whole = await open();
   whole.tapRow(tap(0)); whole.tapRow(tap(0)); whole.tapRow(tap(0));
-  console.assert(whole.data.title === '全身 · 要器械' && names(whole) === '入门,中等,进阶' && durs(whole) === '9 分钟,15 分钟,9 分钟', '全身那一层（中等、进阶里有要器械的，所以标题提醒）: ' + whole.data.title + ' / ' + durs(whole));
+  console.assert(whole.data.title === '全身 · 要器械' && names(whole) === '入门,中等,进阶' && durs(whole) === '5 分钟,15 分钟,9 分钟', '全身那一层（中等、进阶里有要器械的，所以标题提醒）: ' + whole.data.title + ' / ' + durs(whole));
   whole.tapRow(tap(0));
-  console.assert(app.globalData.plan.id === 'cell-全身-入门' && app.globalData.plan.blocks.map((b) => b.slug).join() === 'jumping-jack,cardio-seal-jacks,march-in-place,jog-in-place,shadow-boxing,side-step-touch', '全身入门 = 这一类里入门的 6 个动作');
+  console.assert(app.globalData.plan.id === 'cell-全身-入门' && app.globalData.plan.blocks.map((b) => b.slug).join() === 'jumping-jack,cardio-seal-jacks,march-in-place', '全身入门 = 这一类里入门的 3 个动作');
   const st = await open();
   st.tapRow(tap(0)); st.tapRow(tap(0));
   st.tapRow(tap(6));                                                  // 拉伸是第 7 行（眼镜上滑到，手机上翻一屏再点）

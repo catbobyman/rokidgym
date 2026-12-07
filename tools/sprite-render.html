@@ -126,13 +126,13 @@ function layBarbell(b, L, R) {
   b.p.right.position.x = half + BARBELL.gap;
 }
 // 包胶哑铃：银色握杆 + 两端黑色鼓形胶头 + 一圈红色环
-function makeDumbbell() {
-  const g = new THREE.Group();
-  g.add(tube(0.013, 0.15, MAT.steel));
+function makeDumbbell(handleLength = 0.15) {
+  const g = new THREE.Group(), extra = (handleLength - 0.15) / 2;
+  g.add(tube(0.013, handleLength, MAT.steel));
   for (const s of [-1, 1]) {
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.09, 28), MAT.rubber); head.rotation.z = Math.PI / 2; head.position.x = s * 0.12; g.add(head);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.018, 28), MAT.rubber); cap.rotation.z = Math.PI / 2; cap.position.x = s * 0.174; g.add(cap);
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.077, 0.077, 0.012, 28), MAT.accent); ring.rotation.z = Math.PI / 2; ring.position.x = s * 0.080; g.add(ring);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.09, 28), MAT.rubber); head.rotation.z = Math.PI / 2; head.position.x = s * (0.12 + extra); g.add(head);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.018, 28), MAT.rubber); cap.rotation.z = Math.PI / 2; cap.position.x = s * (0.174 + extra); g.add(cap);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.077, 0.077, 0.012, 28), MAT.accent); ring.rotation.z = Math.PI / 2; ring.position.x = s * (0.080 + extra); g.add(ring);
   }
   return g;
 }
@@ -273,6 +273,16 @@ function makeLegExtension() {
   p.axle = tube(0.03, 0.58, MAT.frame);
   p.armL = post(0.022, MAT.frame); p.armR = p.armL.clone();
   p.roller = tube(0.05, 0.50, MAT.pad);
+  Object.values(p).forEach((m) => g.add(m));
+  return { group: g, p };
+}
+// 腿弯举机：两个独立的膝外侧转轴，不用横穿膝盖的轴；脚踝后侧的滚垫连着两侧摇臂。
+function makeLegCurl() {
+  const g = new THREE.Group(), p = makeSeat(0.76, 0.96);
+  p.sideL = post(0.028, MAT.frame); p.sideR = p.sideL.clone();
+  p.pivotL = tube(0.062, 0.075, MAT.rubber); p.pivotR = p.pivotL.clone();
+  p.armL = post(0.022, MAT.frame); p.armR = p.armL.clone();
+  p.roller = tube(0.052, 0.55, MAT.pad);
   Object.values(p).forEach((m) => g.add(m));
   return { group: g, p };
 }
@@ -431,12 +441,10 @@ const KEYFRAME_MOVES = {
     { mixamorigLeftArm: [-0.1, -1, 0.35], mixamorigLeftForeArm: [-0.05, -1, 0.45], mixamorigRightArm: [0.1, -1, 0.35], mixamorigRightForeArm: [0.05, -1, 0.45] },
     { mixamorigLeftArm: [0.51, -0.19, 0.83], mixamorigLeftForeArm: [-0.70, -0.62, -0.05], mixamorigRightArm: [-0.51, -0.19, 0.83], mixamorigRightForeArm: [0.70, -0.62, -0.05] },
     { mixamorigLeftArm: [0.70, 0.61, 0.36], mixamorigLeftForeArm: [-0.91, -0.36, 0.2], mixamorigRightArm: [-0.70, 0.61, 0.36], mixamorigRightForeArm: [0.91, -0.36, 0.2] }] },
-  // 起始杠铃架在锁骨前（肘在身前朝下）→ 中途到额头、肘绕到体侧 → 终点手臂向上伸直。
-  // 握距全程 48~55cm；半路肘横着甩到体侧的话手会跟着外甩（同直立划船），所以也要中途那一段
-  // palm：第一帧掌心朝哪边（握杠铃时拳心对杆有两个解，挑和它接近的那个；之后一帧帧接着上一帧）。架杠铃是掌心朝后上托着
-  "barbell-overhead-press": { label: "杠铃推举", cycleMs: 2400, hipShift: null, gear: "barbell", palm: [0, 0.5, -1], keys: [
-    { mixamorigLeftArm: [0.2, -0.95, 0.5], mixamorigLeftForeArm: [0.18, 0.95, 0.25], mixamorigRightArm: [-0.2, -0.95, 0.5], mixamorigRightForeArm: [-0.18, 0.95, 0.25] },
-    { mixamorigLeftArm: [0.75, 0.1, 0.6], mixamorigLeftForeArm: [-0.47, 0.85, 0.15], mixamorigRightArm: [-0.75, 0.1, 0.6], mixamorigRightForeArm: [0.47, 0.85, 0.15] },
+  // 站姿哑铃推举：两手独立握小哑铃，从肩旁往上推，掌心朝前。
+  "barbell-overhead-press": { label: "站姿哑铃推举", cycleMs: 2400, hipShift: null, gear: "dumbbells", dumbbellScale: 0.78, keys: [
+    { mixamorigLeftArm: [0.76, -0.5, 0.43], mixamorigLeftForeArm: [-0.08, 1, 0.08], mixamorigRightArm: [-0.76, -0.5, 0.43], mixamorigRightForeArm: [0.08, 1, 0.08], palmL: [0, 0, 1], palmR: [0, 0, 1] },
+    { mixamorigLeftArm: [0.75, 0.1, 0.6], mixamorigLeftForeArm: [-0.29, 0.95, 0.12], mixamorigRightArm: [-0.75, 0.1, 0.6], mixamorigRightForeArm: [0.29, 0.95, 0.12] },
     { mixamorigLeftArm: [0.45, 1, 0.05], mixamorigLeftForeArm: [-0.1, 1, 0.05], mixamorigRightArm: [-0.45, 1, 0.05], mixamorigRightForeArm: [0.1, 1, 0.05] }] },
   "dumbbell-bicep-curl": { label: "哑铃弯举", cycleMs: 2400, hipShift: null, keys: [K.CURL_DOWN, K.CURL_UP], gear: "dumbbells" },
 
@@ -498,12 +506,13 @@ const KEYFRAME_MOVES = {
       mixamorigSpine: [0, 0.5, 1], mixamorigSpine1: [0, 0.5, 1], mixamorigSpine2: [0, 0.5, 1], mixamorigNeck: [0, 0.8, 1] },
     { hip: [0, 0, 0], ankleL: [0.12, 0.087, -0.03], ankleR: [-0.12, 0.087, -0.03], handL: [0.19, 0.90, 0.10], handR: [-0.19, 0.90, 0.10],
       mixamorigSpine: [0, 1, 0.05], mixamorigSpine1: [0, 1, 0.05], mixamorigSpine2: [0, 1, 0.05], mixamorigNeck: [0, 1, 0.1] }] },
-  // 臀桥：肩背靠在身后的平凳上，脚踩地，髋从贴地顶到躯干水平。人是面朝上躺着的，脊柱的方向是「从髋指向肩」
-  "hip-thrust": { label: "臀桥", cycleMs: 2400, cam: { theta: 1.15 }, gear: "bench", bench: { bone: "mixamorigLeftArm", dz: 0.06, h: 0.47, depth: 0.75 }, keys: [
-    { hip: [0, -0.845, 0.204], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], handL: [0.27, 0.53, 0.08], handR: [-0.27, 0.53, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8],
-      mixamorigSpine: [0, 0.66, -0.75], mixamorigSpine1: [0, 0.66, -0.75], mixamorigSpine2: [0, 0.66, -0.75], mixamorigNeck: [0, 0.9, -0.5] },
-    { hip: [0, -0.473, 0.204], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], handL: [0.27, 0.53, 0.08], handR: [-0.27, 0.53, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8],
-      mixamorigSpine: [0, -0.05, -1], mixamorigSpine1: [0, -0.05, -1], mixamorigSpine2: [0, -0.05, -1], mixamorigNeck: [0, 0.2, -1] }] },
+  // 臀桥：双脚踩实，双膝朝外侧；抬髋时肩背支点留在凳沿。
+  "hip-thrust": { label: "臀桥", cycleMs: 2400, cam: { theta: 0.95 }, gear: "bench", contact: ["foot", "toe"], bench: { bone: "mixamorigLeftArm", dz: -0.035, h: 0.47, depth: 0.75 }, keys: [
+    { hip: [0, -0.845, 0.098], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], kneeAtL: [0.17, 0.72, 0.58], kneeAtR: [-0.17, 0.72, 0.58], mixamorigLeftFoot: [0, -0.55, 0.84], mixamorigRightFoot: [0, -0.55, 0.84], handL: [0.27, 0.450, 0.08], handR: [-0.27, 0.450, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8], mixamorigSpine: [0, 0.915, -0.403], mixamorigSpine1: [0, 0.915, -0.403], mixamorigSpine2: [0, 0.915, -0.403], mixamorigNeck: [0, 0.910, -0.410] },
+    { hip: [0, -0.752, 0.209], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], kneeAtL: [0.17, 0.72, 0.58], kneeAtR: [-0.17, 0.72, 0.58], mixamorigLeftFoot: [0, -0.55, 0.84], mixamorigRightFoot: [0, -0.55, 0.84], handL: [0.27, 0.470, 0.08], handR: [-0.27, 0.470, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8], mixamorigSpine: [0, 0.600, -0.800], mixamorigSpine1: [0, 0.600, -0.800], mixamorigSpine2: [0, 0.600, -0.800], mixamorigNeck: [0, 0.780, -0.630] },
+    { hip: [0, -0.659, 0.247], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], kneeAtL: [0.17, 0.72, 0.58], kneeAtR: [-0.17, 0.72, 0.58], mixamorigLeftFoot: [0, -0.55, 0.84], mixamorigRightFoot: [0, -0.55, 0.84], handL: [0.27, 0.490, 0.08], handR: [-0.27, 0.490, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8], mixamorigSpine: [0, 0.285, -0.959], mixamorigSpine1: [0, 0.285, -0.959], mixamorigSpine2: [0, 0.285, -0.959], mixamorigNeck: [0, 0.640, -0.770] },
+    { hip: [0, -0.566, 0.250], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], kneeAtL: [0.17, 0.72, 0.58], kneeAtR: [-0.17, 0.72, 0.58], mixamorigLeftFoot: [0, -0.55, 0.84], mixamorigRightFoot: [0, -0.55, 0.84], handL: [0.27, 0.510, 0.08], handR: [-0.27, 0.510, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8], mixamorigSpine: [0, -0.020, -1.000], mixamorigSpine1: [0, -0.020, -1.000], mixamorigSpine2: [0, -0.020, -1.000], mixamorigNeck: [0, 0.440, -0.900] },
+    { hip: [0, -0.473, 0.222], ankleL: [0.16, 0.087, 0.62], ankleR: [-0.16, 0.087, 0.62], kneeAtL: [0.17, 0.72, 0.58], kneeAtR: [-0.17, 0.72, 0.58], mixamorigLeftFoot: [0, -0.55, 0.84], mixamorigRightFoot: [0, -0.55, 0.84], handL: [0.27, 0.530, 0.08], handR: [-0.27, 0.530, 0.08], elbowL: [0.5, -0.5, -0.8], elbowR: [-0.5, -0.5, -0.8], mixamorigSpine: [0, -0.320, -0.947], mixamorigSpine1: [0, -0.320, -0.947], mixamorigSpine2: [0, -0.320, -0.947], mixamorigNeck: [0, 0.270, -0.960] }] },
   // 站姿提踵：脚尖点地不动，脚跟抬起，全身跟着升高 3.5cm
   "standing-calf-raise": { label: "站姿提踵", cycleMs: 2400, cam: { theta: 1.15 }, keys: [
     { hip: [0, 0, 0], ankleL: [0.082, 0.087, -0.027], ankleR: [-0.082, 0.087, -0.027], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78], ...K.ARM_DOWN },
@@ -540,10 +549,10 @@ const KEYFRAME_MOVES = {
   "dumbbell-bent-over-row": { label: "哑铃俯身划船", cycleMs: 2400, hipShift: [0, -0.05, -0.18], cam: { theta: 0.75 }, gear: "dumbbells", keys: [
     { ...K.BENT_OVER, mixamorigLeftArm: [0.22, -1, 0.10], mixamorigLeftForeArm: [0.22, -1, 0.10], mixamorigRightArm: [-0.22, -1, 0.10], mixamorigRightForeArm: [-0.22, -1, 0.10], palmL: [-1, 0, 0], palmR: [1, 0, 0] },
     { ...K.BENT_OVER, mixamorigLeftArm: [0.41, 0.44, -0.82], mixamorigLeftForeArm: [-0.12, -0.84, -0.5], mixamorigRightArm: [-0.41, 0.44, -0.82], mixamorigRightForeArm: [0.12, -0.84, -0.5], palmL: [-1, 0, 0], palmR: [1, 0, 0] }] },
-  // 杠铃划船：同上，两手握同一根杆（握距约 57cm），掌心朝后
+  // 杠铃划船：握距固定 57 厘米，杠从肩下拉到下腹前，肘往后上方提。
   "barbell-bent-over-row": { label: "杠铃划船", cycleMs: 2400, hipShift: [0, -0.05, -0.18], cam: { theta: 0.75 }, gear: "barbell", palm: [0, 0, -1], keys: [
-    { ...K.BENT_OVER, mixamorigLeftArm: [0.25, -1, 0.05], mixamorigLeftForeArm: [0.25, -1, 0.05], mixamorigRightArm: [-0.25, -1, 0.05], mixamorigRightForeArm: [-0.25, -1, 0.05] },
-    { ...K.BENT_OVER, mixamorigLeftArm: [0.41, 0.44, -0.82], mixamorigLeftForeArm: [-0.12, -0.84, -0.5], mixamorigRightArm: [-0.41, 0.44, -0.82], mixamorigRightForeArm: [0.12, -0.84, -0.5] }] },
+    { ...K.BENT_OVER, handL: [0.285, 0.661, 0.15], handR: [-0.285, 0.661, 0.15], elbowL: [0.1, 0, -1], elbowR: [-0.1, 0, -1] },
+    { ...K.BENT_OVER, handL: [0.285, 1, -0.015], handR: [-0.285, 1, -0.015], elbowL: [0.2, 0.65, -1], elbowR: [-0.2, 0.65, -1] }] },
   // 高脚杯深蹲：一个哑铃竖着托在胸口前（两手掌心相对，所以拳心的轴是竖的），脚与肩同宽，髋直直往下坐。手的位置跟着髋走
   "goblet-squat": { label: "高脚杯深蹲", cycleMs: 2400, cam: { theta: 0.45 }, gear: "goblet", keys: [
     { hip: [0, 0, 0], ankleL: [0.14, 0.087, -0.027], ankleR: [-0.14, 0.087, -0.027], mixamorigLeftFoot: [0.2, -0.63, 0.75], mixamorigRightFoot: [-0.2, -0.63, 0.75],
@@ -570,10 +579,6 @@ const KEYFRAME_MOVES = {
   "dumbbell-fly": { label: "哑铃飞鸟", cycleMs: 2400, cam: { theta: 0.75 }, gear: "dumbbells", bench: LIE_BENCH, contact: ["toe", "foot"], keys: [
     { ...LIE, handL: [0.652, 0.692, -0.289], handR: [-0.652, 0.692, -0.289], elbowL: [0.5, -0.8, -0.3], elbowR: [-0.5, -0.8, -0.3], palmL: [-1, 0, 0], palmR: [1, 0, 0] },
     { ...LIE, handL: [0.22, 1.10, -0.30], handR: [-0.22, 1.10, -0.30], elbowL: [0.5, -0.8, -0.3], elbowR: [-0.5, -0.8, -0.3], palmL: [-1, 0, 0], palmR: [1, 0, 0] }] },
-  // 仰卧臂屈伸：上臂固定不动 —— 肘直接写在肘关节的位置（肩的上方、略朝头），前臂从竖直往后放，杠铃落到头的后面、和头顶一样高
-  "skull-crusher": { label: "仰卧臂屈伸", cycleMs: 2400, cam: { theta: 0.75 }, gear: "barbell", bench: LIE_BENCH, palm: [0, 1, -0.3], contact: ["toe", "foot"], keys: [
-    { ...LIE, elbowAtL: [0.219, 0.835, -0.458], elbowAtR: [-0.219, 0.835, -0.458], handL: [0.233, 0.761, -0.731], handR: [-0.233, 0.761, -0.731] },
-    { ...LIE, elbowAtL: [0.219, 0.835, -0.458], elbowAtR: [-0.219, 0.835, -0.458], handL: [0.219, 1.118, -0.444], handR: [-0.219, 1.118, -0.444] }] },
   // 凳上臂屈伸：背对凳子，两手撑在凳子前缘两侧，腿往前伸、脚跟点地；身体下沉（肩降 20cm）再撑起。掌心朝下往后扣住凳沿
   "box-dips": { label: "凳上臂屈伸", cycleMs: 2400, open: true, flat: true, gear: "bench", bench: { bone: "mixamorigHips", dz: -0.1, depth: 0.6, h: 0.47 }, cam: { theta: 1.15 }, lift: 0.472, contact: ["hand", "fingers"], keys: [
     { hip: [0, -0.473, -0.016], ankleL: [0.14, 0.087, 0.72], ankleR: [-0.14, 0.087, 0.72], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.25, 0.502, -0.14], handR: [-0.25, 0.502, -0.14], elbowL: [0.3, -0.3, -1], elbowR: [-0.3, -0.3, -1], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 1, 0.15], mixamorigSpine1: [0, 1, 0.15], mixamorigSpine2: [0, 1, 0.15], mixamorigNeck: [0, 1, 0.1], mixamorigLeftFoot: [0, 0.15, 1], mixamorigRightFoot: [0, 0.15, 1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0] },
@@ -582,12 +587,10 @@ const KEYFRAME_MOVES = {
   "wrist-curl": { label: "腕弯举", cycleMs: 2400, gear: "dumbbells", bench: { bone: "mixamorigHips", dz: 0.3, depth: 0.6, h: 0.47 }, cam: { theta: 0.9 }, contact: ["toe", "foot"], keys: [
     { hip: [0, -0.393, -0.016], ankleL: [0.14, 0.087, 0.42], ankleR: [-0.14, 0.087, 0.42], kneeL: [0, 1, 0.1], kneeR: [0, 1, 0.1], handL: [0.14, 0.67, 0.46], handR: [-0.14, 0.67, 0.46], elbowL: [0.3, -0.3, -1], elbowR: [-0.3, -0.3, -1], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 1, 0.45], mixamorigSpine1: [0, 1, 0.45], mixamorigSpine2: [0, 1, 0.45], mixamorigNeck: [0, 1, -0.25], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78], mixamorigLeftHand: [0, -0.4, 1], mixamorigRightHand: [0, -0.4, 1], palmL: [0, 1, 0], palmR: [0, 1, 0] },
     { hip: [0, -0.393, -0.016], ankleL: [0.14, 0.087, 0.42], ankleR: [-0.14, 0.087, 0.42], kneeL: [0, 1, 0.1], kneeR: [0, 1, 0.1], handL: [0.14, 0.67, 0.46], handR: [-0.14, 0.67, 0.46], elbowL: [0.3, -0.3, -1], elbowR: [-0.3, -0.3, -1], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 1, 0.45], mixamorigSpine1: [0, 1, 0.45], mixamorigSpine2: [0, 1, 0.45], mixamorigNeck: [0, 1, -0.25], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78], mixamorigLeftHand: [0, 0.45, 1], mixamorigRightHand: [0, 0.45, 1], palmL: [0, 1, 0], palmR: [0, 1, 0] }] },
-  // 腿弯举：坐在腿屈伸机那一排座上，小腿从伸直往前（脚踝 0.60 高）弯到往后收（脚踝收到膝盖下后方）。滚轴垫在脚踝后面
-  "leg-curl": { label: "腿弯举", cycleMs: 2400, hipShift: [0, -0.36, -0.03], lift: 0.08, gear: "legCurl", keys: [
-    { ...K.SIT, mixamorigLeftArm: [0.35, -0.9, 0.2], mixamorigLeftForeArm: [0.3, -0.8, 0.4], mixamorigRightArm: [-0.35, -0.9, 0.2], mixamorigRightForeArm: [-0.3, -0.8, 0.4],
-      ankleL: [0.12, 0.60, 0.83], ankleR: [-0.12, 0.60, 0.83], mixamorigLeftFoot: [0, 0.2, 1], mixamorigRightFoot: [0, 0.2, 1] },
-    { ...K.SIT, mixamorigLeftArm: [0.35, -0.9, 0.2], mixamorigLeftForeArm: [0.3, -0.8, 0.4], mixamorigRightArm: [-0.35, -0.9, 0.2], mixamorigRightForeArm: [-0.3, -0.8, 0.4],
-      ankleL: [0.12, 0.30, 0.04], ankleR: [-0.12, 0.30, 0.04], mixamorigLeftFoot: [0, -0.6, -0.8], mixamorigRightFoot: [0, -0.6, -0.8] }] },
+  // 坐姿腿弯举：大腿固定，只有小腿往下、往后勾，跟着膝外侧转轴绕。
+  "leg-curl": { label: "腿弯举", cycleMs: 2400, hipShift: [0, -0.36, -0.03], lift: 0.08, cam: { theta: 0.9 }, gear: "legCurl", keys: [
+    { ...K.LEG_DOWN, mixamorigLeftLeg: [0, -0.14, 1], mixamorigRightLeg: [0, -0.14, 1], mixamorigLeftFoot: [0, 0.2, 1], mixamorigRightFoot: [0, 0.2, 1] },
+    { ...K.LEG_DOWN, mixamorigLeftLeg: [0, -1, -0.65], mixamorigRightLeg: [0, -1, -0.65], mixamorigLeftFoot: [0, -0.72, 0.7], mixamorigRightFoot: [0, -0.72, 0.7] }] },
 
   // ---------- 趴地 / 跪姿 / 踏箱 ----------
   // 小燕飞：趴在垫上，手脚伸直贴地 → 上身、手臂、腿一起抬起来。人手臂短（0.56），手臂抬不到「完全伸直指向前方」，只能略屈
@@ -595,17 +598,17 @@ const KEYFRAME_MOVES = {
     { hip: [0, -0.946, -0.016], mixamorigHips: [0, 0.1, 1], mixamorigSpine: [0, 0.03, 1], mixamorigSpine1: [0, 0.03, 1], mixamorigSpine2: [0, 0.03, 1], mixamorigNeck: [0, -0.25, 0.97], ankleL: [0.1, 0.09, -0.95], ankleR: [-0.1, 0.09, -0.95], kneeL: [0, -1, 0.1], kneeR: [0, -1, 0.1], handL: [0.24, -0.005, 0.85], handR: [-0.24, -0.005, 0.85], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.8, -0.3, 0], elbowR: [-0.8, -0.3, 0], mixamorigLeftFoot: [0, -0.3, -0.95], mixamorigRightFoot: [0, -0.3, -0.95] },
     { hip: [0, -0.961, -0.016], mixamorigHips: [0, 0.1, 1], mixamorigSpine: [0, 0.4, 0.92], mixamorigSpine1: [0, 0.4, 0.92], mixamorigSpine2: [0, 0.4, 0.92], mixamorigNeck: [0, 0.6, 0.8], ankleL: [0.1, 0.4, -0.95], ankleR: [-0.1, 0.4, -0.95], kneeL: [0, -1, 0.1], kneeR: [0, -1, 0.1], handL: [0.25, 0.55, 0.74], handR: [-0.25, 0.55, 0.74], elbowL: [0.6, -0.5, 0.2], elbowR: [-0.6, -0.5, 0.2], palmL: [0, -1, 0.2], palmR: [0, -1, 0.2], mixamorigLeftFoot: [0, -0.4, -0.9], mixamorigRightFoot: [0, -0.4, -0.9], mixamorigLeftHand: [0, 0.3, 0.95], mixamorigRightHand: [0, 0.3, 0.95] }] },
   // 俯卧撑：脚尖点地，身体从头到脚跟一条直线，胸口降到手的上方。髋骨：撑直时 (0.506, 0.232)，降下去时 (0.24, 0.16)（身体绕脚尖转，同时髋略沉）
-  "push-up": { label: "俯卧撑", cycleMs: 2400, open: true, mat: true, flat: true, cam: { theta: 1.15 }, contact: ["hand", "fingers", "toe", "foot"], keys: [
-    { hip: [0, -0.877, 0.287], ankleL: [0.09, 0.092, -0.648], ankleR: [-0.09, 0.092, -0.648], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.7, 0.2, -0.7], elbowR: [-0.7, 0.2, -0.7], mixamorigHips: [0, 0.017, 1], mixamorigSpine: [0, 0.017, 1], mixamorigSpine1: [0, 0.017, 1], mixamorigSpine2: [0, 0.017, 1], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] },
-    { hip: [0, -0.619, 0.236], ankleL: [0.09, 0.092, -0.643], ankleR: [-0.09, 0.092, -0.643], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.342, 0.94], mixamorigSpine: [0, 0.342, 0.94], mixamorigSpine1: [0, 0.342, 0.94], mixamorigSpine2: [0, 0.342, 0.94], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] }] },
+  "push-up": { label: "俯卧撑", cycleMs: 2400, open: true, mat: true, flat: true, floorHands: true, cam: { theta: 1.15 }, contact: ["toe", "foot"], keys: [
+    { hip: [0, -0.877, 0.287], ankleL: [0.09, 0.092, -0.648], ankleR: [-0.09, 0.092, -0.648], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.55, 0.12, -0.83], elbowR: [-0.55, 0.12, -0.83], mixamorigHips: [0, 0.017, 1], mixamorigSpine: [0, 0.017, 1], mixamorigSpine1: [0, 0.017, 1], mixamorigSpine2: [0, 0.017, 1], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] },
+    { hip: [0, -0.646, 0.236], ankleL: [0.09, 0.092, -0.648], ankleR: [-0.09, 0.092, -0.648], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.342, 0.94], mixamorigSpine: [0, 0.342, 0.94], mixamorigSpine1: [0, 0.342, 0.94], mixamorigSpine2: [0, 0.342, 0.94], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] }] },
   // 上斜俯卧撑：手撑在身前 47cm 高的凳沿上，脚踩地，身体斜着。下压时髋不动、上身往下沉
   "incline-push-up": { label: "上斜俯卧撑", cycleMs: 2400, open: true, flat: true, gear: "bench", bench: { bone: "mixamorigLeftFoot", dz: 1.4, depth: 0.6, h: 0.47 }, cam: { theta: 1.15 }, contact: ["toe", "foot"], keys: [
     { hip: [0, -0.577, 0.241], ankleL: [0.09, 0.092, -0.621], ankleR: [-0.09, 0.092, -0.621], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.51, 0.62], handR: [-0.24, 0.51, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.7, 0, -0.7], elbowR: [-0.7, 0, -0.7], mixamorigHips: [0, 0.407, 0.914], mixamorigSpine: [0, 0.407, 0.914], mixamorigSpine1: [0, 0.407, 0.914], mixamorigSpine2: [0, 0.407, 0.914], mixamorigNeck: [0, 0.6, 0.8], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] },
     { hip: [0, -0.348, 0.105], ankleL: [0.09, 0.092, -0.621], ankleR: [-0.09, 0.092, -0.621], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.51, 0.62], handR: [-0.24, 0.51, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.731, 0.682], mixamorigSpine: [0, 0.731, 0.682], mixamorigSpine1: [0, 0.731, 0.682], mixamorigSpine2: [0, 0.731, 0.682], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] }] },
-  // 跪姿俯卧撑：膝盖着地（小腿贴地往后），髋的位置按「膝盖要落在地上」倒推：髋关节 (0.082, 0.266, 0.174)，膝盖 (0.10, 0.075, -0.226)，脚踝 (0.10, 0.075, -0.671)
-  "knee-push-up": { label: "跪姿俯卧撑", cycleMs: 2400, open: true, mat: true, flat: true, cam: { theta: 1.15 }, contact: ["thigh", "shin", "toe", "foot", "hand", "fingers", "forearm"], keys: [
-    { hip: [0, -0.828, 0.237], kneeAtL: [0.1, 0.07, -0.2], kneeAtR: [-0.1, 0.07, -0.2], ankleL: [0.1, 0.098, -0.644], ankleR: [-0.1, 0.098, -0.644], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.8, 0.2, -0.6], elbowR: [-0.8, 0.2, -0.6], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, -0.574, 0.819], mixamorigSpine1: [0, -0.574, 0.819], mixamorigSpine2: [0, -0.574, 0.819], mixamorigNeck: [0, 0.2, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1] },
-    { hip: [0, -0.828, 0.237], kneeAtL: [0.1, 0.07, -0.2], kneeAtR: [-0.1, 0.07, -0.2], ankleL: [0.1, 0.098, -0.644], ankleR: [-0.1, 0.098, -0.644], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, 0.2, -0.8], elbowR: [-0.6, 0.2, -0.8], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0.242, 0.97], mixamorigSpine1: [0, 0.242, 0.97], mixamorigSpine2: [0, 0.242, 0.97], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1] }] },
+  // 跪姿俯卧撑：双膝留在垫上，大腿朝前上约 29°，小腿朝后上折，双脚不交叉。
+  "knee-push-up": { label: "跪姿俯卧撑", cycleMs: 2400, open: true, mat: true, flat: true, floorHands: true, cam: { theta: 1.15 }, contact: ["thigh", "shin"], keys: [
+    { hip: [0, -0.690, 0.188], kneeAtL: [0.1, 0.07, -0.2], kneeAtR: [-0.1, 0.07, -0.2], ankleL: [0.1, 0.410, -0.487], ankleR: [-0.1, 0.410, -0.487], handL: [0.24, 0.043, 0.54], handR: [-0.24, 0.043, 0.54], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.8, 0.2, -0.6], elbowR: [-0.8, 0.2, -0.6], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, -0.72, 0.694], mixamorigSpine1: [0, -0.72, 0.694], mixamorigSpine2: [0, -0.72, 0.694], mixamorigNeck: [0, 0.2, 1], mixamorigLeftFoot: [0, 0.72, -0.70], mixamorigRightFoot: [0, 0.72, -0.70] },
+    { hip: [0, -0.690, 0.188], kneeAtL: [0.1, 0.07, -0.2], kneeAtR: [-0.1, 0.07, -0.2], ankleL: [0.1, 0.410, -0.487], ankleR: [-0.1, 0.410, -0.487], handL: [0.24, 0.043, 0.54], handR: [-0.24, 0.043, 0.54], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, 0.2, -0.8], elbowR: [-0.6, 0.2, -0.8], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0.22, 0.976], mixamorigSpine1: [0, 0.22, 0.976], mixamorigSpine2: [0, 0.22, 0.976], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, 0.72, -0.70], mixamorigRightFoot: [0, 0.72, -0.70] }] },
   // 上踏台阶：左脚先上，站上去，右脚下，左脚再下来（一圈四步）。箱子在身前，高 45cm、近端边离脚 25cm
   "box-step-up": { label: "上踏台阶", cycleMs: 2400, seq: true, cam: { theta: 1.15 }, gear: "box", keys: [
     { hip: [0, 0, 0], ankleL: [0.10, 0.087, 0], ankleR: [-0.10, 0.087, 0], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78], ...K.ARM_DOWN },
@@ -678,21 +681,21 @@ const KEYFRAME_MOVES = {
 
   // ---------- 全身（剩下 8 个）。带跳的和快的照有氧的速度：一轮 1.4 秒 ----------
   // 登山跑：直臂撑地，左右膝轮流往胸口提。一轮 1.6 秒（每 0.4 秒换一次腿）
-  "mountain-climber": { label: "登山跑", cycleMs: 1600, open: true, mat: true, seq: true, flow: true, flat: true, cam: { theta: 1 }, contact: ["hand", "fingers", "toe", "foot"], keys: [
-    { hip: [0, -0.524, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.082, 0.234, -0.653], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.273, -0.21], mixamorigLFoot: [0, 0.174, -0.985] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.082, 0.214, -0.161], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.099, 0.269], mixamorigLFoot: [0, -0.087, -0.996] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.082, 0.203, 0.051], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.242, 0.494], mixamorigLFoot: [0, -0.423, -0.906] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.082, 0.266, 0.211], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.489, 0.596], mixamorigLFoot: [0, -0.766, -0.643] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.082, 0.203, 0.051], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.242, 0.494], mixamorigLFoot: [0, -0.423, -0.906] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.082, 0.214, -0.161], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.099, 0.269], mixamorigLFoot: [0, -0.087, -0.996] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.234, -0.653], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.273, -0.21], mixamorigRFoot: [0, 0.174, -0.985] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.214, -0.161], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.099, 0.269], mixamorigRFoot: [0, -0.087, -0.996] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.203, 0.051], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.242, 0.494], mixamorigRFoot: [0, -0.423, -0.906] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.266, 0.211], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.489, 0.596], mixamorigRFoot: [0, -0.766, -0.643] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.203, 0.051], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.242, 0.494], mixamorigRFoot: [0, -0.423, -0.906] },
-    { hip: [0, -0.524, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.214, -0.161], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.04, 0.62], handR: [-0.24, 0.04, 0.62], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.099, 0.269], mixamorigRFoot: [0, -0.087, -0.996] }] },
+  "mountain-climber": { label: "登山跑", cycleMs: 1600, open: true, mat: true, seq: true, flow: true, flat: true, floorHands: true, cam: { theta: 1 }, contact: ["toe", "foot"], keys: [
+    { hip: [0, -0.553, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.082, 0.234, -0.653], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.273, -0.21], mixamorigLFoot: [0, 0.174, -0.985] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.082, 0.214, -0.161], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.099, 0.269], mixamorigLFoot: [0, -0.087, -0.996] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.082, 0.203, 0.051], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.242, 0.494], mixamorigLFoot: [0, -0.423, -0.906] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.082, 0.266, 0.211], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.489, 0.596], mixamorigLFoot: [0, -0.766, -0.643] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.082, 0.203, 0.051], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.242, 0.494], mixamorigLFoot: [0, -0.423, -0.906] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.082, 0.214, -0.161], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtL: [0.082, 0.099, 0.269], mixamorigLFoot: [0, -0.087, -0.996] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.09, 0.092, -0.619], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.234, -0.653], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.273, -0.21], mixamorigRFoot: [0, 0.174, -0.985] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.214, -0.161], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.099, 0.269], mixamorigRFoot: [0, -0.087, -0.996] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.203, 0.051], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.242, 0.494], mixamorigRFoot: [0, -0.423, -0.906] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.266, 0.211], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.489, 0.596], mixamorigRFoot: [0, -0.766, -0.643] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.203, 0.051], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.242, 0.494], mixamorigRFoot: [0, -0.423, -0.906] },
+    { hip: [0, -0.553, 0.207], ankleL: [0.09, 0.092, -0.619], ankleR: [-0.082, 0.214, -0.161], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, 0, -0.9], elbowR: [-0.5, 0, -0.9], mixamorigHips: [0, 0.105, 0.995], mixamorigSpine: [0, 0.105, 0.995], mixamorigSpine1: [0, 0.105, 0.995], mixamorigSpine2: [0, 0.105, 0.995], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], kneeAtR: [-0.082, 0.099, 0.269], mixamorigRFoot: [0, -0.087, -0.996] }] },
   // 原地高抬腿：膝盖提到髋高（脚踝 0.55 高），对侧的手往前摆
   "high-knees": { label: "原地高抬腿", cycleMs: 1400, open: true, seq: true, cam: { theta: 0.5 }, keys: [
     { hip: [0, 0, 0], ankleL: [0.082, 0.087, -0.027], ankleR: [-0.082, 0.087, -0.027], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78], ...RUN_ARMS },
@@ -727,12 +730,12 @@ const KEYFRAME_MOVES = {
       mixamorigSpine: [0, 0.35, 0.94], mixamorigSpine1: [0, 0.35, 0.94], mixamorigSpine2: [0, 0.35, 0.94], mixamorigNeck: [0, 0.6, 0.8],
       handL: [0.26, 0.12, 0.42], handR: [-0.26, 0.12, 0.42], elbowL: [0.8, -0.3, 0.2], elbowR: [-0.8, -0.3, 0.2], mixamorigLeftHand: [0, -0.6, 0.8], mixamorigRightHand: [0, -0.6, 0.8], palmL: [0, -1, 0.2], palmR: [0, -1, 0.2] }] },
   // 波比跳：站好 → 蹲下两手按地 → 双脚往后跳成直臂撑 → 再原路回来（没加俯卧撑）。半路两脚离地那段髋不能升太高：人手臂短，肩离手一远就够不着地
-  "burpee": { label: "波比跳", cycleMs: 2400, open: true, mat: true, flat: true, cam: { theta: 1.15 }, contact: ["hand", "fingers", "toe", "foot"], keys: [
+  "burpee": { label: "波比跳", cycleMs: 2400, open: true, mat: true, flat: true, floorHands: true, cam: { theta: 1.15 }, contact: ["toe", "foot"], keys: [
     { hip: [0, -0.02, 0], ankleL: [0.082, 0.08, -0.027], ankleR: [-0.082, 0.08, -0.027], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.19, 0.9, 0.1], handR: [-0.19, 0.9, 0.1], elbowL: [0.4, -0.6, -1], elbowR: [-0.4, -0.6, -1], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 1, 0], mixamorigSpine1: [0, 1, 0], mixamorigSpine2: [0, 1, 0], mixamorigNeck: [0, 1, 0], mixamorigLeftFoot: [0, -0.55, 0.84], mixamorigRightFoot: [0, -0.55, 0.84], mixamorigLeftHand: [0, -1, 0.1], mixamorigRightHand: [0, -1, 0.1], palmL: [0, -0.5, -0.8], palmR: [0, -0.5, -0.8] },
-    { hip: [0, -0.703, -0.066], ankleL: [0.19, 0.08, 0.12], ankleR: [-0.19, 0.08, 0.12], kneeAtL: [0.229, 0.488, 0.293], kneeAtR: [-0.229, 0.488, 0.293], mixamorigLeftFoot: [0.15, -0.55, 0.84], mixamorigRightFoot: [-0.15, -0.55, 0.84], handL: [0.24, 0.032, 0.42], handR: [-0.24, 0.032, 0.42], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, -0.5, 0.2], elbowR: [-0.6, -0.5, 0.2], mixamorigHips: [0, 0.34, 0.94], mixamorigSpine: [0, 0.34, 0.94], mixamorigSpine1: [0, 0.34, 0.94], mixamorigSpine2: [0, 0.34, 0.94], mixamorigNeck: [0, 0.8, 0.6] },
-    { hip: [0, -0.543, -0.016], ankleL: [0.16, 0.17, 0.12], ankleR: [-0.16, 0.17, 0.12], kneeAtL: [0.112, 0.527, 0.381], kneeAtR: [-0.112, 0.527, 0.381], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], handL: [0.24, 0.032, 0.42], handR: [-0.24, 0.032, 0.42], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, -0.5, 0.2], elbowR: [-0.6, -0.5, 0.2], mixamorigHips: [0, -0.25, 0.968], mixamorigSpine: [0, -0.25, 0.968], mixamorigSpine1: [0, -0.25, 0.968], mixamorigSpine2: [0, -0.25, 0.968], mixamorigNeck: [0, 0.3, 0.95] },
-    { hip: [0, -0.423, -0.116], ankleL: [0.13, 0.33, -0.72], ankleR: [-0.13, 0.33, -0.72], kneeAtL: [0.116, 0.245, -0.283], kneeAtR: [-0.116, 0.245, -0.283], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], handL: [0.24, 0.032, 0.42], handR: [-0.24, 0.032, 0.42], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, -0.5, 0.2], elbowR: [-0.6, -0.5, 0.2], mixamorigHips: [0, -0.5, 0.866], mixamorigSpine: [0, -0.5, 0.866], mixamorigSpine1: [0, -0.5, 0.866], mixamorigSpine2: [0, -0.5, 0.866], mixamorigNeck: [0, 0.45, 0.89] },
-    { hip: [0, -0.627, 0.034], ankleL: [0.09, 0.092, -0.848], ankleR: [-0.09, 0.092, -0.848], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.032, 0.42], handR: [-0.24, 0.032, 0.42], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, 0, -0.8], elbowR: [-0.6, 0, -0.8], mixamorigHips: [0, 0.342, 0.94], mixamorigSpine: [0, 0.342, 0.94], mixamorigSpine1: [0, 0.342, 0.94], mixamorigSpine2: [0, 0.342, 0.94], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] }] },
+    { hip: [0, -0.703, -0.066], ankleL: [0.19, 0.08, 0.12], ankleR: [-0.19, 0.08, 0.12], kneeAtL: [0.229, 0.488, 0.293], kneeAtR: [-0.229, 0.488, 0.293], mixamorigLeftFoot: [0.15, -0.55, 0.84], mixamorigRightFoot: [-0.15, -0.55, 0.84], handL: [0.24, 0.025, 0.42], handR: [-0.24, 0.025, 0.42], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, -0.5, 0.2], elbowR: [-0.6, -0.5, 0.2], mixamorigHips: [0, 0.34, 0.94], mixamorigSpine: [0, 0.34, 0.94], mixamorigSpine1: [0, 0.34, 0.94], mixamorigSpine2: [0, 0.34, 0.94], mixamorigNeck: [0, 0.8, 0.6] },
+    { hip: [0, -0.543, -0.016], ankleL: [0.16, 0.17, 0.12], ankleR: [-0.16, 0.17, 0.12], kneeAtL: [0.112, 0.527, 0.381], kneeAtR: [-0.112, 0.527, 0.381], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], handL: [0.24, 0.025, 0.42], handR: [-0.24, 0.025, 0.42], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, -0.5, 0.2], elbowR: [-0.6, -0.5, 0.2], mixamorigHips: [0, -0.25, 0.968], mixamorigSpine: [0, -0.25, 0.968], mixamorigSpine1: [0, -0.25, 0.968], mixamorigSpine2: [0, -0.25, 0.968], mixamorigNeck: [0, 0.3, 0.95] },
+    { hip: [0, -0.423, -0.116], ankleL: [0.13, 0.33, -0.72], ankleR: [-0.13, 0.33, -0.72], kneeAtL: [0.116, 0.245, -0.283], kneeAtR: [-0.116, 0.245, -0.283], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7], handL: [0.24, 0.025, 0.42], handR: [-0.24, 0.025, 0.42], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, -0.5, 0.2], elbowR: [-0.6, -0.5, 0.2], mixamorigHips: [0, -0.5, 0.866], mixamorigSpine: [0, -0.5, 0.866], mixamorigSpine1: [0, -0.5, 0.866], mixamorigSpine2: [0, -0.5, 0.866], mixamorigNeck: [0, 0.45, 0.89] },
+    { hip: [0, -0.650, 0.034], ankleL: [0.09, 0.092, -0.848], ankleR: [-0.09, 0.092, -0.848], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.42], handR: [-0.24, 0.025, 0.42], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.6, 0, -0.8], elbowR: [-0.6, 0, -0.8], mixamorigHips: [0, 0.342, 0.94], mixamorigSpine: [0, 0.342, 0.94], mixamorigSpine1: [0, 0.342, 0.94], mixamorigSpine2: [0, 0.342, 0.94], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] }] },
   // 滑冰跳：往左跳一步、重心压在左腿上，右腿往左腿后面甩，再换边（一圈左右各一次）
   "cardio-skater": { label: "滑冰跳", cycleMs: 1400, open: true, seq: true, cam: { theta: 0.18 }, keys: [
     { hip: [0.06, -0.05, 0], ankleL: [0.14, 0.087, 0], ankleR: [-0.02, 0.25, -0.35], kneeL: [0, 1, 0.1], kneeR: [0, -0.6, -0.8], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.7, -0.7],
@@ -889,9 +892,10 @@ const KEYFRAME_MOVES = {
   "cable-lateral-raise": { label: "绳索侧平举", cycleMs: 2400, cam: { theta: 0.3 }, gear: "cable", cables: [{ at: [0.8, 0.3, 0], post: [0.8, 0], hand: "left" }], keys: [
     { hip: [0, 0, 0], mixamorigLeftArm: [0.22, -1, 0.14], mixamorigRightArm: [-0.22, -1, 0.14], mixamorigLeftForeArm: [0.28, -1, 0.14], mixamorigRightForeArm: [-0.28, -1, 0.14], handL: [0.22, 0.91, 0.07], elbowL: [0.3, -1, -0.5], mixamorigNeck: [0, 1, 0.05] },
     { hip: [0, 0, 0], mixamorigLeftArm: [0.22, -1, 0.14], mixamorigRightArm: [-0.22, -1, 0.14], mixamorigLeftForeArm: [0.28, -1, 0.14], mixamorigRightForeArm: [-0.28, -1, 0.14], handL: [0.6, 1.42, 0.07], elbowL: [0.3, -1, -0.5], mixamorigNeck: [0, 1, 0.05] }] },
-  "overhead-triceps-extension": { label: "过头臂屈伸", cycleMs: 2400, cam: { theta: 1.3 }, gear: "cable", cables: [{ at: [0, 1.95, -0.7], post: [0, -0.7], hand: "left" }, { at: [0, 1.95, -0.7], post: [0, -0.7], hand: "right" }], keys: [
-    { hip: [0, 0, 0], handL: [0.1, 1.5, -0.14], handR: [-0.1, 1.5, -0.14], elbowL: [0.7, 1, 0.3], elbowR: [-0.7, 1, 0.3], mixamorigNeck: [0, 1, -0.03] },
-    { hip: [0, 0, 0], handL: [0.1, 1.92, 0.02], handR: [-0.1, 1.92, 0.02], elbowL: [0.3, 1, 0], elbowR: [-0.3, 1, 0], mixamorigNeck: [0, 1, -0.03] }] },
+  "overhead-triceps-extension": { label: "哑铃过头臂屈伸", cycleMs: 2400, cam: { theta: 1.3 }, gear: "sharedDumbbell", bar: true, palm: [0, 0.8, -0.55], keys: [
+    { mixamorigLeftArm: [0.12, 0.99, -0.07], mixamorigRightArm: [-0.12, 0.99, -0.07], mixamorigLeftForeArm: [-0.38, -0.53, -0.758], mixamorigRightForeArm: [0.38, -0.53, -0.758], mixamorigLeftHand: [0, -0.57, -0.82], mixamorigRightHand: [0, -0.57, -0.82], mixamorigNeck: [0, 1, -0.03] },
+    { mixamorigLeftArm: [0.12, 0.99, -0.07], mixamorigRightArm: [-0.12, 0.99, -0.07], mixamorigLeftForeArm: [-0.38, 0.38, -0.843], mixamorigRightForeArm: [0.38, 0.38, -0.843], mixamorigLeftHand: [0, 0.41, -0.91], mixamorigRightHand: [0, 0.41, -0.91], mixamorigNeck: [0, 1, -0.03] },
+    { mixamorigLeftArm: [0.12, 0.99, -0.07], mixamorigRightArm: [-0.12, 0.99, -0.07], mixamorigLeftForeArm: [-0.38, 0.922, -0.08], mixamorigRightForeArm: [0.38, 0.922, -0.08], mixamorigLeftHand: [0, 0.996, -0.086], mixamorigRightHand: [0, 0.996, -0.086], mixamorigNeck: [0, 1, -0.03] }] },
   "triceps-kickback": { label: "绳索后踢", cycleMs: 2400, cam: { theta: 1.3 }, gear: "cable", cables: [{ at: [0.17, 0.35, 0.85], post: [0.17, 0.9], hand: "left" }], contact: ["foot", "toe"], keys: [
     { ankleL: [0.082, 0.08, -0.027], kneeAtL: [0.085, 0.523, 0.019], mixamorigLeftFoot: [0, -0.55, 0.84], ankleR: [-0.082, 0.08, -0.027], kneeAtR: [-0.085, 0.523, 0.019], mixamorigRightFoot: [0, -0.55, 0.84], hip: [0, -0.031, -0.018], mixamorigHips: [0, 0.866, 0.5], mixamorigSpine: [0, 0.259, 0.966], mixamorigSpine1: [0, 0.259, 0.966], mixamorigSpine2: [0, 0.259, 0.966], mixamorigNeck: [0, 0.643, 0.766], elbowAtL: [0.152, 1.13, 0.066], handL: [0.152, 0.85, 0.066], handR: [-0.202, 0.678, 0.363], elbowR: [-0.6, -0.6, -0.3] },
     { ankleL: [0.082, 0.08, -0.027], kneeAtL: [0.085, 0.523, 0.019], mixamorigLeftFoot: [0, -0.55, 0.84], ankleR: [-0.082, 0.08, -0.027], kneeAtR: [-0.085, 0.523, 0.019], mixamorigRightFoot: [0, -0.55, 0.84], hip: [0, -0.031, -0.018], mixamorigHips: [0, 0.866, 0.5], mixamorigSpine: [0, 0.259, 0.966], mixamorigSpine1: [0, 0.259, 0.966], mixamorigSpine2: [0, 0.259, 0.966], mixamorigNeck: [0, 0.643, 0.766], elbowAtL: [0.152, 1.13, 0.066], handL: [0.152, 1.052, -0.199], handR: [-0.202, 0.678, 0.363], elbowR: [-0.6, -0.6, -0.3] }] },
@@ -1004,34 +1008,6 @@ const KEYFRAME_MOVES = {
       handL: [0.24, 1.10, 0.14], handR: [-0.24, 1.10, 0.14], elbowL: [1, -0.6, -0.6], elbowR: [-1, -0.6, -0.6] },
     { hip: [0, 0.01, 0], ankleR: [-0.082, 0.40, 0.20], kneeR: [0, -0.3, 1], mixamorigRightFoot: [0, -0.85, 0.5],
       handR: [-0.24, 1.00, -0.10], handL: [0.10, 1.28, 0.30], elbowR: [-1, -0.6, -0.8], elbowL: [1, -0.6, -0.2] }] },
-  // 原地慢跑：脚跟往后勾到臀下（脚踝 0.34 高、往后 0.30），另一条腿撑着、髋升一点；手臂弯着前后摆
-  "jog-in-place": { label: "原地慢跑", cycleMs: 1400, open: true, seq: true, cam: { theta: 0.75 }, keys: [
-    { hip: [0, 0, 0], ankleL: [0.082, 0.087, -0.027], ankleR: [-0.082, 0.087, -0.027], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78],
-      handL: [0.20, 1.18, 0.18], handR: [-0.20, 1.18, 0.18], elbowL: [1, -0.7, -0.5], elbowR: [-1, -0.7, -0.5] },
-    { hip: [0, 0.025, 0], ankleL: [0.082, 0.34, -0.30], mixamorigLeftFoot: [0, -0.85, 0.5],
-      handL: [0.24, 0.98, -0.14], handR: [-0.08, 1.30, 0.30], elbowL: [1, -0.6, -0.8], elbowR: [-1, -0.6, -0.2] },
-    { hip: [0, 0, 0], ankleL: [0.082, 0.087, -0.027], ankleR: [-0.082, 0.087, -0.027], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78],
-      handL: [0.20, 1.18, 0.18], handR: [-0.20, 1.18, 0.18], elbowL: [1, -0.7, -0.5], elbowR: [-1, -0.7, -0.5] },
-    { hip: [0, 0.025, 0], ankleR: [-0.082, 0.34, -0.30], mixamorigRightFoot: [0, -0.85, 0.5],
-      handR: [-0.24, 0.98, -0.14], handL: [0.08, 1.30, 0.30], elbowR: [-1, -0.6, -0.8], elbowL: [1, -0.6, -0.2] }] },
-  // 原地出拳（空击）：左脚略在前的架子，两手护在下巴前；左右拳轮流直拳打出去（拳头到肩前 0.54，手臂全伸是 0.56）
-  "shadow-boxing": { label: "原地出拳", cycleMs: 1400, seq: true, cam: { theta: 0.8 }, keys: [
-    { hip: [0, 0, 0], ankleL: [0.11, 0.087, 0.10], ankleR: [-0.11, 0.087, -0.10], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78],
-      handL: [0.10, 1.42, 0.24], handR: [-0.10, 1.42, 0.24], elbowL: [0.7, -0.8, 0.1], elbowR: [-0.7, -0.8, 0.1] },
-    { hip: [0, 0, 0], ankleL: [0.11, 0.087, 0.10], ankleR: [-0.11, 0.087, -0.10], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78],
-      handL: [0.07, 1.42, 0.54], handR: [-0.10, 1.42, 0.24], elbowL: [0.6, -0.6, -0.4], elbowR: [-0.7, -0.8, 0.1] },
-    { hip: [0, 0, 0], ankleL: [0.11, 0.087, 0.10], ankleR: [-0.11, 0.087, -0.10], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78],
-      handL: [0.10, 1.42, 0.24], handR: [-0.10, 1.42, 0.24], elbowL: [0.7, -0.8, 0.1], elbowR: [-0.7, -0.8, 0.1] },
-    { hip: [0, 0, 0], ankleL: [0.11, 0.087, 0.10], ankleR: [-0.11, 0.087, -0.10], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78],
-      handL: [0.10, 1.42, 0.24], handR: [-0.07, 1.42, 0.54], elbowL: [0.7, -0.8, 0.1], elbowR: [0.6, -0.6, -0.4] }] },
-  // 侧点步（侧点地）：一只脚往侧面点出去（脚踝离中轴 0.33，腿伸直）、重心移到另一条腿上（髋横移 5cm、降 3cm），两手往支撑腿那一侧甩
-  "side-step-touch": { label: "侧点步", cycleMs: 1400, open: true, seq: true, cam: { theta: 0.15 }, keys: [
-    { hip: [0, 0, 0], ankleL: [0.082, 0.087, -0.027], ankleR: [-0.082, 0.087, -0.027], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78],
-      handL: [0.30, 1.00, 0.10], handR: [-0.30, 1.00, 0.10], elbowL: [1, -0.5, -0.5], elbowR: [-1, -0.5, -0.5] },
-    { hip: [0.05, -0.03, 0], ankleR: [-0.33, 0.087, 0.02], handL: [0.22, 1.22, 0.14], handR: [-0.06, 1.18, 0.14], elbowL: [0.9, -0.3, -0.6], elbowR: [-0.8, -0.3, -0.6] },
-    { hip: [0, 0, 0], ankleL: [0.082, 0.087, -0.027], ankleR: [-0.082, 0.087, -0.027], mixamorigLeftFoot: [0, -0.63, 0.78], mixamorigRightFoot: [0, -0.63, 0.78],
-      handL: [0.30, 1.00, 0.10], handR: [-0.30, 1.00, 0.10], elbowL: [1, -0.5, -0.5], elbowR: [-1, -0.5, -0.5] },
-    { hip: [-0.05, -0.03, 0], ankleL: [0.33, 0.087, 0.02], handR: [-0.22, 1.22, 0.14], handL: [0.06, 1.18, 0.14], elbowR: [0.9, -0.3, -0.6], elbowL: [-0.8, -0.3, -0.6] }] },
   // 单侧动作的右边版本：mirror 指向左边那个动作，姿势左右互换、镜头方位角取反（见 mirrorOf）。
   // 单侧的动作要左右两边一起出（小陈 2026-12-04）
   "cross-body-shoulder-stretch-r": { label: "手臂横拉（右边）", mirror: "cross-body-shoulder-stretch" },
@@ -1046,7 +1022,7 @@ const KEYFRAME_MOVES = {
 
 // 匀速版本（flow）：姿势和原动作完全一样，只是每一段匀速走、到了姿势不停顿。
 // 「每段起停平滑」的版本速度快了会一顿一顿（一圈停四下），跑步、踏步这种要连着走的适合这一版
-for (const [id, label] of [["march-in-place", "原地踏步（匀速）"], ["jog-in-place", "原地慢跑（匀速）"]]) {
+for (const [id, label] of [["march-in-place", "原地踏步（匀速）"]]) {
   KEYFRAME_MOVES[id + "-flow"] = { ...KEYFRAME_MOVES[id], label, flow: true };
 }
 
@@ -1079,6 +1055,8 @@ const BONE_ORDER = ["mixamorigHips", "mixamorigSpine", "mixamorigSpine1", "mixam
 const FIST = { fingers: [50, 60, 40], thumb: [15, 20, 15], tuck: 30 };
 // 手掌摊平：手指每个关节往回掰这些度（抵消静止时往下的弯），撑地时整只手掌贴地而不是只有指尖点地。度数是用探针量指尖高度校出来的
 const FLAT = { fingers: [-35, -40, -25], thumb: [-10, -10, -10], tuck: 0 };
+// Beta 角色撑地时，指节顺着掌面逐段落向垫子；拇指不能反折、朝手背翘起。
+const SUPPORT_HAND = { fingers: [-3, 3, -2], thumb: [-41, 13, -10], tuck: 0 };
 const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Pinky"];
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const _q = new THREE.Quaternion(), _w = new THREE.Quaternion(), _parent = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
@@ -1118,12 +1096,22 @@ function makePoser(model, wp, wq, bones) {
     dirs[root] = K.clone().sub(A).normalize();
     dirs[mid] = A.clone().addScaledVector(u, dist).sub(K).normalize();
   };
+  const aim = (name, d, twist) => {
+    const dir = d.clone().normalize();
+    _q.setFromUnitVectors(rest[name].dir, dir);
+    _w.copy(_q).multiply(rest[name].q);
+    if (twist) _w.premultiply(_q2.setFromAxisAngle(dir, twist * Math.PI / 180));
+    bones[name].parent.getWorldQuaternion(_parent);
+    bones[name].quaternion.copy(_parent.invert().multiply(_w));
+    model.updateMatrixWorld(true);
+  };
   // dirs: 目标方向（Vector3）。dirs.hip：这个姿势下髋相对静止位置的移动（米），没写用动作上的 hipShift
   const pose = (dirs, hipShift, grip = true) => {
     model.traverse((b) => { if (b.isBone) { b.quaternion.copy(restQ.get(b)); b.position.copy(restPos.get(b)); } });
     const hip = dirs.hip || hipShift;
     if (hip) bones.mixamorigHips.position.add(hip.clone().multiplyScalar(100));   // FBX 内部单位是 cm
-    if (grip === "flat") { flat("Left"); flat("Right"); }                       // 摊平的手掌（撑地）
+    if (grip === "support") { curl("Left", SUPPORT_HAND); curl("Right", SUPPORT_HAND); }
+    else if (grip === "flat") { flat("Left"); flat("Right"); }                       // 摊平的手掌（撑地）
     else if (grip) { fist("Left"); fist("Right"); }                              // grip=false 时手是张开的（手指保留静止时的弯）
     model.updateMatrixWorld(true);
     // roll: [骨盆转多少度, Spine1 再转多少度, Spine2 再转多少度] —— 躯干绕着自己的轴扭转（弓步转体、转体拉伸用）。正数 = 胸口转向人的左边。
@@ -1136,12 +1124,36 @@ function makePoser(model, wp, wq, bones) {
       if (name === "mixamorigRightArm" && dirs.handR) solve(dirs, name, "mixamorigRightForeArm", "mixamorigRightHand", dirs.handR, dirs.elbowR || BACK, dirs.elbowAtR);
       const d = dirs[name];
       if (!d) continue;
-      _q.setFromUnitVectors(rest[name].dir, d.clone().normalize());
-      _w.copy(_q).multiply(rest[name].q);
-      if (roll && roll[name]) _w.premultiply(_q2.setFromAxisAngle(d.clone().normalize(), roll[name] * Math.PI / 180));   // 再绕骨自己的轴转一下（世界坐标里先乘）
-      bones[name].parent.getWorldQuaternion(_parent);
-      bones[name].quaternion.copy(_parent.invert().multiply(_w));
-      model.updateMatrixWorld(true);
+      aim(name, d, roll && roll[name]);
+    }
+    model.updateMatrixWorld(true);
+  };
+  pose.foldArms = () => {
+    const l = wp(bones.mixamorigLeftArm), r = wp(bones.mixamorigRightArm);
+    const mid = l.clone().lerp(r, 0.5), across = l.sub(r).normalize();
+    const up = wp(bones.mixamorigNeck).sub(wp(bones.mixamorigSpine1)).normalize();
+    const front = across.clone().cross(up).normalize();
+    const span = wp(bones.mixamorigLeftArm).distanceTo(wp(bones.mixamorigRightArm));
+    const sides = [["Left", 1, "Right"], ["Right", -1, "Left"]];
+    for (const [side, sign] of sides) {
+      const arm = "mixamorig" + side + "Arm", elbow = "mixamorig" + side + "ForeArm", hand = "mixamorig" + side + "Hand";
+      const wrist = mid.clone().addScaledVector(across, -sign * span * 0.31).addScaledVector(up, sign > 0 ? -0.105 : -0.191)
+        .addScaledVector(front, sign > 0 ? 0.208 : 0.181).sub(model.position);
+      const pole = across.clone().multiplyScalar(sign * 0.43).addScaledVector(up, -1).addScaledVector(front, 0.32);
+      const dirs = {};
+      solve(dirs, arm, elbow, hand, wrist, pole);
+      aim(arm, dirs[arm]);
+      aim(elbow, dirs[elbow]);
+    }
+    for (const [side, sign, other] of sides) {
+      const h = bones["mixamorig" + side + "Hand"];
+      const upper = wp(bones["mixamorig" + other + "Arm"]).lerp(wp(bones["mixamorig" + other + "ForeArm"]), sign > 0 ? 0.39 : 0.70);
+      const fingers = upper.clone().addScaledVector(front, 0.065).addScaledVector(across, -sign * 0.047).sub(wp(h)).normalize();
+      const inward = front.clone().negate(), acrossPalm = fingers.clone().cross(inward).normalize();
+      inward.crossVectors(acrossPalm, fingers);
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(acrossPalm, fingers, inward));
+      h.quaternion.copy(h.parent.getWorldQuaternion(_parent).invert().multiply(q));
+      flat(side);
     }
     model.updateMatrixWorld(true);
   };
@@ -1213,9 +1225,13 @@ async function render(buf, name, moveId, propName) {
         gearMix = [kf.keys[i], kf.keys[i + 1], p - i];
         cur = mixPose(keys[i], keys[i + 1], p - i);
       }
-      pose(cur, hipShift, !(kf && kf.open) ? true : (kf && kf.flat ? "flat" : false));
+      pose(cur, hipShift, kf.floorHands ? "support" : !kf.open ? true : kf.flat ? "flat" : false);
     }
-    : (t) => { mixer.setTime(clip.duration * t); model.updateMatrixWorld(true); };
+    : (t) => {
+      mixer.setTime(clip.duration * t);
+      model.updateMatrixWorld(true);
+      if (moveId === "fbx:folded-squat") pose.foldArms();
+    };
 
   // ---- 场景 ----
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -1246,13 +1262,13 @@ async function render(buf, name, moveId, propName) {
   const wallFace = kf && kf.wall !== undefined ? kf.wall : null;
   const wall = wallFace === null ? null : new THREE.Mesh(new THREE.BoxGeometry(7, 4.4, 0.08), MAT.wall);          // 做得比画面大：看不到板的边，才像一面墙而不是一块板
   if (wall) { wall.position.y = 2.18; scene.add(wall); }
-  const gearId = kf ? kf.gear : propName;
+  const gearId = kf ? kf.gear : moveId === "fbx:folded-squat" ? "none" : propName;
   // 前两个关键姿势下两只手的握点和左肩的位置（定机器转轴用）。这时人物还没落地，所以转轴最后存成相对肩的偏移
   const keyGrips = kf ? kf.keys.slice(0, 2).map((k) => { pose(toV(k), hipShift, !(kf && kf.open) ? true : (kf && kf.flat ? "flat" : false)); return { L: gripPoint("Left"), R: gripPoint("Right"), sh: wp(bones.mixamorigLeftArm) }; }) : null;
   // 每只手一个哑铃：穿过拳心，沿手的卷曲轴
-  const addDumbbells = () => {
+  const addDumbbells = (scale = 1) => {
     const holder = new THREE.Group(), list = [makeDumbbell(), makeDumbbell()];
-    list.forEach((d) => holder.add(d));
+    list.forEach((d) => { d.scale.setScalar(scale); holder.add(d); });
     addGear(holder, () => {
       for (const [i, side] of [[0, "Left"], [1, "Right"]]) {
         list[i].position.copy(gripPoint(side));
@@ -1275,7 +1291,15 @@ async function render(buf, name, moveId, propName) {
     const b = makeBarbell();                                       // 双手握一根：放两握点中点，沿两手连线，片贴到握点外侧
     addGear(b.group, () => layBarbell(b, gripPoint("Left"), gripPoint("Right")));
   } else if (gearId === "dumbbells") {
-    addDumbbells();
+    addDumbbells(kf?.dumbbellScale);
+  } else if (gearId === "sharedDumbbell") {
+    // 两手并排握同一根哑铃：加长握杆，杆的中心和轴线每帧都按两拳的握点摆。
+    const d = makeDumbbell(0.28);
+    addGear(d, () => {
+      const L = gripPoint("Left"), R = gripPoint("Right");
+      d.position.copy(L).add(R).multiplyScalar(0.5);
+      d.quaternion.setFromUnitVectors(X_AXIS, R.sub(L).normalize());
+    });
   } else if (gearId === "goblet") {
     // 高脚杯深蹲：一个哑铃竖着，两只手一起托在胸口前。放在两拳中间，沿着拳心的轴（两只手的掌心相对时，这个轴是竖直的）
     const d = makeDumbbell();
@@ -1455,7 +1479,7 @@ async function render(buf, name, moveId, propName) {
       p.bar.position.copy(mid);                                              // 横杆长度固定、保持水平
       layTube(p.cableL, vec(0.58, mid.y, mid.z), vec(0.58, top - 0.06, pz)); layTube(p.cableR, vec(-0.58, mid.y, mid.z), vec(-0.58, top - 0.06, pz));
     });
-  } else if (gearId === "legExtension" || gearId === "legCurl") {
+  } else if (gearId === "legExtension") {
     const m = makeLegExtension(), p = m.p;
     addGear(m.group, () => {
       const hip = wp(bones.mixamorigHips), knee = wp(bones.mixamorigLeftLeg);
@@ -1464,8 +1488,26 @@ async function render(buf, name, moveId, propName) {
       layTube(p.axle, ax.clone().setX(0.29), ax.clone().setX(-0.29));
       layTube(p.sideL, vec(0.29, 0.03, hip.z + 0.30), ax.clone().setX(0.29)); layTube(p.sideR, vec(-0.29, 0.03, hip.z + 0.30), ax.clone().setX(-0.29));
       const an = wp(bones.mixamorigLeftFoot).add(wp(bones.mixamorigRightFoot)).multiplyScalar(0.5), shin = an.clone().sub(knee).normalize();
-      const pad = an.clone().addScaledVector(vec(0, shin.z, -shin.y), gearId === "legCurl" ? -0.09 : 0.09);   // 腿弯举：垫在脚踝后面（小腿肚那一侧）                               // 滚轴顶在两个脚背前面：沿小腿的垂直方向往前，摆臂长度才不变
+      const pad = an.clone().addScaledVector(vec(0, shin.z, -shin.y), 0.09);   // 滚轴顶在两个脚背前面：沿小腿的垂直方向往前，摆臂长度才不变
       layTube(p.armL, ax.clone().setX(0.27), pad.clone().setX(0.27)); layTube(p.armR, ax.clone().setX(-0.27), pad.clone().setX(-0.27));
+      p.roller.position.copy(pad);
+    });
+  } else if (gearId === "legCurl") {
+    const m = makeLegCurl(), p = m.p;
+    addGear(m.group, () => {
+      const hip = wp(bones.mixamorigHips);
+      placeSeat(p, hip, -0.22, -0.08, 0.12);
+      p.seat.position.z += 0.04;
+      const knee = wp(bones.mixamorigLeftLeg).add(wp(bones.mixamorigRightLeg)).multiplyScalar(0.5);
+      const ankle = wp(bones.mixamorigLeftFoot).add(wp(bones.mixamorigRightFoot)).multiplyScalar(0.5);
+      const shin = ankle.clone().sub(knee).normalize();
+      const pad = ankle.clone().addScaledVector(shin, -0.055).addScaledVector(vec(0, -shin.z, shin.y), 0.09);
+      for (const [sign, support, pivot, arm] of [[1, p.sideL, p.pivotL, p.armL], [-1, p.sideR, p.pivotR, p.armR]]) {
+        const x = hip.x + sign * 0.26, pin = knee.clone().setX(x);
+        layTube(support, vec(x + sign * 0.045, 0.035, hip.z + 0.31), pin);
+        pivot.position.copy(pin);
+        layTube(arm, pin, pad.clone().setX(x));
+      }
       p.roller.position.copy(pad);
     });
   } else if (gearId === "seatedRow") {
@@ -1587,6 +1629,18 @@ async function render(buf, name, moveId, propName) {
   };
   const placeGear = () => {
     if (kf) { if (gearId === "barbell" || kf.bar) handsOnBar(); else handsFace(cur); }
+    if (kf && kf.floorHands) for (const side of ["Left", "Right"]) {
+      const h = hand(side), target = cur["hand" + side[0]];
+      // 波比跳只在双手落地时锁掌面，起身放手平滑过渡回原姿势。
+      const weight = 1 - THREE.MathUtils.smoothstep(target.y, 0.04, 0.16);
+      if (!weight) continue;
+      const forward = cur[h.name].clone(); forward.y = -0.145; forward.normalize();
+      const across = forward.clone().cross(vec(0, -1, 0)).normalize();
+      const down = across.clone().cross(forward);
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, forward, down));
+      h.quaternion.copy(h.parent.getWorldQuaternion(_parent).invert().multiply(wq(h).slerp(q, weight)));
+      model.updateMatrixWorld(true);
+    }
     gear.forEach((g) => g.place());
     if (wall) wall.position.set(model.position.x, 2.18, wallFace + model.position.z + (wallFace < 0 ? -0.04 : 0.04));   // 板面正好在 wall 那个位置上
   };
@@ -1718,7 +1772,7 @@ async function render(buf, name, moveId, propName) {
 // 内置动作的器械在 KEYFRAME_MOVES 的 gear 里指定；FBX 自带动作的在页面上下拉里选（只列能挂在手上的）。
 // make 返回一个器械；双手握一根的放法在 render 里单独写了（要按握距调片的位置）
 const GEAR_LABEL = { none: "无", barbell: "杠铃（双手）", dumbbells: "哑铃（每手一个）", chestPress: "推胸机",
-  shoulderPress: "推肩机", preacher: "牧师凳", latPulldown: "高位下拉机", legExtension: "腿屈伸机", seatedRow: "坐姿绳索划船机", bench: "平凳", pullUpBar: "单杠", parallelBars: "双杠" };
+  shoulderPress: "推肩机", preacher: "牧师凳", latPulldown: "高位下拉机", legExtension: "腿屈伸机", legCurl: "腿弯举机", sharedDumbbell: "哑铃（双手）", seatedRow: "坐姿绳索划船机", bench: "平凳", pullUpBar: "单杠", parallelBars: "双杠" };
 const PROPS = {
   none: null,
   barbell: { label: GEAR_LABEL.barbell },
@@ -1732,6 +1786,7 @@ const handle = async (f) => {
   catch (e) { status("出错：" + e.message); console.error(e); }
 };
 moveSel.add(new Option("FBX 自带的动作", "fbx"));
+moveSel.add(new Option("徒手深蹲（FBX，抱臂）", "fbx:folded-squat"));
 for (const [id, m] of Object.entries(KEYFRAME_MOVES)) moveSel.add(new Option(m.label + "（内置）", "kf:" + id));
 moveSel.onchange = () => { propSel.disabled = moveSel.value !== "fbx"; };
 for (const [k, p] of Object.entries(PROPS)) propSel.add(new Option(p ? p.label : "不带器械", k));

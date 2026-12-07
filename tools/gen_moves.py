@@ -1,7 +1,7 @@
 """tools/moves-final.json -> data/moves.js + 页面里的动画 CSS。
 用法: python -I tools/gen_moves.py
 
-moves-final.json 是小陈定的新动作清单（122 个，7 类：胸、背、肩臂、腿、腹、全身、拉伸）。每个动作：
+moves-final.json 是动作清单（7 类：胸、背、肩臂、腿、腹、全身、拉伸）。每个动作：
   name / part / level（拉伸写的是场景：热身 / 放松 / 久坐，页面上当成「档位」用）/ cue 发力要点 / type 计次还是计时
   sprite   图名（assets/<sprite>.png）；有它 = 已经做好动画
   spriteR  单侧的动作右边的镜像图名（有它 = 这个动作左边、右边各看一次）

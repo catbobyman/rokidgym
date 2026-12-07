@@ -332,7 +332,7 @@
  },
  {
   "slug": "barbell-overhead-press",
-  "name": "杠铃推举",
+  "name": "站姿哑铃推举",
   "part": "肩臂",
   "level": "进阶",
   "type": "计次",
@@ -340,8 +340,8 @@
   "sprite": "kf-barbell-overhead-press",
   "cycleMs": 2400,
   "unilateral": false,
-  "cue": "站稳推过头，别塌腰",
-  "gear": "barbell",
+  "cue": "哑铃从肩旁推过头，收腹别塌腰",
+  "gear": "dumbbell",
   "jump": false
  },
  {
@@ -442,15 +442,15 @@
  },
  {
   "slug": "overhead-triceps-extension",
-  "name": "过头臂屈伸",
+  "name": "哑铃过头臂屈伸",
   "part": "肩臂",
   "level": "中等",
-  "type": "单侧·计次",
+  "type": "计次",
   "src": "gym",
   "sprite": "kf-overhead-triceps-extension",
   "cycleMs": 2400,
-  "cue": "肘朝天，前臂向后伸",
-  "gear": "machine",
+  "cue": "双手托哑铃，上臂贴耳，屈肘放至脑后",
+  "gear": "dumbbell",
   "jump": false
  },
  {
@@ -465,20 +465,6 @@
   "cue": "肘抬高固定，手臂向后伸",
   "gear": "machine",
   "jump": false
- },
- {
-  "slug": "skull-crusher",
-  "name": "仰卧臂屈伸",
-  "part": "肩臂",
-  "level": "进阶",
-  "type": "计次",
-  "src": "gym",
-  "sprite": "kf-skull-crusher",
-  "cycleMs": 2400,
-  "cue": "肘朝上固定，慢慢下到额头后",
-  "gear": "barbell",
-  "jump": false,
-  "unilateral": false
  },
  {
   "slug": "goblet-squat",
@@ -1049,48 +1035,6 @@
   "sprite": "kf-march-in-place",
   "cycleMs": 1400,
   "cue": "抬大腿，手臂跟着摆",
-  "gear": null,
-  "jump": false,
-  "unilateral": false
- },
- {
-  "slug": "jog-in-place",
-  "name": "原地慢跑",
-  "part": "全身",
-  "level": "入门",
-  "type": "计时",
-  "src": "cardio",
-  "sprite": "kf-jog-in-place",
-  "cycleMs": 1400,
-  "cue": "前脚掌落地，脚步轻",
-  "gear": null,
-  "jump": false,
-  "unilateral": false
- },
- {
-  "slug": "shadow-boxing",
-  "name": "原地出拳",
-  "part": "全身",
-  "level": "入门",
-  "type": "计时",
-  "src": "cardio",
-  "sprite": "kf-shadow-boxing",
-  "cycleMs": 1400,
-  "cue": "出拳转腰，收紧核心",
-  "gear": null,
-  "jump": false,
-  "unilateral": false
- },
- {
-  "slug": "side-step-touch",
-  "name": "侧点步",
-  "part": "全身",
-  "level": "入门",
-  "type": "计时",
-  "src": "cardio",
-  "sprite": "kf-side-step-touch",
-  "cycleMs": 1400,
-  "cue": "向侧点步，手碰膝",
   "gear": null,
   "jump": false,
   "unilateral": false

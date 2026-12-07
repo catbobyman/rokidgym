@@ -32,10 +32,12 @@ console.assert(LEVEL_RULE['久坐'].sets === 1 && LEVEL_RULE['久坐'].workSec =
 // 名字和内容
 const byId = (part, level) => all.find((p) => p.part === part && p.level === level);
 console.assert(byId('全身', '入门').name === '全身入门' && byId('肩臂', '进阶').name === '肩臂进阶' && byId('拉伸', '放松').name === '拉伸放松', '名字 = 部位 + 档位');
-console.assert(byId('全身', '入门').blocks.map((b) => b.slug).join() === 'jumping-jack,cardio-seal-jacks,march-in-place,jog-in-place,shadow-boxing,side-step-touch', '全身入门 = 这一类里入门的 6 个动作，顺序和动作库一致（划船机在背）');
+const beginner = defaultPlan(), advancedArms = byId('肩臂', '进阶');
+console.assert(beginner.blocks.map((b) => b.slug).join() === 'jumping-jack,cardio-seal-jacks,march-in-place' && beginner.blocks.reduce((n, b) => n + b.sets, 0) === 6, '出厂的全身入门只取这一格剩下的 3 个动作，共 6 组');
+console.assert(advancedArms.blocks.map((b) => b.slug).join() === 'barbell-overhead-press' && planMinutes(advancedArms) === 3, '肩臂进阶只剩站姿哑铃推举，约 3 分钟');
 console.assert(byId('背', '入门').blocks.map((b) => b.slug).join() === 'lat-pulldown,seated-cable-row,rowing-machine,superman', '背入门 = 高位下拉、坐姿绳索划船、划船机、小燕飞');
 console.assert(byId('拉伸', '热身').blocks.length === 8 && byId('拉伸', '放松').blocks.length === 22 && byId('拉伸', '久坐').blocks.length === 6, '拉伸三套：热身 6 个动作，其中 2 个单侧的各拆成左右两段 = 8 段；放松 15 个动作，其中 7 个单侧 = 22 段；久坐 5 个动作，1 个单侧 = 6 段');
-console.assert(planMinutes(byId('全身', '入门')) === 9 && planMinutes(byId('腿', '入门')) === 18 && planMinutes(byId('拉伸', '放松')) === 15 && planMinutes(byId('拉伸', '热身')) === 4, '时长：全身入门 9 分钟（6 个 × 2 组 × 45 秒）、腿入门 18 分钟、拉伸放松 15 分钟（22 段各 40 秒）、拉伸热身 4 分钟（8 段各 30 秒）');
+console.assert(planMinutes(beginner) === 5 && planMinutes(byId('腿', '入门')) === 18 && planMinutes(byId('拉伸', '放松')) === 15 && planMinutes(byId('拉伸', '热身')) === 4, '时长：全身入门约 5 分钟（3 个 × 2 组 × 45 秒）、腿入门 18 分钟、拉伸放松 15 分钟（22 段各 40 秒）、拉伸热身 4 分钟（8 段各 30 秒）');
 
 // ---- 单侧的动作（有右边的镜像图）：左边、右边各一段，先左后右。拉伸每个动作只有 1 组，就左边一组、右边一组 ----
 const sides = (p, slug) => p.blocks.filter((b) => b.slug === slug).map((b) => b.side + b.sets).join();

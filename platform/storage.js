@@ -1,9 +1,10 @@
 // 平台接口：本机存储的存和读。全项目只有 platform/ 下的文件调用平台的存储功能。
 // 现在只有「本机」这一层；账号级那一层在 account.js。票 18 把两层并成统一的存取接口时，只改这里。
 import { putRecord, dropRecord } from '../rules/record.js';
+import { playablePlans } from '../rules/plan-edit.js';
 
 // 个人方案
-export function loadPlans() { return wx.getStorageSync('myPlans') || []; }
+export function loadPlans() { return playablePlans(wx.getStorageSync('myPlans') || []); }
 export function savePlans(plans) { wx.setStorageSync('myPlans', plans); }
 
 // 偏好记忆：一张表（形状见 rules/memory.js）。没存过返回 null，规则层会当成一张空表

@@ -14,9 +14,13 @@ const appstate = require('../platform/appstate.js');
 
 // ---- storage：本机存储 ----
 console.assert(JSON.stringify(storage.loadPlans()) === '[]', '没存过方案时读到空列表');
-storage.savePlans([{ id: 'a', blocks: [] }]);
-console.assert(storage.loadPlans().length === 1 && storage.loadPlans()[0].id === 'a', '存了方案就能读到');
-console.assert(global.wx.store.myPlans && global.wx.store.myPlans[0].id === 'a', '方案存在本机的 myPlans 键下（沿用旧键）');
+const keep = { slug: 'overhead-triceps-extension', sets: 2, workSec: 25, restSec: 10 };
+const keepRight = { slug: 'neck-side-stretch', sets: 1, workSec: 20, restSec: 5, side: 'r' };
+const removed = { slug: 'skull-crusher', sets: 3, workSec: 40, restSec: 20 };
+storage.savePlans([{ id: 'a', name: '旧方案', blocks: [keep, removed, keepRight] }, { id: 'b', blocks: [removed] }]);
+const saved = JSON.stringify(global.wx.store.myPlans);
+console.assert(JSON.stringify(storage.loadPlans()) === JSON.stringify([{ id: 'a', name: '旧方案', blocks: [keep, keepRight] }]), '读旧方案时跳过已移除的动作，不列空方案，保留其余动作的参数和顺序');
+console.assert(global.wx.store.myPlans[0].id === 'a' && JSON.stringify(global.wx.store.myPlans) === saved, '方案沿用 myPlans 键，读的时候不改原数据');
 
 console.assert(storage.hintSeen('index') === 0, '提示次数从 0 开始');
 storage.bumpHint('index'); storage.bumpHint('index');

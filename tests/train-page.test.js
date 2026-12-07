@@ -3,7 +3,7 @@ require('./tap.js');
 // 规则在 rules/session.js 和 rules/train-view.js 里测；这里测页面本身接得对不对：
 // 定时器只起一个、按键分发给会话、退出；训练记录什么时候存（一组结束、练完、退出、卸载）；训练中跳过给动作扣分。
 // 页面放到假的平台（wx / getApp）、假的时钟和假的定时器上真跑。界面长什么样只能在模拟器里看。
-// 动作库是 2026-12-04 小陈定的新清单。分两段：先用出厂方案「全身入门」（6 个有氧动作都有动画）走完一遍，
+// 分两段：先用出厂方案「全身入门」（3 个有氧动作都有动画）走完一遍，
 // 再用一套带臀桥（有动画）和一个没有动画的测试动作（临时加进动作库的，出多少张图都不会有动画）的方案验示范小人的接线（图名、一轮多长、暂停停住、没有动画留空）。
 const { loadPage } = require('./page.js');
 
@@ -33,7 +33,7 @@ global.getApp = () => app;
   const mem = () => global.wx.store.memory;
   const recs = () => global.wx.store.records || [];
   const key = (code) => ({ code, prevented: false, preventDefault() { this.prevented = true; } });
-  const page = await open();                                       // 没带方案进来：用出厂的「全身入门」（6 个动作 × 2 组，共 9 分钟）
+  const page = await open();                                       // 没带方案进来：用出厂的「全身入门」（3 个动作 × 2 组，约 5 分钟）
   const AT = now;                                                    // 这一次的开练时刻
 
   // ---- 打开：一进来是第一组；还没有哪一组结束，不留训练记录，也不往偏好记忆里记 ----
@@ -47,7 +47,7 @@ global.getApp = () => app;
   let e = key('ArrowUp'); page.onKeyUp(e);
   console.assert(e.prevented && page.data.phaseLabel === '休息' && page.data.title === '下一组：开合跳' && mem().signals.length === 1 && mem().signals[0].slug === 'jumping-jack' && mem().signals[0].delta === -1, '训练中向前滑 = 跳过这一组，开合跳扣一分；休息时第一行写「下一组：开合跳」（同一个动作再来一组，不和换动作的写法混在一起）: ' + page.data.title + ' ' + JSON.stringify(mem().signals));
   console.assert(mem().sessions === undefined, '偏好记忆里不再有开练流水');
-  console.assert(recs().length === 1 && recs()[0].at === AT && recs()[0].results.join(' ') === 'pn nn nn nn nn nn' && recs()[0].finished === false, '第一组一结束就存一条训练记录：未做满，其余没做: ' + JSON.stringify(recs()[0] && recs()[0].results));
+  console.assert(recs().length === 1 && recs()[0].at === AT && recs()[0].results.join(' ') === 'pn nn nn' && recs()[0].finished === false, '第一组一结束就存一条训练记录：未做满，其余没做: ' + JSON.stringify(recs()[0] && recs()[0].results));
   console.assert(recs()[0].plan.id === 'cell-全身-入门' && recs()[0].plan.blocks[0].name === '开合跳' && recs()[0].plan.blocks[0].part === '全身' && recs()[0].plan.blocks[0].sets === 2, '记录里带着方案当时的样子，连动作的名称和部位: ' + JSON.stringify(recs()[0].plan.blocks[0]));
   // ---- 休息中向前滑 = 跳过休息：不扣分 ----
   page.onKeyUp(key('ArrowUp'));
@@ -63,19 +63,19 @@ global.getApp = () => app;
 
   // ---- 做满一组：同一条记录跟着变 ----
   now += 30 * 1000; timer();
-  console.assert(page.data.phaseLabel === '休息' && recs().length === 1 && recs()[0].results.join(' ') === 'pf nn nn nn nn nn', '第 2 组做满：同一条记录更新，不多出一条: ' + JSON.stringify(recs()[0].results));
+  console.assert(page.data.phaseLabel === '休息' && recs().length === 1 && recs()[0].results.join(' ') === 'pf nn nn', '第 2 组做满：同一条记录更新，不多出一条: ' + JSON.stringify(recs()[0].results));
 
   // ---- 时间过去，练完：记录写成走到了最后；屏幕换成三行小结 ----
   now += 10 * 60 * 1000;
   timer();                                                         // 定时器到点：把欠的时间一次结清，一直走到练完
-  console.assert(recs().length === 1 && recs()[0].finished === true && recs()[0].results.join(' ') === 'pf ff ff ff ff ff' && recs()[0].seconds === 480, '练完：还是那一条，走到了最后，补算走完的都是做满，用了 480 秒（做了 11 组各 30 秒，中间休息 10 次各 15 秒）: ' + JSON.stringify(recs()[0]));
-  console.assert(page.data.title === '训练完成' && page.data.showSummary === true && page.data.sumSets === '做满 11 组 / 共 12 组' && page.data.sumTime === '用时 8 分 0 秒' && page.data.sumFocus === '训练重点：全身' && page.data.showFocus === true && page.data.metaText === '', '练完显示三行小结: ' + JSON.stringify([page.data.sumSets, page.data.sumTime, page.data.sumFocus]));
+  console.assert(recs().length === 1 && recs()[0].finished === true && recs()[0].results.join(' ') === 'pf ff ff' && recs()[0].seconds === 210, '练完：还是那一条，走到了最后，补算走完的都是做满，用了 210 秒（做了 5 组各 30 秒，中间休息 4 次各 15 秒）: ' + JSON.stringify(recs()[0]));
+  console.assert(page.data.title === '训练完成' && page.data.showSummary === true && page.data.sumSets === '做满 5 组 / 共 6 组' && page.data.sumTime === '用时 3 分 30 秒' && page.data.sumFocus === '训练重点：全身' && page.data.showFocus === true && page.data.metaText === '', '练完显示三行小结: ' + JSON.stringify([page.data.sumSets, page.data.sumTime, page.data.sumFocus]));
   console.assert(page.data.spriteCls === 'sprite hidden' && page.data.showTimer === false, '做完没有小人、没有倒计时');
   const stored = JSON.stringify(recs());
   timer(); timer();
   console.assert(JSON.stringify(recs()) === stored, '练完以后定时器再走也不改记录');
   page.onKeyUp(key('Enter'));
-  console.assert(global.wx.back === 1 && recs().length === 1 && recs()[0].seconds === 480, '做完以后单击 = 返回；记录还是那一条');
+  console.assert(global.wx.back === 1 && recs().length === 1 && recs()[0].seconds === 210, '做完以后单击 = 返回；记录还是那一条');
   page.onUnload();
   console.assert(JSON.stringify(recs()) === stored, '页面卸载时不重复记');
 
@@ -93,7 +93,7 @@ global.getApp = () => app;
   now += 30 * 1000; timer();
   now += 5 * 1000; timer();
   third.onKeyUp(key('Backspace'));
-  console.assert(recs().length === 2 && recs()[1].results.join(' ') === 'fn nn nn nn nn nn' && recs()[1].finished === false && recs()[1].seconds === 35 && recs()[0].finished === true, '做满一组后退出：多一条未完成的记录，上一条不变: ' + JSON.stringify(recs()[1]));
+  console.assert(recs().length === 2 && recs()[1].results.join(' ') === 'fn nn nn' && recs()[1].finished === false && recs()[1].seconds === 35 && recs()[0].finished === true, '做满一组后退出：多一条未完成的记录，上一条不变: ' + JSON.stringify(recs()[1]));
   third.onUnload();
   console.assert(recs().length === 2 && recs()[1].seconds === 35, '退出后页面卸载，不重复记');
 
@@ -103,7 +103,7 @@ global.getApp = () => app;
   now += 30 * 1000; timer();
   now += 20 * 1000; timer();                                        // 休息 15 秒走完，第 2 组做了 5 秒
   fourth.onUnload();
-  console.assert(recs().length === 3 && recs()[2].results.join(' ') === 'fp nn nn nn nn nn' && recs()[2].seconds === 50, '被收走时正在做的那一组记成未做满，用时存到那一刻: ' + JSON.stringify(recs()[2]));
+  console.assert(recs().length === 3 && recs()[2].results.join(' ') === 'fp nn nn' && recs()[2].seconds === 50, '被收走时正在做的那一组记成未做满，用时存到那一刻: ' + JSON.stringify(recs()[2]));
 
   // ---- 带着方案进来：臀桥有动画（图名 kf-hip-thrust，一轮 2.4 秒），测试动作没有 ----
   (await import('../data/moves.js')).MOVES['test-bare-move'] = { name: '没有动画的测试动作', part: '腹', level: '入门', cue: '只给测试用', hasSprite: false };   // 页面和这里是同一个动作库对象

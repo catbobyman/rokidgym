@@ -1,6 +1,7 @@
 // 排课页的纯逻辑：选行 / 切换调哪项 / 调数值（带边界）/ 保存 / 按键决策。
 // e.key(code) -> 'library' | 'changed' | null
 import { dirOf } from './input.js';
+import { MOVES } from '../data/moves.js';
 const FIELDS = ['sets', 'workSec', 'restSec'];
 const STEP = { sets: 1, workSec: 5, restSec: 5 };
 const MIN = { sets: 1, workSec: 10, restSec: 0 };
@@ -35,6 +36,14 @@ export function planKey(editor, code) {
 export function planMinutes(plan) {
   const sec = plan.blocks.reduce((a, b) => a + b.sets * (b.workSec + b.restSec), 0);
   return Math.max(1, Math.round(sec / 60));
+}
+
+// 读个人方案时跳过已经不在动作库的动作；不再有动作的方案不列出。
+export function playablePlans(plans) {
+  return plans.map((plan) => ({
+    ...plan,
+    blocks: plan.blocks.filter((block) => Object.prototype.hasOwnProperty.call(MOVES, block.slug)),
+  })).filter((plan) => plan.blocks.length > 0);
 }
 
 // 保存到已存列表：有动作则覆盖/新增，空则删除。返回新列表。
