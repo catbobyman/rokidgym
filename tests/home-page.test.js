@@ -108,10 +108,10 @@ global.getApp = () => app;
   const st = await open();
   st.tapRow(tap(0)); st.tapRow(tap(0));
   st.tapRow(tap(6));                                                  // 拉伸是第 7 行（眼镜上滑到，手机上翻一屏再点）
-  console.assert(st.data.title === '拉伸' && names(st) === '热身,放松,久坐' && durs(st) === '4 分钟,15 分钟,4 分钟', '拉伸那一层：三个场景，全是徒手（放松里单侧的动作左边一组、右边一组，所以是 15 分钟）: ' + st.data.title + ' / ' + durs(st));
+  console.assert(st.data.title === '拉伸' && names(st) === '热身,放松,久坐' && durs(st) === '4 分钟,15 分钟,3 分钟', '拉伸那一层：三个场景，全是徒手（放松里单侧的动作左边一组、右边一组，所以是 15 分钟）: ' + st.data.title + ' / ' + durs(st));
   st.tapRow(tap(1));
   const relax = app.globalData.plan.blocks;
-  console.assert(app.globalData.plan.id === 'cell-拉伸-放松' && new Set(relax.map((b) => b.slug)).size === 18 && relax.length === 23 && relax.every((b) => b.sets === 1), '拉伸放松 = 18 个动作各一组；其中 5 个单侧的拆成左右两段，一共 23 段: ' + relax.length);
+  console.assert(app.globalData.plan.id === 'cell-拉伸-放松' && new Set(relax.map((b) => b.slug)).size === 15 && relax.length === 22 && relax.every((b) => b.sets === 1), '拉伸放松 = 15 个动作各一组；其中 7 个单侧的拆成左右两段，一共 22 段: ' + relax.length);
 
   console.done('home-page.test.js');
 })().catch((e) => { console.error(e); process.exit(1); });

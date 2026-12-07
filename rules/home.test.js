@@ -39,7 +39,7 @@ const arm = menuLevel(['preset', 'system', '肩臂'], none);
 console.assert(arm.title === '肩臂 · 要器械' && arm.rows.every((r) => r.plan.needsGear), '肩臂的标题提醒要器械（哑铃、杠铃、健身房器械都算）: ' + arm.title);
 console.assert(menuLevel(['preset', 'system', '拉伸'], none).title === '拉伸', '拉伸全是徒手，不加提醒');
 const stretch = menuLevel(['preset', 'system', '拉伸'], none);
-console.assert(names(stretch) === '热身,放松,久坐' && stretch.rows.map((r) => r.value).join(',') === '4 分钟,15 分钟,4 分钟', '拉伸的三套按场景，各做一组：热身 8 个动作 4 分钟；放松 18 个动作（单侧的 5 个左边一组、右边一组，共 23 段）15 分钟；久坐 7 个动作 4 分钟: ' + stretch.rows.map((r) => r.value).join(','));
+console.assert(names(stretch) === '热身,放松,久坐' && stretch.rows.map((r) => r.value).join(',') === '4 分钟,15 分钟,3 分钟', '拉伸的三套按场景，各做一组：热身 6 个动作（2 个单侧，共 8 段）4 分钟；放松 15 个动作（单侧的 7 个左边一组、右边一组，共 22 段）15 分钟；久坐 5 个动作（1 个单侧，共 6 段）3 分钟: ' + stretch.rows.map((r) => r.value).join(','));
 
 // ---- 占位：还没有自己的方案（票 05、06 做）----
 const emptyMine = menuLevel(['preset', 'mine'], none);

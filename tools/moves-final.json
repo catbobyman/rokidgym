@@ -900,10 +900,11 @@
   "level": "入门",
   "type": "计次",
   "src": "home",
+  "sprite": "kf-wall-push-up",
+  "cycleMs": 2400,
   "cue": "手撑墙，身体保持一条直线",
   "gear": null,
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "bodyweight-squat",
@@ -926,10 +927,11 @@
   "level": "入门",
   "type": "计时",
   "src": "home",
+  "sprite": "kf-wall-sit",
+  "cycleMs": 1600,
   "cue": "背贴墙，大腿平行地面",
   "gear": null,
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "side-lying-leg-raise",
@@ -1148,40 +1150,19 @@
   "gear": null,
   "jump": true
  },
- {
-  "slug": "forward-arm-circle",
-  "name": "手臂向前画圈",
-  "part": "拉伸",
-  "type": "计时",
-  "src": "stretch",
-  "cue": "小圈向前，肩放松不耸",
-  "gear": null,
-  "jump": false,
-  "unilateral": false,
-  "level": "热身"
- },
- {
-  "slug": "backward-arm-circle",
-  "name": "向后画手臂圈",
-  "part": "拉伸",
-  "type": "计时",
-  "src": "stretch",
-  "cue": "小圈向后，控制速度",
-  "gear": null,
-  "jump": false,
-  "unilateral": false,
-  "level": "热身"
- },
+
+
  {
   "slug": "ankle-circle",
   "name": "踝关节环绕",
   "part": "拉伸",
   "type": "计时",
   "src": "stretch",
+  "sprite": "kf-ankle-circle",
+  "cycleMs": 1600,
   "cue": "脚尖点地，慢慢画圈",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "热身"
  },
  {
@@ -1190,10 +1171,11 @@
   "part": "拉伸",
   "type": "计时",
   "src": "stretch",
+  "sprite": "kf-knee-circle",
+  "cycleMs": 1600,
   "cue": "双手扶膝，慢慢绕环",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "热身"
  },
  {
@@ -1202,10 +1184,11 @@
   "part": "拉伸",
   "type": "计时",
   "src": "stretch",
+  "sprite": "kf-bent-over-arm-swing",
+  "cycleMs": 1600,
   "cue": "俯身，双臂前后摆",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "热身"
  },
  {
@@ -1214,10 +1197,13 @@
   "part": "拉伸",
   "type": "单侧·计时",
   "src": "stretch",
+  "sprite": "kf-lunge-with-twist",
+  "cycleMs": 1600,
+  "spriteR": "kf-lunge-with-twist-r",
+  "unilateral": true,
   "cue": "弓步，身体往前腿一侧转",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "热身"
  },
  {
@@ -1240,10 +1226,13 @@
   "part": "拉伸",
   "type": "单侧·计时",
   "src": "stretch",
+  "sprite": "kf-lunge-stretch",
+  "cycleMs": 1600,
+  "spriteR": "kf-lunge-stretch-r",
+  "unilateral": true,
   "cue": "前膝不过脚尖，后腿蹬直",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "热身"
  },
  {
@@ -1369,10 +1358,13 @@
   "part": "拉伸",
   "type": "单侧·计时",
   "src": "stretch",
+  "sprite": "kf-hamstring-stretch",
+  "cycleMs": 1600,
+  "spriteR": "kf-hamstring-stretch-r",
+  "unilateral": true,
   "cue": "背挺直，腿伸直往前压",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "放松"
  },
  {
@@ -1381,36 +1373,17 @@
   "part": "拉伸",
   "type": "单侧·计时",
   "src": "stretch",
+  "sprite": "kf-calf-stretch",
+  "cycleMs": 1600,
+  "spriteR": "kf-calf-stretch-r",
+  "unilateral": true,
   "cue": "后腿蹬直，脚跟踩地",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "放松"
  },
- {
-  "slug": "glute-stretch-wall",
-  "name": "扶墙臀部拉伸",
-  "part": "拉伸",
-  "type": "单侧·计时",
-  "src": "stretch",
-  "cue": "一腿搭在另一腿膝上，往下坐",
-  "gear": null,
-  "jump": false,
-  "unilateral": false,
-  "level": "放松"
- },
- {
-  "slug": "figure-four-stretch",
-  "name": "坐姿4字拉伸",
-  "part": "拉伸",
-  "type": "单侧·计时",
-  "src": "stretch",
-  "cue": "脚踝放对侧膝上，身体前倾",
-  "gear": null,
-  "jump": false,
-  "unilateral": false,
-  "level": "放松"
- },
+
+
  {
   "slug": "child-pose",
   "name": "婴儿式",
@@ -1467,28 +1440,18 @@
   "jump": false,
   "level": "放松"
  },
- {
-  "slug": "upper-back-stretch",
-  "name": "上背部拉伸",
-  "part": "拉伸",
-  "type": "计时",
-  "src": "stretch",
-  "cue": "双手交叉抱肩，背弓起来",
-  "gear": null,
-  "jump": false,
-  "unilateral": false,
-  "level": "放松"
- },
+
  {
   "slug": "lower-back-stretch",
   "name": "腰部拉伸",
   "part": "拉伸",
   "type": "计时",
   "src": "stretch",
+  "sprite": "kf-lower-back-stretch",
+  "cycleMs": 1600,
   "cue": "仰卧抱膝，拉向胸口",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "放松"
  },
  {
@@ -1512,46 +1475,26 @@
   "part": "拉伸",
   "type": "计时",
   "src": "stretch",
+  "sprite": "kf-standing-forward-fold",
+  "cycleMs": 1600,
   "cue": "膝盖微屈，身体前屈",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "久坐"
  },
- {
-  "slug": "arms-up-stretch",
-  "name": "站姿手臂上举伸展",
-  "part": "拉伸",
-  "type": "计时",
-  "src": "stretch",
-  "cue": "十指交叉，掌心向上推",
-  "gear": null,
-  "jump": false,
-  "unilateral": false,
-  "level": "久坐"
- },
- {
-  "slug": "chin-tuck-lift",
-  "name": "手托下巴抬头",
-  "part": "拉伸",
-  "type": "计时",
-  "src": "stretch",
-  "cue": "手托下巴，慢慢抬头",
-  "gear": null,
-  "jump": false,
-  "unilateral": false,
-  "level": "久坐"
- },
+
+
  {
   "slug": "overhead-triceps-prayer",
   "name": "双手过头合十",
   "part": "拉伸",
   "type": "计时",
   "src": "stretch",
+  "sprite": "kf-overhead-triceps-prayer",
+  "cycleMs": 1600,
   "cue": "双手过头合十，肩往下沉",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "久坐"
  },
  {
@@ -1560,10 +1503,11 @@
   "part": "拉伸",
   "type": "计时",
   "src": "stretch",
+  "sprite": "kf-bent-over-chest-opener",
+  "cycleMs": 1600,
   "cue": "俯身，双臂向两侧打开",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "久坐"
  },
  {
@@ -1572,10 +1516,11 @@
   "part": "拉伸",
   "type": "计时",
   "src": "stretch",
+  "sprite": "kf-seated-spinal-twist",
+  "cycleMs": 1600,
   "cue": "背挺直，慢慢转头转体",
   "gear": null,
   "jump": false,
-  "unilateral": false,
   "level": "久坐"
  }
 ]

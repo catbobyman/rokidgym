@@ -32,7 +32,7 @@ console.assert(ids({ parts: [] }) === '', '部位给了空列表就是空');
 // ---- 真实的动作库：119 个，字段齐全，标签对得上（2026-12-06 小陈去掉了快速脚步、收腿进出、滑冰跳）----
 const all = Object.keys(MOVES);
 const GEARS = ['dumbbell', 'barbell', 'machine'];
-console.assert(all.length === 119, '一共 119 个动作: ' + all.length);
+console.assert(all.length === 112, '一共 112 个动作: ' + all.length);
 console.assert(all.every((k) => {
   const m = MOVES[k];
   return typeof m.name === 'string' && m.name && PARTS.indexOf(m.part) >= 0 && (LEVELS.concat(SCENES)).indexOf(m.level) >= 0
@@ -41,14 +41,14 @@ console.assert(all.every((k) => {
 }), '每个动作都有名字、部位、档位、发力要点，器械标签只能是徒手 / 哑铃 / 杠铃 / 健身房器械，带跳跃是 true 或 false，有动画的有图名和周期');
 console.assert(all.every((k) => (MOVES[k].part === '拉伸') === (SCENES.indexOf(MOVES[k].level) >= 0)), '只有拉伸按场景分档，别的部位都是难度');
 const countGear = (g) => all.filter((k) => MOVES[k].gear === g).length;
-console.assert(countGear(null) === 65 && countGear('dumbbell') === 13 && countGear('barbell') === 9 && countGear('machine') === 32, '徒手 65、哑铃 13、杠铃 9、健身房器械 32');
+console.assert(countGear(null) === 58 && countGear('dumbbell') === 13 && countGear('barbell') === 9 && countGear('machine') === 32, '徒手 58、哑铃 13、杠铃 9、健身房器械 32');
 console.assert(findMoves({ gear: true }).length === 54, '要器械的 54 个');
 const jumps = findMoves({ noJump: false }).filter((k) => MOVES[k].jump);
 console.assert(jumps.join() === 'jumping-jack,burpee,box-jump,cardio-seal-jacks,high-knees,jump-rope,jump-squats', '带跳跃的 7 个: ' + jumps.join());
 console.assert(findMoves({ parts: ['胸'], levels: ['中等'] }).length === 5, '胸的中等动作 5 个');
 console.assert(findMoves({ parts: ['胸'], levels: ['中等'], noJump: true, gear: false }).length === 0, '胸的中等动作里没有徒手的');
 console.assert(findMoves({ parts: ['全身'], levels: ['入门'], noJump: true, gear: false }).join() === 'march-in-place,jog-in-place,shadow-boxing,side-step-touch', '全身入门里徒手又不带跳跃的 4 个（开合跳、海豹式开合跳被排除了）');
-console.assert(findMoves({ parts: ['拉伸'], levels: ['放松'] }).length === 18 && findMoves({ parts: ['拉伸'], levels: ['放松'], gear: false }).length === 18, '拉伸放松 18 个，全是徒手');
+console.assert(findMoves({ parts: ['拉伸'], levels: ['放松'] }).length === 15 && findMoves({ parts: ['拉伸'], levels: ['放松'], gear: false }).length === 15, '拉伸放松 15 个，全是徒手');
 
 // ---- ② 动作库页面：两层列表（类别 → 动作），进了动作是详情。list 是 catalog(moves) 排好序的动作；单侧的动作左边、右边各一行 ----
 console.assert(CATEGORY.join() === '胸,背,肩臂,腿,腹,全身,拉伸', '动作库页面按这个顺序排类别（有动画的类别才出现）');

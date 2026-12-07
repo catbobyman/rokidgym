@@ -34,12 +34,12 @@ const byId = (part, level) => all.find((p) => p.part === part && p.level === lev
 console.assert(byId('全身', '入门').name === '全身入门' && byId('肩臂', '进阶').name === '肩臂进阶' && byId('拉伸', '放松').name === '拉伸放松', '名字 = 部位 + 档位');
 console.assert(byId('全身', '入门').blocks.map((b) => b.slug).join() === 'jumping-jack,cardio-seal-jacks,march-in-place,jog-in-place,shadow-boxing,side-step-touch', '全身入门 = 这一类里入门的 6 个动作，顺序和动作库一致（划船机在背）');
 console.assert(byId('背', '入门').blocks.map((b) => b.slug).join() === 'lat-pulldown,seated-cable-row,rowing-machine,superman', '背入门 = 高位下拉、坐姿绳索划船、划船机、小燕飞');
-console.assert(byId('拉伸', '热身').blocks.length === 8 && byId('拉伸', '放松').blocks.length === 23 && byId('拉伸', '久坐').blocks.length === 8, '拉伸三套：热身 8 个；放松 18 个动作，其中 5 个单侧的各拆成左右两段 = 23 段；久坐 7 个动作，1 个单侧 = 8 段');
-console.assert(planMinutes(byId('全身', '入门')) === 9 && planMinutes(byId('腿', '入门')) === 18 && planMinutes(byId('拉伸', '放松')) === 15 && planMinutes(byId('拉伸', '热身')) === 4, '时长：全身入门 9 分钟（6 个 × 2 组 × 45 秒）、腿入门 18 分钟、拉伸放松 15 分钟（23 段各 40 秒）、拉伸热身 4 分钟');
+console.assert(byId('拉伸', '热身').blocks.length === 8 && byId('拉伸', '放松').blocks.length === 22 && byId('拉伸', '久坐').blocks.length === 6, '拉伸三套：热身 6 个动作，其中 2 个单侧的各拆成左右两段 = 8 段；放松 15 个动作，其中 7 个单侧 = 22 段；久坐 5 个动作，1 个单侧 = 6 段');
+console.assert(planMinutes(byId('全身', '入门')) === 9 && planMinutes(byId('腿', '入门')) === 18 && planMinutes(byId('拉伸', '放松')) === 15 && planMinutes(byId('拉伸', '热身')) === 4, '时长：全身入门 9 分钟（6 个 × 2 组 × 45 秒）、腿入门 18 分钟、拉伸放松 15 分钟（22 段各 40 秒）、拉伸热身 4 分钟（8 段各 30 秒）');
 
 // ---- 单侧的动作（有右边的镜像图）：左边、右边各一段，先左后右。拉伸每个动作只有 1 组，就左边一组、右边一组 ----
 const sides = (p, slug) => p.blocks.filter((b) => b.slug === slug).map((b) => b.side + b.sets).join();
-console.assert(sides(byId('拉伸', '放松'), 'neck-side-stretch') === 'l1,r1' && byId('拉伸', '放松').blocks.filter((b) => b.side === 'l').length === 5, '放松里单侧的 5 个动作：左边一组、右边一组: ' + sides(byId('拉伸', '放松'), 'neck-side-stretch'));
+console.assert(sides(byId('拉伸', '放松'), 'neck-side-stretch') === 'l1,r1' && byId('拉伸', '放松').blocks.filter((b) => b.side === 'l').length === 7, '放松里单侧的 7 个动作：左边一组、右边一组: ' + sides(byId('拉伸', '放松'), 'neck-side-stretch'));
 console.assert(sides(byId('拉伸', '久坐'), 'standing-side-bend') === 'l1,r1', '久坐里单侧的站姿体侧屈：左边一组、右边一组');
 console.assert(sides(byId('腿', '进阶'), 'bulgarian-split-squat') === 'l2,r1' && planMinutes(byId('腿', '进阶')) === 9, '保加利亚分腿蹲 3 组：左边 2 组、右边 1 组，总组数和时长不变（3 个动作 × 3 组 = 9 分钟）: ' + sides(byId('腿', '进阶'), 'bulgarian-split-squat'));
 console.assert(all.every((p) => p.blocks.every((b) => !b.side || MOVES[b.slug].spriteR)), '只有单侧的动作才带左右');

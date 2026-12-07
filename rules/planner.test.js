@@ -54,8 +54,8 @@ console.assert(names(cool).split('、').length === 15 && !cool.blocks.some((b) =
 console.assert(cool.blocks.filter((b) => b.slug === 'neck-side-stretch').map((b) => b.side + b.sets).join() === 'l1,r1', '拉伸里的单侧动作：左边一组、右边一组');
 console.assert(cool.blocks.slice(0, 4).map((b) => MOVES[b.slug].name + (b.side ? '·' + b.side : '')).join() === '颈部前侧拉伸,颈部侧向拉伸·l,颈部侧向拉伸·r,手臂横拉·l', '顺序：动作库的顺序，单侧的右边紧跟在左边后面: ' + names(cool).split('、').slice(0, 4).join());
 const thirty = makePlan(cond(30, '拉伸', '放松'));
-console.assert(thirty.blocks.length === 23 && thirty.notes.join() === '动作不够，只排到 15 分钟', '30 分钟拉伸放松：放松只有 18 个动作（5 个单侧的各两段 = 23 段），排满 15 分钟，不往别的场景借: ' + planMinutes(thirty));
-console.assert(makePlan(cond(10, '拉伸', '热身')).blocks.length === 8 && makePlan(cond(10, '拉伸', '热身')).notes.join() === '动作不够，只排到 4 分钟', '热身只有 8 个：8 分钟都不到（每个 30 秒），4 分钟');
+console.assert(thirty.blocks.length === 22 && thirty.notes.join() === '动作不够，只排到 15 分钟', '30 分钟拉伸放松：放松只有 15 个动作（7 个单侧的各两段 = 22 段），排满 15 分钟，不往别的场景借: ' + planMinutes(thirty));
+console.assert(makePlan(cond(10, '拉伸', '热身')).blocks.length === 8 && makePlan(cond(10, '拉伸', '热身')).notes.join() === '动作不够，只排到 4 分钟', '热身只有 6 个动作（8 段）：8 分钟都不到（每段 30 秒），4 分钟');
 
 // ---- 单侧的力量动作：组数左右平分，总组数和时长不变 ----
 const legsAdv = makePlan(cond(20, '腿', '进阶', { gear: true }));

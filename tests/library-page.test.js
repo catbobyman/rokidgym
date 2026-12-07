@@ -4,7 +4,7 @@ require('./tap.js');
 //   ① 页面本身接得对不对：按键、点按、进出、上一个 / 下一个、暂停、手机翻页（用真的动作数据）；
 //   ② 真的数据和页面对不对得上：每个有动画的动作图都在、都是 32 帧单行 6400px，页面上有它那个周期的动画样式。
 // 页面放到假的 wx / getApp 上真跑。界面长什么样只能在模拟器里看。
-// 动作数据是 data/moves.js（2026-12-04 小陈定的新清单，119 个，其中 77 个已经有动画）。下面的算例都是按清单手推的。
+// 动作数据是 data/moves.js（2026-12-04 小陈定的新清单，112 个，其中 91 个已经有动画）。下面的算例都是按清单手推的。
 const fs = require('fs'), path = require('path');
 const { loadPage } = require('./page.js');
 const root = path.join(__dirname, '..');
@@ -30,10 +30,10 @@ global.getApp = () => ({ globalData: {} });
   const tap = (i) => ({ currentTarget: { dataset: { i: String(i) } } });
   const url = (s) => 'background-image:url(/assets/' + s + '.png)';
 
-  // ---- 真的数据：77 个动作有动画，每个都有图，图都是 32 帧单行 6400×200（单侧的另有右边的镜像图）；assets 里没有用不到的图 ----
+  // ---- 真的数据：91 个动作有动画，每个都有图，图都是 32 帧单行 6400×200（单侧的另有右边的镜像图）；assets 里没有用不到的图 ----
   const { MOVES } = await import('../data/moves.js');
   const done = Object.keys(MOVES).filter((k) => MOVES[k].hasSprite);
-  console.assert(done.length === 77, '新清单 119 个动作里有动画的 77 个（健身房 44 + 腹 8 + 全身 11 + 拉伸 14）: ' + done.length);
+  console.assert(done.length === 91, '新清单 112 个动作里有动画的 91 个（胸 10 + 背 6 + 肩臂 14 + 腿 16 + 腹 8 + 全身 11 + 拉伸 26）: ' + done.length);
   const pngSize = (file) => { const b = fs.readFileSync(file); return b.length < 24 ? null : [b.readUInt32BE(16), b.readUInt32BE(20)]; };   // PNG 的第 16–24 字节是宽高
   const used = new Set();
   let sided = 0;
@@ -49,20 +49,20 @@ global.getApp = () => ({ globalData: {} });
       console.assert(size && size[0] === 6400 && size[1] === 200, m.name + ' 的图是 32 帧单行 6400×200: ' + size);
     }
   }
-  console.assert(sided === 9, '单侧的动作 9 个（拉伸 6 个 + 保加利亚分腿蹲 + 侧卧抬腿 + 侧平板），各有左右两张图: ' + sided);
+  console.assert(sided === 13, '单侧的动作 13 个（拉伸 10 个 + 保加利亚分腿蹲 + 侧卧抬腿 + 侧平板），各有左右两张图: ' + sided);
   const stray = fs.readdirSync(path.join(root, 'assets')).filter((f) => /^(kf-|mixamo-)/.test(f) && !used.has(f));
   console.assert(stray.length === 0, 'assets 里没有动作库不用的动画图: ' + stray.join());
 
   // ---- 打开：类别那一层。只列有动画的类别，右栏是各有几行（单侧的左右算两行）。7 行比一屏多两行：手机上能往后翻 ----
   const page = await open();
-  console.assert(page.data.title === '动作库' && names(page) === '胸,背,肩臂,腿,腹' && durs(page) === '9 个,6 个,14 个,17 个,9 个', '类别那一层（7 行，先看前 5 行）: ' + names(page) + ' / ' + durs(page));
+  console.assert(page.data.title === '动作库' && names(page) === '胸,背,肩臂,腿,腹' && durs(page) === '10 个,6 个,14 个,18 个,9 个', '类别那一层（7 行，先看前 5 行）: ' + names(page) + ' / ' + durs(page));
   console.assert(page.data.pos === '1/7' && page.data.inDetail === false && page.data.showList === true, '位置 1/7，在列表里: ' + page.data.pos);
   console.assert(page.data.stageCls === 'stage hidden' && page.data.detailCls === 'detail hidden' && page.data.navCls === 'nav hidden', '列表里：小人、名字、操作行三块都是关着的（节点一直在，只是隐藏）');
   console.assert(page.data.prev === false && page.data.next === true, '类别有 7 行，比一屏多两行：后面的翻页按钮显示，前面的先不显示');
 
   // ---- 眼镜：单击进类别，再单击进动作；详情里向前滑下一个、向后滑上一个（到头绕回来），单击暂停，双击回上一层 ----
   let e = key('Enter'); page.onKeyUp(e);
-  console.assert(e.prevented && page.data.title === '胸' && names(page) === '坐姿推胸,俯卧撑,上斜俯卧撑,跪姿俯卧撑,杠铃卧推' && durs(page) === '入门,入门,入门,入门,中等' && page.data.pos === '1/9' && page.data.next === true && page.data.prev === false, '单击「胸」（9 行，先看前 5 行）: ' + names(page) + ' / ' + durs(page));
+  console.assert(e.prevented && page.data.title === '胸' && names(page) === '坐姿推胸,俯卧撑,上斜俯卧撑,跪姿俯卧撑,墙壁俯卧撑' && durs(page) === '入门,入门,入门,入门,入门' && page.data.pos === '1/10' && page.data.next === true && page.data.prev === false, '单击「胸」（10 行，先看前 5 行）: ' + names(page) + ' / ' + durs(page));
   page.onKeyUp(key('Enter'));
   console.assert(page.data.inDetail === true && page.data.name === '坐姿推胸' && page.data.meta === '胸 · 入门', '再单击进「坐姿推胸」的详情: ' + page.data.name + ' / ' + page.data.meta);
   console.assert(page.data.spriteCls === 'sprite sprite-2400' && page.data.spriteStyle === url('kf-seated-chest-press'), '详情的动画: ' + page.data.spriteStyle);
@@ -87,7 +87,7 @@ global.getApp = () => ({ globalData: {} });
   page.onKeyUp(key('Enter'));
   console.assert(page.data.spriteCls === 'sprite sprite-2400' && page.data.toggleText === '暂停', '再单击继续');
   e = key('Backspace'); page.onKeyUp(e);
-  console.assert(e.prevented && page.data.inDetail === false && page.data.showList === true && page.data.title === '胸' && page.data.pos === '2/9' && page.data.rows[1].sel === true, '双击回到胸的列表，选中停在刚才看的那个（俯卧撑）: ' + page.data.pos);
+  console.assert(e.prevented && page.data.inDetail === false && page.data.showList === true && page.data.title === '胸' && page.data.pos === '2/10' && page.data.rows[1].sel === true, '双击回到胸的列表，选中停在刚才看的那个（俯卧撑）: ' + page.data.pos);
   page.onKeyUp(key('Backspace'));
   console.assert(page.data.title === '动作库' && page.data.pos === '1/7', '再双击回到类别');
   e = key('Backspace'); page.onKeyUp(e);
@@ -111,22 +111,26 @@ global.getApp = () => ({ globalData: {} });
 
   // ---- 手机：一屏放不下时标题右边有 ‹ ›，点一下翻一屏（选中落在窗口正中间）；点窗口里的第几行 = 这一类里的第几行 ----
   page.tapRow(tap(6));
-  console.assert(page.data.title === '拉伸' && names(page) === '猫牛式,颈部前侧拉伸,颈部侧向拉伸,颈部侧向拉伸,手臂横拉' && durs(page) === '热身,放松,放松 · 左,放松 · 右,放松 · 左' && page.data.next === true && page.data.prev === false, '拉伸那一层（20 行，先看前 5 行），单侧的左右各一行: ' + names(page) + ' / ' + durs(page));
+  console.assert(page.data.title === '拉伸' && names(page) === '踝关节环绕,膝关节环绕,俯身摆臂,弓步转体,弓步转体' && durs(page) === '热身,热身,热身,热身 · 左,热身 · 右' && page.data.next === true && page.data.prev === false, '拉伸那一层（36 行，先看前 5 行），单侧的左右各一行: ' + names(page) + ' / ' + durs(page));
   page.tapPageNext();
-  console.assert(page.data.pos === '6/20' && names(page) === '颈部侧向拉伸,手臂横拉,手臂横拉,过顶拉手肘,过顶拉手肘' && durs(page) === '放松 · 右,放松 · 左,放松 · 右,放松 · 左,放松 · 右' && page.data.prev === true && page.data.next === true, '点 ›：往后翻一屏，选中在第 6 行（窗口正中）: ' + names(page) + ' / ' + durs(page));
-  page.tapPageNext(); page.tapPageNext(); page.tapPageNext();
-  console.assert(page.data.pos === '20/20' && names(page) === '眼镜蛇式,蝴蝶式,下犬式,站姿体侧屈,站姿体侧屈' && durs(page) === '放松,放松,放松,久坐 · 左,久坐 · 右' && page.data.next === false, '一直点 ›：翻到头（最后一屏的 5 行都在），后面的按钮收起: ' + names(page) + ' / ' + durs(page));
+  console.assert(page.data.pos === '6/36' && names(page) === '弓步转体,弓步转体,猫牛式,弓步压腿,弓步压腿' && durs(page) === '热身 · 左,热身 · 右,热身,热身 · 左,热身 · 右' && page.data.prev === true && page.data.next === true, '点 ›：往后翻一屏，选中在第 6 行（窗口正中）: ' + names(page) + ' / ' + durs(page));
+  page.tapPageNext();
+  console.assert(page.data.pos === '11/36' && names(page) === '颈部前侧拉伸,颈部侧向拉伸,颈部侧向拉伸,手臂横拉,手臂横拉' && durs(page) === '放松,放松 · 左,放松 · 右,放松 · 左,放松 · 右', '再点 ›：选中在第 11 行，从热身翻到了放松: ' + names(page) + ' / ' + durs(page));
+  page.tapPageNext(); page.tapPageNext();
+  console.assert(page.data.pos === '21/36' && names(page) === '挺胸开肩,站姿大腿前侧拉伸,站姿大腿前侧拉伸,腘绳肌拉伸（腿后侧）,腘绳肌拉伸（腿后侧）' && durs(page) === '放松,放松 · 左,放松 · 右,放松 · 左,放松 · 右', '再翻两屏：选中在第 21 行: ' + names(page) + ' / ' + durs(page));
+  page.tapPageNext(); page.tapPageNext(); page.tapPageNext();  // 21 → 26 → 31 → 36：到头停住，最后一屏的 5 行都在
+  console.assert(page.data.pos === '36/36' && names(page) === '站姿体侧屈,站姿体前屈,双手过头合十,俯身展臂,转头转体' && durs(page) === '久坐 · 右,久坐,久坐,久坐,久坐' && page.data.next === false, '一直点 ›：翻到头（最后一屏的 5 行都在），后面的按钮收起: ' + names(page) + ' / ' + durs(page));
   page.tapPagePrev();
-  console.assert(page.data.pos === '15/20' && names(page) === '站姿大腿前侧拉伸,站姿大腿前侧拉伸,婴儿式,眼镜蛇式,蝴蝶式' && page.data.next === true, '点 ‹：往前翻一屏: ' + names(page));
-  page.tapPagePrev();
-  console.assert(page.data.pos === '10/20' && names(page) === '过顶拉手肘,手腕拉伸,手腕拉伸,抱头扩胸,挺胸开肩' && durs(page) === '放松 · 右,放松 · 左,放松 · 右,放松,放松', '再点 ‹: ' + names(page) + ' / ' + durs(page));
+  console.assert(page.data.pos === '31/36' && names(page) === '下犬式,腰部拉伸,站姿体侧屈,站姿体侧屈,站姿体前屈' && durs(page) === '放松,放松,久坐 · 左,久坐 · 右,久坐' && page.data.next === true, '点 ‹：往前翻一屏: ' + names(page) + ' / ' + durs(page));
+  page.tapPagePrev(); page.tapPagePrev(); page.tapPagePrev(); page.tapPagePrev();  // 31 → 26 → 21 → 16 → 11
+  console.assert(page.data.pos === '11/36' && names(page) === '颈部前侧拉伸,颈部侧向拉伸,颈部侧向拉伸,手臂横拉,手臂横拉', '再点四次 ‹：回到第 11 行: ' + names(page));
 
   // ---- 手机：详情里点「下一个」「上一个」「暂停」「返回」，点小人也暂停；单侧的左右是两张图 ----
-  page.tapRow(tap(9));                                                // 屏幕上的第 3 行 = 这一类里的第 10 行
-  console.assert(page.data.inDetail && page.data.name === '手腕拉伸' && page.data.meta === '拉伸 · 放松 · 右边' && page.data.spriteStyle === url('kf-wrist-stretch-r'), '点右边那一行（按它在列表里的序号点，不是屏幕上的第几行）: ' + page.data.meta);
+  page.tapRow(tap(10));                                               // 屏幕上的第 3 行 = 这一类里的第 11 行
+  console.assert(page.data.inDetail && page.data.name === '颈部侧向拉伸' && page.data.meta === '拉伸 · 放松 · 右边' && page.data.spriteStyle === url('kf-neck-side-stretch-r'), '点右边那一行（按它在列表里的序号点，不是屏幕上的第几行）: ' + page.data.meta);
   console.assert(page.data.prev === false && page.data.next === false, '详情里没有翻页按钮');
   page.tapPrev();
-  console.assert(page.data.meta === '拉伸 · 放松 · 左边' && page.data.spriteStyle === url('kf-wrist-stretch'), '点「上一个」= 左边');
+  console.assert(page.data.meta === '拉伸 · 放松 · 左边' && page.data.spriteStyle === url('kf-neck-side-stretch'), '点「上一个」= 左边');
   page.tapNext();
   console.assert(page.data.meta === '拉伸 · 放松 · 右边', '点「下一个」= 右边（镜像图）');
   page.tapToggle();
@@ -134,7 +138,7 @@ global.getApp = () => ({ globalData: {} });
   page.tapSprite();
   console.assert(page.data.spriteCls === 'sprite sprite-1600' && page.data.toggleText === '暂停', '点小人 = 继续');
   page.tapBack();
-  console.assert(page.data.inDetail === false && page.data.title === '拉伸' && page.data.pos === '10/20' && page.data.prev === true, '点「返回」回到拉伸的列表，选中在右边那一行，翻页按钮回来: ' + page.data.pos);
+  console.assert(page.data.inDetail === false && page.data.title === '拉伸' && page.data.pos === '11/36' && page.data.prev === true, '点「返回」回到拉伸的列表，选中在右边那一行，翻页按钮回来: ' + page.data.pos);
 
   // ---- 肩臂 14 行：同类别里入门的排在前面（清单里哑铃弯举排在进阶后面，列表里要排进入门）；翻到头再点停在原地 ----
   page.tapBack();
@@ -154,18 +158,18 @@ global.getApp = () => ({ globalData: {} });
   // ---- 腿 17 行：单侧的两个（侧卧抬腿、保加利亚分腿蹲）左右各一行（两张图）----
   page.tapBack();
   page.tapRow(tap(3));
-  console.assert(page.data.title === '腿' && names(page) === '高脚杯深蹲,腿屈伸,腿弯举,臀桥,站姿提踵' && durs(page) === '入门,入门,入门,入门,入门' && page.data.next === true && page.data.prev === false, '腿那一层（17 行，先看前 5 行）: ' + names(page) + ' / ' + durs(page));
+  console.assert(page.data.title === '腿' && names(page) === '高脚杯深蹲,腿屈伸,腿弯举,臀桥,站姿提踵' && durs(page) === '入门,入门,入门,入门,入门' && page.data.next === true && page.data.prev === false, '腿那一层（18 行，先看前 5 行）: ' + names(page) + ' / ' + durs(page));
   page.tapPageNext();
-  console.assert(page.data.pos === '6/17' && names(page) === '臀桥,站姿提踵,上踏台阶,徒手深蹲,侧卧抬腿' && durs(page) === '入门,入门,入门,入门,入门 · 左', '点 ›（新出的上踏台阶、侧卧抬腿也在入门里）: ' + names(page) + ' / ' + durs(page));
-  page.tapRow(tap(7));                                                // 侧卧抬腿（左边）：列表里的第 8 行
+  console.assert(page.data.pos === '6/18' && names(page) === '臀桥,站姿提踵,上踏台阶,徒手深蹲,靠墙静蹲' && durs(page) === '入门,入门,入门,入门,入门', '点 ›（新出的上踏台阶、靠墙静蹲、侧卧抬腿也在入门里）: ' + names(page) + ' / ' + durs(page));
+  page.tapRow(tap(8));                                                // 侧卧抬腿（左边）：列表里的第 9 行
   console.assert(page.data.name === '侧卧抬腿' && page.data.meta === '腿 · 入门 · 左边' && page.data.spriteCls === 'sprite sprite-2400' && page.data.spriteStyle === url('kf-side-lying-leg-raise'), '新出的侧卧抬腿（单侧）左边: ' + page.data.spriteStyle);
   page.tapNext();
   console.assert(page.data.meta === '腿 · 入门 · 右边' && page.data.spriteStyle === url('kf-side-lying-leg-raise-r'), '点「下一个」= 右边（镜像图）: ' + page.data.spriteStyle);
   page.tapBack();
-  console.assert(page.data.title === '腿' && page.data.pos === '9/17', '点「返回」回到腿的列表，选中在侧卧抬腿右边那一行: ' + page.data.pos);
+  console.assert(page.data.title === '腿' && page.data.pos === '10/18', '点「返回」回到腿的列表，选中在侧卧抬腿右边那一行: ' + page.data.pos);
   page.tapPageNext(); page.tapPageNext();
-  console.assert(page.data.pos === '17/17' && names(page) === '罗马尼亚硬拉,杠铃深蹲,硬拉,保加利亚分腿蹲,保加利亚分腿蹲' && durs(page) === '中等,进阶,进阶,进阶 · 左,进阶 · 右' && page.data.next === false, '腿翻到头: ' + names(page) + ' / ' + durs(page));
-  page.tapRow(tap(15));
+  console.assert(page.data.pos === '18/18' && names(page) === '罗马尼亚硬拉,杠铃深蹲,硬拉,保加利亚分腿蹲,保加利亚分腿蹲' && durs(page) === '中等,进阶,进阶,进阶 · 左,进阶 · 右' && page.data.next === false, '腿翻到头: ' + names(page) + ' / ' + durs(page));
+  page.tapRow(tap(16));
   console.assert(page.data.name === '保加利亚分腿蹲' && page.data.meta === '腿 · 进阶 · 左边' && page.data.spriteStyle === url('kf-bulgarian-split-squat'), '保加利亚分腿蹲左边');
   page.tapNext();
   console.assert(page.data.meta === '腿 · 进阶 · 右边' && page.data.spriteStyle === url('kf-bulgarian-split-squat-r'), '点「下一个」= 右边（镜像图）: ' + page.data.spriteStyle);

@@ -59,7 +59,7 @@ platform/storage.js   本机存储：个人方案、提示显示次数
 platform/account.js   账号级存储（同步测试页在用，跨设备读取未实测）
 platform/speech.js    让眼镜说话、停
 platform/appstate.js  页面之间共享的状态：当前方案、草稿
-data/moves.js         119 个动作（生成文件）：名称、部位、档位、发力要点、器械和跳跃两个标签；77 个已经有动画（图名、一轮多长，单侧的另有右边的镜像图）
+data/moves.js         112 个动作（生成文件）：名称、部位、档位、发力要点、器械和跳跃两个标签；91 个已经有动画（图名、一轮多长，单侧的另有右边的镜像图）
 data/plans.js         部位、难度、场景的名单（全身在前；内置方案不在这里手写，由 rules/builtin-plans.js 派生）
 tests/pages-structure.test.js  查页面结构、三条禁令
 tests/flow.test.js    查页面之间的跳转流
@@ -72,7 +72,7 @@ tests/page.js          把页面的脚本段抽出来加载，给页面测试用
 tests/tap.js          测试兜底：断言失败以非 0 退出
 assets/*.png          雪碧图，200×200/帧、透明底、32 帧单行（6400×200）：Mixamo 人物渲的，文件名 kf-*.png 和 mixamo-back-squat.png，和 data/moves.js 里的图名一一对应
 assets/fonts/         像素字体 Fusion Pixel 12px（开源 OFL），裁剪到只含界面用到的字，约 60KB
-tools/moves-final.json  动作清单（源文件，手改）：119 个动作的标识、名称、部位、档位、发力要点、器械、跳跃，已经做好动画的带图名和周期
+tools/moves-final.json  动作清单（源文件，手改）：112 个动作的标识、名称、部位、档位、发力要点、器械、跳跃，已经做好动画的带图名和周期
 tools/gen_moves.py    tools/moves-final.json → data/moves.js + 页面动画 CSS；图不在或不是 32 帧单行会报错
 tools/sprite-render.html  Mixamo 人物的渲染工具（浏览器打开）：拖进 FBX 出雪碧图，带地址参数可以批量出
 tools/subset_font.py  把像素字体裁剪到只含界面用到的字；界面文字变了要重跑
