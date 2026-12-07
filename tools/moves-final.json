@@ -804,7 +804,7 @@
   "type": "计时",
   "src": "gym",
   "sprite": "kf-battle-ropes",
-  "cycleMs": 1400,
+  "cycleMs": 1300,
   "cue": "膝微屈，双臂交替甩",
   "gear": "machine",
   "jump": false

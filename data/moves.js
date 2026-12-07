@@ -60,7 +60,7 @@ export const MOVES = {
   "ab-wheel": { name: "健腹轮", part: "腹", level: "进阶", cue: "向前推到快贴地，核心收紧", hasSprite: true, sprite: "kf-ab-wheel", cycleMs: 2400, gear: "machine", jump: false },
   "jumping-jack": { name: "开合跳", part: "全身", level: "入门", cue: "落地轻，手臂过头", hasSprite: true, sprite: "kf-jumping-jack", cycleMs: 1400, gear: null, jump: true },
   "rowing-machine": { name: "划船机", part: "背", level: "入门", cue: "腿先蹬，再向后拉，手臂伸直", hasSprite: true, sprite: "kf-rowing-machine", cycleMs: 2400, gear: "machine", jump: false },
-  "battle-ropes": { name: "战绳", part: "全身", level: "中等", cue: "膝微屈，双臂交替甩", hasSprite: true, sprite: "kf-battle-ropes", cycleMs: 1400, gear: "machine", jump: false },
+  "battle-ropes": { name: "战绳", part: "全身", level: "中等", cue: "膝微屈，双臂交替甩", hasSprite: true, sprite: "kf-battle-ropes", cycleMs: 1300, gear: "machine", jump: false },
   "kettlebell-swing": { name: "壶铃摆荡", part: "全身", level: "中等", cue: "臀部发力甩到胸口高", hasSprite: true, sprite: "kf-kettlebell-swing", cycleMs: 2400, gear: "dumbbell", jump: false },
   "mountain-climber": { name: "登山跑", part: "全身", level: "中等", cue: "肩在手腕上方，交替提膝", hasSprite: true, sprite: "kf-mountain-climber", cycleMs: 1600, gear: null, jump: false },
   "burpee": { name: "波比跳", part: "全身", level: "进阶", cue: "落地轻，节奏稳定", hasSprite: true, sprite: "kf-burpee", cycleMs: 2400, gear: null, jump: true },

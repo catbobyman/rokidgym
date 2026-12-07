@@ -164,6 +164,8 @@ export default {
 .sprite.hidden { display: none; }
 .sprite-800 { width: 200px; height: 200px; animation: play-800 800ms steps(32) infinite; }
 @keyframes play-800 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-1300 { width: 200px; height: 200px; animation: play-1300 1300ms steps(32) infinite; }
+@keyframes play-1300 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
 .sprite-1400 { width: 200px; height: 200px; animation: play-1400 1400ms steps(32) infinite; }
 @keyframes play-1400 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
 .sprite-1600 { width: 200px; height: 200px; animation: play-1600 1600ms steps(32) infinite; }
