@@ -4,7 +4,7 @@ require('./tap.js');
 // 定时器只起一个、按键分发给会话、退出；训练记录什么时候存（一组结束、练完、退出、卸载）；训练中跳过给动作扣分。
 // 页面放到假的平台（wx / getApp）、假的时钟和假的定时器上真跑。界面长什么样只能在模拟器里看。
 // 动作库是 2026-12-04 小陈定的新清单。分两段：先用出厂方案「全身入门」（6 个有氧动作都有动画）走完一遍，
-// 再用一套带臀桥（有动画）和坐姿夹胸（还没出图）的方案验示范小人的接线（图名、一轮多长、暂停停住、没有动画留空）。
+// 再用一套带臀桥（有动画）和一个没有动画的测试动作（临时加进动作库的，出多少张图都不会有动画）的方案验示范小人的接线（图名、一轮多长、暂停停住、没有动画留空）。
 const { loadPage } = require('./page.js');
 
 let now = 1000000, timer = null;                                   // 假的时钟；假的定时器只记下回调
@@ -105,8 +105,9 @@ global.getApp = () => app;
   fourth.onUnload();
   console.assert(recs().length === 3 && recs()[2].results.join(' ') === 'fp nn nn nn nn nn' && recs()[2].seconds === 50, '被收走时正在做的那一组记成未做满，用时存到那一刻: ' + JSON.stringify(recs()[2]));
 
-  // ---- 带着方案进来：臀桥有动画（图名 kf-hip-thrust，一轮 2.4 秒），坐姿夹胸没有 ----
-  app.globalData.plan = { id: 't', name: '测试', part: '腿', level: '入门', blocks: [{ slug: 'hip-thrust', sets: 2, workSec: 30, restSec: 15 }, { slug: 'machine-chest-fly', sets: 1, workSec: 30, restSec: 0 }] };
+  // ---- 带着方案进来：臀桥有动画（图名 kf-hip-thrust，一轮 2.4 秒），测试动作没有 ----
+  (await import('../data/moves.js')).MOVES['test-bare-move'] = { name: '没有动画的测试动作', part: '腹', level: '入门', cue: '只给测试用', hasSprite: false };   // 页面和这里是同一个动作库对象
+  app.globalData.plan = { id: 't', name: '测试', part: '腿', level: '入门', blocks: [{ slug: 'hip-thrust', sets: 2, workSec: 30, restSec: 15 }, { slug: 'test-bare-move', sets: 1, workSec: 30, restSec: 0 }] };
   const anim = await open();
   console.assert(anim.data.title === '臀桥' && anim.data.spriteCls === 'sprite sprite-2400' && anim.data.spriteStyle === 'background-image:url(/assets/kf-hip-thrust.png)', '有动画的动作：小人在动，图按动作库里的图名取: ' + JSON.stringify([anim.data.spriteCls, anim.data.spriteStyle]));
   console.assert(recs().length === 3, '刚开练，还没有哪一组结束：不多出记录');
@@ -116,9 +117,9 @@ global.getApp = () => app;
   console.assert(anim.data.title === '臀桥' && anim.data.spriteCls === 'sprite sprite-2400', '单击继续，小人重新动');
   anim.onKeyUp(key('ArrowUp')); anim.onKeyUp(key('ArrowUp'));      // 跳过第 1 组、跳过休息 → 第 2 组
   anim.onKeyUp(key('ArrowUp'));                                    // 跳过第 2 组 → 换动作的休息
-  console.assert(anim.data.phaseLabel === '休息' && anim.data.title === '下一个：坐姿夹胸' && anim.data.spriteCls === 'sprite hidden' && anim.data.spriteStyle === '', '换动作的休息：下一个是坐姿夹胸，它没有动画，那一块留空: ' + anim.data.title);
+  console.assert(anim.data.phaseLabel === '休息' && anim.data.title === '下一个：没有动画的测试动作' && anim.data.spriteCls === 'sprite hidden' && anim.data.spriteStyle === '', '换动作的休息：下一个动作没有动画，那一块留空: ' + anim.data.title);
   anim.onKeyUp(key('ArrowUp'));
-  console.assert(anim.data.title === '坐姿夹胸' && anim.data.spriteCls === 'sprite hidden', '开始坐姿夹胸：没有动画，照样留空');
+  console.assert(anim.data.title === '没有动画的测试动作' && anim.data.spriteCls === 'sprite hidden', '开始没有动画的动作：照样留空');
   console.assert(mem().signals.length === 3 && mem().signals[1].slug === 'hip-thrust' && mem().signals[2].slug === 'hip-thrust', '跳过的两组臀桥各扣一分（跳过休息不扣；前面开合跳那一笔还在）: ' + JSON.stringify(mem().signals));
   console.assert(recs().length === 4 && recs()[3].plan.id === 't' && recs()[3].plan.blocks[0].part === '腿' && recs()[3].results.join(' ') === 'pp p', '记的是这套方案当时的样子，部位按动作算: ' + JSON.stringify(recs()[3] && recs()[3].results));
 

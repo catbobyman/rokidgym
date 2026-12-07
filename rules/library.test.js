@@ -32,7 +32,7 @@ console.assert(ids({ parts: [] }) === '', '部位给了空列表就是空');
 // ---- 真实的动作库：119 个，字段齐全，标签对得上（2026-12-06 小陈去掉了快速脚步、收腿进出、滑冰跳）----
 const all = Object.keys(MOVES);
 const GEARS = ['dumbbell', 'barbell', 'machine'];
-console.assert(all.length === 112, '一共 112 个动作: ' + all.length);
+console.assert(all.length === 110, '一共 110 个动作: ' + all.length);
 console.assert(all.every((k) => {
   const m = MOVES[k];
   return typeof m.name === 'string' && m.name && PARTS.indexOf(m.part) >= 0 && (LEVELS.concat(SCENES)).indexOf(m.level) >= 0
@@ -41,8 +41,8 @@ console.assert(all.every((k) => {
 }), '每个动作都有名字、部位、档位、发力要点，器械标签只能是徒手 / 哑铃 / 杠铃 / 健身房器械，带跳跃是 true 或 false，有动画的有图名和周期');
 console.assert(all.every((k) => (MOVES[k].part === '拉伸') === (SCENES.indexOf(MOVES[k].level) >= 0)), '只有拉伸按场景分档，别的部位都是难度');
 const countGear = (g) => all.filter((k) => MOVES[k].gear === g).length;
-console.assert(countGear(null) === 58 && countGear('dumbbell') === 13 && countGear('barbell') === 9 && countGear('machine') === 32, '徒手 58、哑铃 13、杠铃 9、健身房器械 32');
-console.assert(findMoves({ gear: true }).length === 54, '要器械的 54 个');
+console.assert(countGear(null) === 58 && countGear('dumbbell') === 13 && countGear('barbell') === 9 && countGear('machine') === 30, '徒手 58、哑铃 13、杠铃 9、健身房器械 30');
+console.assert(findMoves({ gear: true }).length === 52, '要器械的 52 个');
 const jumps = findMoves({ noJump: false }).filter((k) => MOVES[k].jump);
 console.assert(jumps.join() === 'jumping-jack,burpee,box-jump,cardio-seal-jacks,high-knees,jump-rope,jump-squats', '带跳跃的 7 个: ' + jumps.join());
 console.assert(findMoves({ parts: ['胸'], levels: ['中等'] }).length === 5, '胸的中等动作 5 个');

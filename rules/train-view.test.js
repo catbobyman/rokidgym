@@ -5,6 +5,8 @@ require('../tests/tap.js');
 // 这里把会话快照翻译成要显示的字段。模板不做比较，只看这些字段和开关。
 const { trainView } = require('./train-view.js');
 const { MOVES } = require('../data/moves.js');
+// 一个永远没有动画的测试动作：临时加进动作库（页面测试里加的是同一个）。真动作出一张图就少一个「没有动画」的例子，所以不用真动作
+MOVES['test-bare-move'] = { name: '没有动画的测试动作', part: '腹', level: '入门', cue: '只给测试用', hasSprite: false };
 
 const plan = { blocks: [{ slug: 'a', sets: 2, workSec: 30, restSec: 15 }, { slug: 'plank', sets: 1, workSec: 20, restSec: 10 }] };   // 第二个动作用库里真有的：休息时要报它的名字
 // 快照的形状和 rules/session.js 的 snapshot() 一致（blockData 是当前这个动作的那一段方案）
@@ -39,8 +41,8 @@ v = trainView(snap({ phase: 'rest', block: 0, set: 1, remain: 15, doneSets: 1, m
 console.assert(v.title === '下一个：平板支撑' && v.cueText === MOVES.plank.cue, '换动作的休息：第一行和要点都是下一个动作的: ' + v.title + ' / ' + v.cueText);
 
 // 最后一个动作之后没有休息，所以休息态一定有下一个动作；这里只确认没有动画时那一块留空
-// （平板支撑 2026-12-06 出图了，改用还没出图的坐姿夹胸）
-const bare = { blocks: [{ slug: 'crunches', sets: 1, workSec: 30, restSec: 15 }, { slug: 'machine-chest-fly', sets: 1, workSec: 30, restSec: 15 }] };
+// （用上面临时加的那个测试动作：平板支撑、坐姿夹胸出图以后都不能再拿来当「没有动画」的例子）
+const bare = { blocks: [{ slug: 'crunches', sets: 1, workSec: 30, restSec: 15 }, { slug: 'test-bare-move', sets: 1, workSec: 30, restSec: 15 }] };
 v = trainView(snap({ phase: 'rest', block: 0, set: 2, remain: 15, doneSets: 2, blockData: bare.blocks[0] }), bare);
 console.assert(v.showSprite === false && v.spriteCls === 'sprite hidden' && v.spriteStyle === '', '下一个动作没有动画时那一块留空');
 

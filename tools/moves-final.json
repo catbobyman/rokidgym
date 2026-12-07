@@ -20,10 +20,11 @@
   "level": "入门",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-machine-chest-fly",
+  "cycleMs": 2400,
   "cue": "手臂微屈环抱，胸发力合拢",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "machine-incline-press",
@@ -32,10 +33,11 @@
   "level": "中等",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-machine-incline-press",
+  "cycleMs": 2400,
   "cue": "推向上胸，别耸肩",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "cable-crossover",
@@ -44,10 +46,11 @@
   "level": "中等",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-cable-crossover",
+  "cycleMs": 2400,
   "cue": "身体微前倾，双手在下巴前合拢",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "barbell-bench-press",
@@ -182,10 +185,11 @@
   "level": "中等",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-machine-row",
+  "cycleMs": 2400,
   "cue": "胸贴靠垫，肘往后拉",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "barbell-bent-over-row",
@@ -201,18 +205,7 @@
   "jump": false,
   "unilateral": false
  },
- {
-  "slug": "reverse-fly-machine",
-  "name": "反向飞鸟",
-  "part": "背",
-  "level": "中等",
-  "type": "计次",
-  "src": "gym",
-  "cue": "手臂微屈向后打开，夹肩胛",
-  "gear": "machine",
-  "jump": false,
-  "unilateral": false
- },
+
  {
   "slug": "pull-up",
   "name": "引体向上",
@@ -290,10 +283,11 @@
   "level": "中等",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-machine-lateral-raise",
+  "cycleMs": 2400,
   "cue": "抬到和肩一样高，慢放",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "cable-lateral-raise",
@@ -302,10 +296,11 @@
   "level": "中等",
   "type": "单侧·计次",
   "src": "gym",
+  "sprite": "kf-cable-lateral-raise",
+  "cycleMs": 2400,
   "cue": "手臂微屈，抬到肩高",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "bent-over-lateral-raise",
@@ -356,10 +351,11 @@
   "level": "入门",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-cable-curl",
+  "cycleMs": 2400,
   "cue": "肘贴体侧，弯举到胸口",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "dumbbell-curl",
@@ -438,10 +434,11 @@
   "level": "入门",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-triceps-pushdown",
+  "cycleMs": 2400,
   "cue": "肘贴体侧，手臂下压伸直",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "overhead-triceps-extension",
@@ -450,10 +447,11 @@
   "level": "中等",
   "type": "单侧·计次",
   "src": "gym",
+  "sprite": "kf-overhead-triceps-extension",
+  "cycleMs": 2400,
   "cue": "肘朝天，前臂向后伸",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "triceps-kickback",
@@ -462,10 +460,11 @@
   "level": "中等",
   "type": "单侧·计次",
   "src": "gym",
+  "sprite": "kf-triceps-kickback",
+  "cycleMs": 2400,
   "cue": "肘抬高固定，手臂向后伸",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "skull-crusher",
@@ -502,10 +501,11 @@
   "level": "入门",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-leg-press",
+  "cycleMs": 2400,
   "cue": "脚踩实，膝盖别锁死",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "leg-extension",
@@ -570,10 +570,11 @@
   "level": "入门",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-hip-abduction-machine",
+  "cycleMs": 2400,
   "cue": "双腿慢慢向外打开",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "sumo-squat",
@@ -674,18 +675,7 @@
   "jump": false,
   "spriteR": "kf-bulgarian-split-squat-r"
  },
- {
-  "slug": "abdominal-machine",
-  "name": "卷腹机",
-  "part": "腹",
-  "level": "入门",
-  "type": "计次",
-  "src": "gym",
-  "cue": "用腹发力卷起，别用手臂拉",
-  "gear": "machine",
-  "jump": false,
-  "unilateral": false
- },
+
  {
   "slug": "plank",
   "name": "平板支撑",
@@ -719,10 +709,11 @@
   "level": "中等",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-cable-crunch",
+  "cycleMs": 2400,
   "cue": "跪姿卷腹，肘往膝的方向",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "bicycle-crunch",
@@ -772,10 +763,11 @@
   "level": "进阶",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-ab-wheel",
+  "cycleMs": 2400,
   "cue": "向前推到快贴地，核心收紧",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "jumping-jack",
@@ -798,10 +790,11 @@
   "level": "入门",
   "type": "计时",
   "src": "gym",
+  "sprite": "kf-rowing-machine",
+  "cycleMs": 2400,
   "cue": "腿先蹬，再向后拉，手臂伸直",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "battle-ropes",
@@ -810,10 +803,11 @@
   "level": "中等",
   "type": "计时",
   "src": "gym",
+  "sprite": "kf-battle-ropes",
+  "cycleMs": 1400,
   "cue": "膝微屈，双臂交替甩",
   "gear": "machine",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "kettlebell-swing",
@@ -822,10 +816,11 @@
   "level": "中等",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-kettlebell-swing",
+  "cycleMs": 2400,
   "cue": "臀部发力甩到胸口高",
   "gear": "dumbbell",
-  "jump": false,
-  "unilateral": false
+  "jump": false
  },
  {
   "slug": "mountain-climber",
@@ -860,10 +855,11 @@
   "level": "进阶",
   "type": "计次",
   "src": "gym",
+  "sprite": "kf-box-jump",
+  "cycleMs": 2400,
   "cue": "双脚轻落，膝盖缓冲",
   "gear": "machine",
-  "jump": true,
-  "unilateral": false
+  "jump": true
  },
  {
   "slug": "incline-push-up",
@@ -1132,10 +1128,11 @@
   "level": "中等",
   "type": "计时",
   "src": "cardio",
+  "sprite": "kf-jump-rope",
+  "cycleMs": 800,
   "cue": "手腕摇绳，前脚掌落地",
   "gear": null,
-  "jump": true,
-  "unilateral": false
+  "jump": true
  },
  {
   "slug": "jump-squats",

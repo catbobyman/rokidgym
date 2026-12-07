@@ -53,7 +53,7 @@ console.assert(JSON.stringify(blocksOf('p', 3, 40, 20, uni)) === JSON.stringify(
 
 // 要器械：除了全身入门和拉伸的三套，别的套里都有要器械的动作
 const free = all.filter((p) => !p.needsGear).map((p) => p.name);
-console.assert(free.join() === '全身入门,拉伸热身,拉伸放松,拉伸久坐', '不用器械的只有这四套: ' + free.join());
+console.assert(free.join() === '全身入门,腹入门,拉伸热身,拉伸放松,拉伸久坐', '不用器械的只有这五套（2026-12-07 删掉卷腹机以后，腹入门剩下的全是徒手）: ' + free.join());
 
 // 默认方案：智能体出厂自带的那套 = 全身入门
 console.assert(defaultPlan().id === 'cell-全身-入门' && defaultPlan().name === '全身入门', '默认方案是全身入门');
