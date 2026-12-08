@@ -29,10 +29,10 @@ console.assert(ids({ exclude: ['b', 'zzz'] }) === 'a,c,d', '排除不做的动�
 console.assert(ids({ parts: ['背'] }) === '', '没有这个部位就一个都没有');
 console.assert(ids({ parts: [] }) === '', '部位给了空列表就是空');
 
-// ---- 真实的动作库：106 个，字段齐全，标签对得上 ----
+// ---- 真实的动作库：94 个，字段齐全，标签对得上 ----
 const all = Object.keys(MOVES);
 const GEARS = ['dumbbell', 'barbell', 'machine'];
-console.assert(all.length === 106, '一共 106 个动作: ' + all.length);
+console.assert(all.length === 94, '一共 94 个动作: ' + all.length);
 console.assert(['skull-crusher', 'jog-in-place', 'shadow-boxing', 'side-step-touch'].every((slug) => !MOVES[slug]), '移除的动作不在动作库里');
 console.assert(MOVES['overhead-triceps-extension'].name === '哑铃过头臂屈伸' && MOVES['overhead-triceps-extension'].gear === 'dumbbell' && MOVES['overhead-triceps-extension'].sprite === 'kf-overhead-triceps-extension', '哑铃过头臂屈伸保留原来的动作标识和图名');
 console.assert(MOVES['barbell-overhead-press'].name === '站姿哑铃推举' && MOVES['barbell-overhead-press'].gear === 'dumbbell' && MOVES['barbell-overhead-press'].sprite === 'kf-barbell-overhead-press', '站姿哑铃推举保留原来的动作标识和图名');
@@ -44,8 +44,8 @@ console.assert(all.every((k) => {
 }), '每个动作都有名字、部位、档位、发力要点，器械标签只能是徒手 / 哑铃 / 杠铃 / 健身房器械，带跳跃是 true 或 false，有动画的有图名和周期');
 console.assert(all.every((k) => (MOVES[k].part === '拉伸') === (SCENES.indexOf(MOVES[k].level) >= 0)), '只有拉伸按场景分档，别的部位都是难度');
 const countGear = (g) => all.filter((k) => MOVES[k].gear === g).length;
-console.assert(countGear(null) === 55 && countGear('dumbbell') === 15 && countGear('barbell') === 7 && countGear('machine') === 29, '徒手 55、哑铃 15、杠铃 7、健身房器械 29');
-console.assert(findMoves({ gear: true }).length === 51, '要器械的 51 个');
+console.assert(countGear(null) === 50 && countGear('dumbbell') === 13 && countGear('barbell') === 5 && countGear('machine') === 26, '徒手 50、哑铃 13、杠铃 5、健身房器械 26');
+console.assert(findMoves({ gear: true }).length === 44, '要器械的 44 个');
 const jumps = findMoves({ noJump: false }).filter((k) => MOVES[k].jump);
 console.assert(jumps.join() === 'jumping-jack,burpee,box-jump,cardio-seal-jacks,high-knees,jump-rope,jump-squats', '带跳跃的 7 个: ' + jumps.join());
 console.assert(findMoves({ parts: ['胸'], levels: ['中等'] }).length === 5, '胸的中等动作 5 个');

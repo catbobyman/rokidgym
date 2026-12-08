@@ -131,7 +131,7 @@ global.getApp = () => app;
   seven.tapRow(tap(6));                                                // 拉伸
   console.assert(values(seven) === '15 分钟,拉伸,热身,没有' && names(seven) === '时长,部位,场景,器械', '点了拉伸：档位自动回到「热身」，那一行叫「场景」: ' + values(seven));
   seven.tapButton();
-  console.assert(seven.data.title === '拉伸 · 热身 · 4 分钟' && seven.data.rows.length === 4 && values(seven) === '1 组,1 组,1 组,1 组', '拉伸排出来：热身 8 个各一组（8 个动作加按钮；热身一共只有 4 分钟，标题如实写）: ' + seven.data.title);
+  console.assert(seven.data.title === '拉伸 · 热身 · 3 分钟' && seven.data.rows.length === 4 && values(seven) === '1 组,1 组,1 组,1 组', '拉伸排出来：热身 5 段各一组（4 个动作，弓步压腿左右各一段；带了开练按钮一屏只放 4 行，先看前 4 行；热身一共只有 3 分钟，标题如实写）: ' + seven.data.title);
   console.assert(global.wx.navigated.length === 3, '点了「排课」只是出方案，还没去跟练页（前面已经去过三次）');
 
   // ---- 偏好记忆：打开时的默认值从记忆里来；手选的难度、器械记回去；跳过的动作被换掉 ----

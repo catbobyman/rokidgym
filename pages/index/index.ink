@@ -6,12 +6,13 @@
 
 <script setup>
 import { loadPlans, hintSeen, bumpHint } from '../../platform/storage.js';
-import { setCurrentPlan } from '../../platform/appstate.js';
+import { setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
 import { menuAction, menuView } from '../../rules/menu.js';
 import { createHomeMenu } from '../../rules/home.js';
+import { manualDraft } from '../../rules/plan-edit.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
-const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index' };
+const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index' };
 
 // 首页是一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下，不用滚动（一屏 5 行）：
 //   Rokidgym → 预设方案 → 系统方案 → 全身 / 胸 / 背 / 肩臂 / 腿 / 腹 / 拉伸 → 入门 / 中等 / 进阶（拉伸是 热身 / 放松 / 久坐；单击开练）
@@ -28,6 +29,8 @@ export default {
   // 这一层显示什么、每一行进去是哪，全在 rules/home.js 里定
   refresh() {
     const menu = this.menu;
+    const path = menu.path();
+    if (path[1] === 'mine' && path.length === 3 && !loadPlans().some((p) => p.id === path[2])) menu.back();
     menu.select(menu.sel());                        // 行变少时，把选中拉回范围内
     this.setData(menuView(menu.level(), menu.sel(), hintSeen('home') < 3));
   },
@@ -36,7 +39,8 @@ export default {
   enter() {
     const res = this.menu.enter();
     if (res && res.go) {                            // 方案行带着方案去跟练页；「AI 排课」去排课页
-      if (res.plan) setCurrentPlan(res.plan);
+      if (res.go === 'plan') setCurrentDraft(manualDraft(res.plan, loadPlans()));
+      else if (res.plan) setCurrentPlan(res.plan);
       wx.navigateTo({ url: PAGES[res.go] });
       return;
     }

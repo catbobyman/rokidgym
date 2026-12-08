@@ -1,6 +1,6 @@
 // 动作库的规则：按条件筛动作，加动作库页面每一层显示什么。不碰界面和平台。AI 排课和动作库页都用它。
 import { MOVES } from '../data/moves.js';
-import { createMenu } from './menu.js';
+import { createMenu, menuAction } from './menu.js';
 
 // cond 的每一项都可以不传：
 //   parts    部位列表，比如 ['胸', '肩臂']
@@ -63,3 +63,19 @@ export function libraryDetail(id, list, still) {
 }
 
 export const createLibraryMenu = (list) => createMenu((path) => libraryLevel(path, list));
+
+// 挑动作时，单侧动作只选一次；进草稿时再拆成左右两段。
+export function createMovePicker(list, draft) {
+  const moves = list.filter((m) => !m.side);
+  return createMenu((path) => {
+    const selected = new Set(draft.blocks.map((b) => b.slug));
+    const { title, rows } = libraryLevel(path, moves);
+    return { title: `${path.length ? title : '选动作'} · 已选 ${selected.size} 个`, rows: path.length ? rows.map((r) => ({
+      id: r.id, name: r.name, value: selected.has(r.id) ? '已选' : '未选', pick: { slug: r.id },
+    })) : rows };
+  });
+}
+
+export function libraryKey(code, path, picking) {
+  return picking && code === 'Backspace' ? 'back' : menuAction(code, path);
+}

@@ -3,7 +3,8 @@
     "pages/index/index",
     "pages/train/index",
     "pages/ai-plan/index",
-    "pages/library/index"
+    "pages/library/index",
+    "pages/plan/index"
   ],
   "window": {
     "navigationBarTitleText": "Rokidgym"

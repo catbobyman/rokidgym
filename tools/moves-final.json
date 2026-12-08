@@ -80,20 +80,7 @@
   "jump": false,
   "unilateral": false
  },
- {
-  "slug": "incline-dumbbell-press",
-  "name": "上斜哑铃卧推",
-  "part": "胸",
-  "level": "进阶",
-  "type": "计次",
-  "src": "gym",
-  "sprite": "kf-incline-dumbbell-press",
-  "cycleMs": 2400,
-  "cue": "凳调高，推向上胸",
-  "gear": "dumbbell",
-  "jump": false,
-  "unilateral": false
- },
+
  {
   "slug": "dumbbell-fly",
   "name": "哑铃飞鸟",
@@ -178,19 +165,7 @@
   "jump": false,
   "unilateral": false
  },
- {
-  "slug": "machine-row",
-  "name": "胸支撑划船",
-  "part": "背",
-  "level": "中等",
-  "type": "计次",
-  "src": "gym",
-  "sprite": "kf-machine-row",
-  "cycleMs": 2400,
-  "cue": "胸贴靠垫，肘往后拉",
-  "gear": "machine",
-  "jump": false
- },
+
  {
   "slug": "barbell-bent-over-row",
   "name": "杠铃划船",
@@ -344,19 +319,7 @@
   "gear": "dumbbell",
   "jump": false
  },
- {
-  "slug": "cable-curl",
-  "name": "绳索弯举",
-  "part": "肩臂",
-  "level": "入门",
-  "type": "计次",
-  "src": "gym",
-  "sprite": "kf-cable-curl",
-  "cycleMs": 2400,
-  "cue": "肘贴体侧，弯举到胸口",
-  "gear": "machine",
-  "jump": false
- },
+
  {
   "slug": "dumbbell-curl",
   "name": "哑铃弯举",
@@ -371,20 +334,7 @@
   "gear": "dumbbell",
   "jump": false
  },
- {
-  "slug": "wrist-curl",
-  "name": "腕弯举",
-  "part": "肩臂",
-  "level": "入门",
-  "type": "计次",
-  "src": "gym",
-  "sprite": "kf-wrist-curl",
-  "cycleMs": 2400,
-  "cue": "前臂放平，手腕向上卷",
-  "gear": "dumbbell",
-  "jump": false,
-  "unilateral": false
- },
+
  {
   "slug": "hammer-curl",
   "name": "锤式弯举",
@@ -399,34 +349,8 @@
   "jump": false,
   "unilateral": false
  },
- {
-  "slug": "preacher-curl",
-  "name": "牧师凳弯举",
-  "part": "肩臂",
-  "level": "中等",
-  "type": "计次",
-  "src": "gym",
-  "sprite": "kf-preacher-curl",
-  "cycleMs": 2400,
-  "unilateral": false,
-  "cue": "上臂贴板，弯举别甩",
-  "gear": "machine",
-  "jump": false
- },
- {
-  "slug": "barbell-curl",
-  "name": "杠铃弯举",
-  "part": "肩臂",
-  "level": "中等",
-  "type": "计次",
-  "src": "gym",
-  "sprite": "kf-barbell-curl",
-  "cycleMs": 2400,
-  "cue": "肘贴体侧，弯举到胸",
-  "gear": "barbell",
-  "jump": false,
-  "unilateral": false
- },
+
+
  {
   "slug": "triceps-pushdown",
   "name": "绳索下压",
@@ -590,20 +514,7 @@
   "gear": null,
   "jump": false
  },
- {
-  "slug": "romanian-deadlift",
-  "name": "罗马尼亚硬拉",
-  "part": "腿",
-  "level": "中等",
-  "type": "计次",
-  "src": "gym",
-  "sprite": "kf-romanian-deadlift",
-  "cycleMs": 2400,
-  "unilateral": false,
-  "cue": "背挺直，臀部往后推，杠铃贴腿",
-  "gear": "barbell",
-  "jump": false
- },
+
  {
   "slug": "box-step-up",
   "name": "上踏台阶",
@@ -1052,19 +963,7 @@
   "gear": null,
   "jump": true
  },
- {
-  "slug": "butt-kicks",
-  "name": "后踢腿跑",
-  "part": "全身",
-  "level": "中等",
-  "type": "计时",
-  "src": "cardio",
-  "sprite": "kf-butt-kicks",
-  "cycleMs": 1400,
-  "cue": "脚跟碰臀，脚步轻",
-  "gear": null,
-  "jump": false
- },
+
  {
   "slug": "jump-rope",
   "name": "跳绳",
@@ -1119,34 +1018,8 @@
   "jump": false,
   "level": "热身"
  },
- {
-  "slug": "bent-over-arm-swing",
-  "name": "俯身摆臂",
-  "part": "拉伸",
-  "type": "计时",
-  "src": "stretch",
-  "sprite": "kf-bent-over-arm-swing",
-  "cycleMs": 1600,
-  "cue": "俯身，双臂前后摆",
-  "gear": null,
-  "jump": false,
-  "level": "热身"
- },
- {
-  "slug": "lunge-with-twist",
-  "name": "弓步转体",
-  "part": "拉伸",
-  "type": "单侧·计时",
-  "src": "stretch",
-  "sprite": "kf-lunge-with-twist",
-  "cycleMs": 1600,
-  "spriteR": "kf-lunge-with-twist-r",
-  "unilateral": true,
-  "cue": "弓步，身体往前腿一侧转",
-  "gear": null,
-  "jump": false,
-  "level": "热身"
- },
+
+
  {
   "slug": "cat-cow",
   "name": "猫牛式",
@@ -1434,32 +1307,6 @@
   "sprite": "kf-overhead-triceps-prayer",
   "cycleMs": 1600,
   "cue": "双手过头合十，肩往下沉",
-  "gear": null,
-  "jump": false,
-  "level": "久坐"
- },
- {
-  "slug": "bent-over-chest-opener",
-  "name": "俯身展臂",
-  "part": "拉伸",
-  "type": "计时",
-  "src": "stretch",
-  "sprite": "kf-bent-over-chest-opener",
-  "cycleMs": 1600,
-  "cue": "俯身，双臂向两侧打开",
-  "gear": null,
-  "jump": false,
-  "level": "久坐"
- },
- {
-  "slug": "seated-spinal-twist",
-  "name": "转头转体",
-  "part": "拉伸",
-  "type": "计时",
-  "src": "stretch",
-  "sprite": "kf-seated-spinal-twist",
-  "cycleMs": 1600,
-  "cue": "背挺直，慢慢转头转体",
   "gear": null,
   "jump": false,
   "level": "久坐"

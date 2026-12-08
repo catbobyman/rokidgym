@@ -1,85 +1,103 @@
 require('./tap.js');
-const { createEditor, persist, planKey } = require('../rules/plan-edit.js');
-const { loadPlans, savePlans } = require('../platform/storage.js');
-const { currentDraft, setCurrentDraft } = require('../platform/appstate.js');
-// 页面跳转流自检：模拟首页 → 排课 → 动作库 → 返回，确认不会死循环、每一步去对地方。
-// 排课页的按键决策用真的 planKey / editor，存取和传草稿用真的 platform 模块，只把平台本身（wx / getApp）换成假的。
-let asserts = 0;
-const ok = (c, m) => { console.assert(c, m); if (c) asserts++; else console.log('  FAIL:', m); };
+const assert = require('node:assert/strict');
+const { loadPage } = require('./page.js');
 
-function mkApp() {
-  const app = { globalData: {}, stack: ['index'], nav: [], store: {} };
+// 运行真实页面的镜腿处理函数；只替换 AIUI 的存储与页面栈。
+(async () => {
+  const defs = {};
+  const store = {};
+  const stack = [];
+  const app = { globalData: {} };
   global.getApp = () => app;
-  global.wx = {
-    navigateTo: ({ url }) => { app.stack.push(url.split('/')[2]); app.nav.push('to:' + url.split('/')[2]); },
-    navigateBack: () => { app.stack.pop(); app.nav.push('back'); },
-    getStorageSync: (k) => app.store[k] || [],
-    setStorageSync: (k, v) => { app.store[k] = v; },
+  const current = () => stack[stack.length - 1];
+  const open = (url) => {
+    const [path, search] = url.split('?');
+    const name = path.split('/')[2];
+    const page = { ...defs[name], name, data: { ...defs[name].data }, setData(data) { Object.assign(this.data, data); } };
+    stack.push(page);
+    page.onLoad(Object.fromEntries(new URLSearchParams(search)));
+    page.onShow();
   };
-  return app;
-}
+  global.wx = {
+    getStorageSync: (k) => store[k], setStorageSync: (k, v) => { store[k] = v; },
+    navigateTo: ({ url }) => open(url), navigateBack: () => { stack.pop().onUnload?.(); current().onShow(); },
+  };
+  global.setInterval = () => 1;
+  global.clearInterval = () => {};
+  for (const name of ['index', 'library', 'train']) defs[name] = await loadPage(name);
+  open('/pages/index/index');
+  const press = (code) => current().onKeyUp({ code, preventDefault() {} });
+  const row = (label) => {
+    for (let i = 0; i < Number(current().data.pos.split('/')[1]); i++) {
+      if (current().data.rows.some((r) => r.sel && r.name === label)) { press('Enter'); return; }
+      press('ArrowUp');
+    }
+    assert.fail(`镜腿没有找到「${label}」`);
+  };
 
-// --- 排课页 onShow：空列表也留在本页，不自动跳走 ---
-function planShow(app) {
-  if (!currentDraft()) setCurrentDraft({ blocks: [] });
-  return currentDraft().blocks.length;
-}
-// --- 排课页 onKeyUp 的分发（与 pages/plan 一致）：save → 保存返回；library → 去动作库；changed → 刷新 ---
-function planPress(app, code) {
-  const r = planKey(createEditor(currentDraft()), code);
-  if (r === 'save') { savePlans(persist(loadPlans(), currentDraft())); setCurrentDraft(null); wx.navigateBack(); }
-  else if (r === 'library') wx.navigateTo({ url: '/pages/library/index' });
-  return r;
-}
-// --- 动作库页 onKeyUp ---
-function libraryKey(app, code) {
-  if (code === 'Enter') currentDraft().blocks.push({ slug: 'push-up' });
-  else if (code === 'Backspace') wx.navigateBack();
-}
-
-// 场景 1: 首页 → 新建 → 排课(空) → 不应自动跳
-let app = mkApp();
-setCurrentDraft({ blocks: [] });
-wx.navigateTo({ url: '/pages/plan/index' });
-ok(planShow(app) === 0, '排课页空列表显示 0 个动作');
-ok(app.stack.at(-1) === 'plan', '停留在排课页, 不自动跳走: ' + app.stack.at(-1));
-
-// 场景 2: 空排课页按任意键 → 动作库（前后滑和 Enter 都要去）
-for (const k of ['ArrowUp', 'ArrowDown', 'Enter']) {
-  planPress(app, k);
-  ok(app.stack.at(-1) === 'library', '空排课页按 ' + k + ' → 动作库');
-  libraryKey(app, 'Backspace');
-}
-
-// 场景 3: 动作库什么都没加就双击返回 → 回到排课页，再双击 → 回首页（不死循环），空方案不保存
-ok(app.stack.at(-1) === 'plan', '返回排课页');
-planShow(app);                                  // onShow 再触发: 不应跳走
-ok(app.stack.at(-1) === 'plan', '排课页 onShow 没有自动跳回动作库 (死循环已修)');
-planPress(app, 'Backspace');
-ok(app.stack.at(-1) === 'index', '再双击回到首页: ' + app.stack.at(-1));
-ok((app.store.myPlans || []).length === 0, '空方案双击返回 = 不保存空方案');
-ok(currentDraft() === null, '保存后草稿清空');
-
-// 场景 4: 正常流: 加 2 个动作 → 返回排课页有数据 → 双击保存
-app = mkApp(); setCurrentDraft({ id: 'm1', blocks: [] });
-wx.navigateTo({ url: '/pages/plan/index' });
-planPress(app, 'Enter');
-libraryKey(app, 'Enter'); libraryKey(app, 'Enter');
-ok(currentDraft().blocks.length === 2, '加了 2 个动作');
-libraryKey(app, 'Backspace');
-ok(planShow(app) === 2, '回排课页看到 2 个动作');
-ok(app.nav.join(' > ') === 'to:plan > to:library > back', '导航序列干净, 无多余跳转: ' + app.nav.join(' > '));
-planPress(app, 'Backspace');
-ok(loadPlans().length === 1 && loadPlans()[0].blocks.length === 2, '双击保存: 本机存储里有 2 个动作的方案');
-
-// 场景 5: 编辑已有方案, 清空后双击返回 = 删除
-setCurrentDraft(JSON.parse(JSON.stringify(loadPlans()[0])));
-currentDraft().blocks = [];
-planPress(app, 'Backspace');
-ok(loadPlans().length === 0, '清空后双击返回 = 删除方案');
-
-// 场景 6: 首页「同步测试」入口 → synctest 页
-app = mkApp(); setCurrentDraft(null);
-wx.navigateTo({ url: '/pages/synctest/index' });
-ok(app.stack.at(-1) === 'synctest', '同步测试入口 → synctest 页');
-console.done(`flow.test.js: ${asserts} asserts`);
+  assert.ok(current().data.rows.some((r) => r.name === '自己排'), '首页有自己排入口');
+  defs.plan = await loadPage('plan');
+  row('自己排');
+  assert.equal(current().name, 'plan');
+  row('添加动作');
+  assert.equal(current().name, 'library');
+  press('Backspace');
+  assert.equal(current().name, 'plan', '空草稿返回时不会反复跳页');
+  press('Backspace');
+  assert.equal(current().name, 'index');
+  assert.equal(store.myPlans, undefined);
+  row('自己排');
+  row('添加动作');
+  row('胸');
+  row('俯卧撑');
+  assert.match(current().data.title, /已选 1 个/);
+  row('俯卧撑');
+  assert.match(current().data.title, /已选 0 个/);
+  row('俯卧撑');
+  press('Backspace'); press('Backspace');
+  assert.equal(current().name, 'plan');
+  assert.equal(current().data.summary, '2 组 · 1 分 15 秒');
+  row('开练');
+  assert.equal(current().name, 'train');
+  assert.deepEqual(app.globalData.plan.blocks, [{ slug: 'push-up', sets: 2, workSec: 30, restSec: 15 }]);
+  assert.equal(store.myPlans, undefined, '开练草稿不自动保存');
+  wx.navigateBack();
+  row('俯卧撑'); row('组数');
+  press('ArrowUp'); press('ArrowUp'); press('Backspace');
+  assert.match(current().data.rows.find((r) => r.name === '组数').value, /^2 组$/, '双击取消，不写草稿');
+  row('组数');
+  for (let i = 0; i < 20; i++) press('ArrowUp');
+  press('Enter');
+  assert.equal(current().data.rows.find((r) => r.name === '组数').value, '10 组');
+  row('单组时长'); press('ArrowDown'); press('Enter');
+  row('组间休息');
+  for (let i = 0; i < 10; i++) press('ArrowDown');
+  press('Enter'); press('Backspace');
+  assert.equal(current().data.summary, '10 组 · 4 分 10 秒');
+  row('保存');
+  assert.equal(current().name, 'index');
+  row('预设方案'); row('我的方案'); row('个人方案 1'); row('编辑');
+  assert.equal(current().data.summary, '10 组 · 4 分 10 秒');
+  row('俯卧撑'); row('组数'); press('ArrowDown'); press('Enter'); press('Backspace'); press('Backspace');
+  assert.equal(store.myPlans[0].blocks[0].sets, 10, '离开草稿不会改已存方案');
+  row('开练');
+  assert.equal(current().name, 'train');
+  assert.deepEqual(app.globalData.plan.blocks, [{ slug: 'push-up', sets: 10, workSec: 25, restSec: 0 }]);
+  current().say(current().session.tick(current().session.state.lastTick + 25000));
+  assert.equal(current().session.state.phase, 'work', '休息设为零时结束一组就进下一组');
+  assert.equal(current().session.state.set, 2);
+  press('Backspace');
+  row('编辑'); row('添加动作'); row('胸'); row('俯卧撑');
+  press('Backspace'); row('拉伸'); row('颈部侧向拉伸');
+  press('Backspace'); press('Backspace');
+  assert.ok(current().data.rows.some((r) => r.sel && r.name === '添加动作'), '动作数变动后仍选中添加动作');
+  assert.deepEqual(current().data.rows.slice(0, 2).map((r) => r.name), ['颈部侧向拉伸 · 左', '颈部侧向拉伸 · 右']);
+  row('添加动作'); row('拉伸'); row('颈部侧向拉伸'); press('Backspace'); press('Backspace');
+  assert.ok(current().data.rows.some((r) => r.sel && r.name === '添加动作'), '移除动作后不会误落到删除等操作上');
+  row('删除方案'); row('取消');
+  assert.equal(store.myPlans.length, 1, '取消时不删除');
+  row('删除方案'); row('确认删除');
+  assert.equal(store.myPlans.length, 0, '确认后才删除');
+  assert.equal(current().data.title, '我的方案');
+  console.done('flow.test.js');
+})().catch((e) => { console.error(e); process.exit(1); });

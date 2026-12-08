@@ -5,9 +5,11 @@
 </script>
 
 <script setup>
-import { catalog, createLibraryMenu, libraryDetail } from '../../rules/library.js';
+import { catalog, createLibraryMenu, createMovePicker, libraryDetail, libraryKey } from '../../rules/library.js';
 import { MOVES } from '../../data/moves.js';
-import { menuAction, menuView } from '../../rules/menu.js';
+import { menuView } from '../../rules/menu.js';
+import { currentDraft } from '../../platform/appstate.js';
+import { toggleDraftMove } from '../../rules/plan-edit.js';
 
 // 动作库页：两层列表（类别 → 动作），进了动作是详情：小人加名字。每一层显示什么、详情显示什么在 rules/library.js，列表的机制在 rules/menu.js。
 // 数据是动作库 data/moves.js，只放已经有动画的（hasSprite）。
@@ -19,11 +21,12 @@ import { menuAction, menuView } from '../../rules/menu.js';
 // 动画：数据里给出样式名（按一轮多长命名的 sprite-2400 这类，在下面的样式里）和图片地址；暂停时不给样式名，小人就停在第一帧。
 export default {
   data: { title: '动作库', pos: '', rows: [], showList: true, inDetail: false, prev: false, next: false,
-    stageCls: 'stage hidden', detailCls: 'detail hidden', navCls: 'nav hidden', name: '', meta: '', toggleText: '暂停', spriteCls: 'sprite hidden', spriteStyle: '' },
+    stageCls: 'stage hidden', detailCls: 'detail hidden', navCls: 'nav hidden', name: '', meta: '', toggleText: '暂停', spriteCls: 'sprite hidden', spriteStyle: '', picking: false, listHint: '' },
 
-  onLoad() {
+  onLoad(query = {}) {
     this.list = catalog(MOVES);
-    this.menu = createLibraryMenu(this.list);
+    this.draft = query.pick === '1' ? currentDraft() : null;
+    this.menu = this.draft ? createMovePicker(this.list, this.draft) : createLibraryMenu(this.list);
     this.still = false;                                               // 详情里小人是不是停着
   },
   onShow() { this.refresh(); },
@@ -37,13 +40,17 @@ export default {
       return;
     }
     menu.select(menu.sel());                        // 行变少时，把选中拉回范围内
-    this.setData(Object.assign({ inDetail: false, showList: true, stageCls: 'stage hidden', detailCls: 'detail hidden', navCls: 'nav hidden' }, menuView(menu.level(), menu.sel(), false)));
+    const picking = !!this.draft;
+    const listHint = picking && menu.path().length ? '滑动选行 · 单击加入或移除 · 双击回分类' : '向前滑选择 · 单击进入 · 双击返回';
+    this.setData(Object.assign({ inDetail: false, showList: true, stageCls: 'stage hidden', detailCls: 'detail hidden', navCls: 'nav hidden', picking, listHint }, menuView(menu.level(), menu.sel(), false)));
   },
 
   // 进入选中的那一行：在列表里 = 进下一层；在详情里 = 暂停 / 继续
   enter() {
     if (this.menu.path().length === 2) { this.still = !this.still; this.refresh(); return; }
-    this.menu.enter();
+    const row = this.menu.row();
+    if (this.draft && row && row.pick) toggleDraftMove(this.draft, row.pick.slug);
+    else this.menu.enter();
     this.refresh();
   },
 
@@ -59,7 +66,10 @@ export default {
   },
 
   // 双击：回上一层。第一层没有上一层，交给系统
-  back() { if (this.menu.back()) { this.still = false; this.refresh(); } },
+  back() {
+    if (this.menu.back()) { this.still = false; this.refresh(); }
+    else if (this.draft) wx.navigateBack();
+  },
 
   tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
   tapNext() { this.step(1); },
@@ -71,7 +81,7 @@ export default {
   tapBack() { this.back(); },
 
   onKeyUp(event) {
-    const act = menuAction(event.code, this.menu.path());
+    const act = libraryKey(event.code, this.menu.path(), !!this.draft);
     if (!act) return;                               // 不处理的键（第一层的双击）不拦，交给系统
     event.preventDefault();
     if (act === 'enter') { this.enter(); return; }
@@ -87,6 +97,7 @@ export default {
       <text class="title">{{title}}</text>
       <view class="acts">
         <text class="pos" ink:if="{{showList}}">{{pos}}</text>
+        <text class="pg" ink:if="{{picking}}" bindtap="tapBack">返回</text>
         <text class="pg" ink:if="{{prev}}" bindtap="tapPagePrev">‹</text>
         <text class="pg" ink:if="{{next}}" bindtap="tapPageNext">›</text>
       </view>
@@ -118,7 +129,7 @@ export default {
       <view class="tap" bindtap="tapBack"><text class="navtxt">返回</text></view>
     </view>
 
-    <text class="hint" ink:if="{{showList}}">向前滑选择 · 单击进入 · 双击返回</text>
+    <text class="hint" ink:if="{{showList}}">{{listHint}}</text>
   </view>
 </page>
 

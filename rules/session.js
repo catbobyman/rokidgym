@@ -61,6 +61,7 @@ export function createSession(plan, opts) {
     if (s.phase === 'work') {
       mark(result);
       if (!hasNext()) { finish(); return; }
+      if (cur().restSec === 0) { startNext(); return; }
       s.phase = 'rest'; s.remain = cur().restSec; sayRest(); return;
     }
     startNext();

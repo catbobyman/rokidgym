@@ -55,7 +55,7 @@ console.assert(cool.blocks.filter((b) => b.slug === 'neck-side-stretch').map((b)
 console.assert(cool.blocks.slice(0, 4).map((b) => MOVES[b.slug].name + (b.side ? '·' + b.side : '')).join() === '颈部前侧拉伸,颈部侧向拉伸·l,颈部侧向拉伸·r,手臂横拉·l', '顺序：动作库的顺序，单侧的右边紧跟在左边后面: ' + names(cool).split('、').slice(0, 4).join());
 const thirty = makePlan(cond(30, '拉伸', '放松'));
 console.assert(thirty.blocks.length === 22 && thirty.notes.join() === '动作不够，只排到 15 分钟', '30 分钟拉伸放松：放松只有 15 个动作（7 个单侧的各两段 = 22 段），排满 15 分钟，不往别的场景借: ' + planMinutes(thirty));
-console.assert(makePlan(cond(10, '拉伸', '热身')).blocks.length === 8 && makePlan(cond(10, '拉伸', '热身')).notes.join() === '动作不够，只排到 4 分钟', '热身只有 6 个动作（8 段）：8 分钟都不到（每段 30 秒），4 分钟');
+console.assert(makePlan(cond(10, '拉伸', '热身')).blocks.length === 5 && makePlan(cond(10, '拉伸', '热身')).notes.join() === '动作不够，只排到 3 分钟', '热身只有 4 个动作（5 段）：排不满（每段 30 秒），3 分钟');
 
 // ---- 单侧的力量动作：组数左右平分，总组数和时长不变 ----
 const legsAdv = makePlan(cond(20, '腿', '进阶', { gear: true }));
@@ -103,7 +103,7 @@ for (const part of ['胸', '背', '肩臂']) {
   console.assert(none.blocks.length === 0 && none.notes.join() === '没有符合条件的动作' && none.needsGear === false, '5 分钟' + part + '进阶、没器械：排不出来，如实说');
 }
 const adv = makePlan(cond(5, '胸', '进阶', { gear: true }));
-console.assert(names(adv) === '上斜哑铃卧推×5' && adv.needsGear === true, '有器械：胸进阶排得出来: ' + names(adv));
+console.assert(names(adv) === '双杠臂屈伸×5' && adv.needsGear === true, '有器械：胸进阶排得出来（2026-12-08 删掉上斜哑铃卧推以后只剩双杠臂屈伸）: ' + names(adv));
 
 // ---- 「有器械」：允许出现要器械的动作，不是全用 ----
 const bell = makePlan(cond(10, '肩臂', '中等', { gear: true }));
@@ -113,7 +113,7 @@ const noBell = makePlan(cond(10, '肩臂', '中等'));
 console.assert(names(noBell) === '俯卧撑×4、上斜俯卧撑×4、跪姿俯卧撑×4' && noBell.notes.join() === '加入了胸入门动作', '没器械：换成不用器械的（借胸入门的）: ' + names(noBell));
 
 // ---- 「膝盖不舒服」：不出跳跃和弓步类 ----
-console.assert(LUNGES.map((s) => MOVES[s].name).join('、') === '箭步蹲、弓步转体、弓步压腿', '弓步类按名字算（库里没有这个标签）: ' + LUNGES.map((s) => MOVES[s].name).join('、'));
+console.assert(LUNGES.map((s) => MOVES[s].name).join('、') === '箭步蹲、弓步压腿', '弓步类按名字算（库里没有这个标签）: ' + LUNGES.map((s) => MOVES[s].name).join('、'));
 console.assert(LUNGES.indexOf('bulgarian-split-squat') < 0, '保加利亚分腿蹲不算弓步类（小陈定的）');
 console.assert(makePlan(cond(15, '腿', '中等')).blocks.some((b) => LUNGES.indexOf(b.slug) >= 0), '没说不舒服时，弓步类会出现（否则下面这条检查是空的）');
 for (const minutes of MINUTES) for (const part of PARTS) for (const level of levelsOf(part)) {
