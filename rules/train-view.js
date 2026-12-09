@@ -1,67 +1,90 @@
-// 跟练页要显示什么：把会话快照翻译成字段。模板不做比较，只看这些字段和开关。
-// 四个状态，三个位置固定：第一行是现在的事加操作，中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画，
-// 最后一行是暗的进度，右边是「跳过」「倒退」两个提示。
-// 发力要点只在休息时显示，连同接下来要做什么：这时候人有空读。训练中不显示，要点由语音在一组开始时念。
-// 第一行在休息时有三种写法，分清楚是换动作还是同一个动作接着做：换动作「下一个：…」；同一个动作再来一组「下一组：…」；
-// 单侧的动作换边「换边：…」（倒计时上方同时写接下来是「休息 · 左 / 右」）。
+// 跟练页要显示什么：把会话快照翻译成字段。模板不做比较，只看这些字段和开关。样子和尺寸照 HTML 原型在 480 × 352 上量的数。
+// 三个画面的节点一直放着，用样式开关切换（readyCls / runCls / doneCls）：靠 ink:if 进了画面才创建节点的话，眼镜上会黑屏。
+//   准备：屏幕正中只有倒计时的数字（3、2、1），没有别的
+//   训练 / 休息 / 暂停：顶栏是「训练 / 休息 / 已暂停」和方案名；动作名（右边写第几组）；左边是最大的倒计时和要领，右边是示范小人；
+//                      下面是分格进度条（一组一格，做满的亮）和一排同样浅底的操作（倒退 / 暂停 / 跳过本组；休息时是 倒退 / 结束休息），
+//                      选中的那个（单击会做的那个）亮框
+//   练完：「练完了」、方案名、做满几组（大字）、用时，下面两行 完成 / 查看记录（和别的列表页是同一种行）
+// 标题在休息时有三种写法，分清楚是换动作还是同一个动作接着做：换动作「下一个：…」；同一个动作再来一组「下一组：…」；
+// 单侧的动作换边「换边：…」（名字后面带 · 左 / · 右）。
 // 示范动画：训练时是当前动作；暂停时小人停住；休息时是接下来要做的那个动作（单侧的换边时就是镜像图）。
-// 练完的那一屏不显示倒计时和进度，换成三行小结（做满几组、用时、训练重点），字由 rules/record.js 的 summary 给。
 import { MOVES } from '../data/moves.js';
+import { iconOf } from '../data/icons.js';
+import { screenView } from './menu.js';
 
 const mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-const progress = (s) => `第 ${s.doneSets + (s.phase === 'work' ? 1 : 0)}/${s.total} 组 · 进度 ${s.doneSets}/${s.total}`;
-// 跳过和倒退只在训练中、休息中显示；暂停和完成之后不显示
-const NAV = { showNav: true }, NO_NAV = { showNav: false };
+const suffix = (x) => (x.side === 'l' ? ' · 左' : x.side === 'r' ? ' · 右' : '');
 // 动画：有动画的动作给出样式名和图片地址；没有动画（或没有动作）就隐藏。图片地址用动作库里的图名 sprite（和动作的标识不是一回事）。
 // side：单侧的动作现在做的是左边（'l'）还是右边（'r'），别的动作没有；右边的小人用镜像图 spriteR。
-// 让小人动起来的是按动画周期命名的那个样式名（sprite-2400 这类）；暂停时不给它，小人就停在第一帧不动。
+// 让小人动起来的是按动画周期命名的那个样式名（sprite-m-2400 这类，m = 这一页的 190 高的小人）；暂停时不给它，小人就停在第一帧不动。
 // 没用 animation-play-state：它在眼镜上生不生效没人验证过，平台对不认识的样式会静默忽略，那样小人会照转不误
 function spriteOf(slug, still, side) {
   const m = slug ? MOVES[slug] : null;
   const show = !!(m && m.hasSprite);
   const file = show ? (side === 'r' && m.spriteR ? m.spriteR : m.sprite) : '';
-  return { showSprite: show, spriteCls: show ? (still ? 'sprite' : 'sprite sprite-' + m.cycleMs) : 'sprite hidden', spriteStyle: show ? 'background-image:url(/assets/' + file + '.png)' : '' };
+  return { showSprite: show, spriteCls: show ? (still ? 'sprite' : 'sprite sprite-m-' + m.cycleMs) : 'sprite hidden', spriteStyle: show ? 'background-image:url(/assets/' + file + '.png)' : '' };
 }
 const sideOf = (b) => (b ? b.side : null);      // 方案的一段（快照里的 blockData）带不带左右
+// 分格进度条：一组一格，做满的亮。results 是会话结局里每一组的结果（f 做满）。整行 442 宽，格与格之间隔 4：
+// 每格的宽度给整数，除不尽的余数分给前面几格。gap = 它后面要不要空隙
+export const progressBars = (outcome, width = 442) => {
+  const chars = ((outcome && outcome.results) || []).join('').split('');
+  const n = chars.length, base = n ? Math.floor((width - 4 * (n - 1)) / n) : 0, more = n ? width - 4 * (n - 1) - base * n : 0;
+  return chars.map((c, i) => ({ i, w: base + (i < more ? 1 : 0), on: c === 'f', off: c !== 'f', gap: i < n - 1, color: c === 'f' ? '#40FF5E' : '#234626' }));
+};
+const BLANK = {
+  tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, blockGap: 10, prev: false, next: false,
+  showNext: false, nextText: '', segments: [], ...spriteOf(''),
+  showReady: false, showRun: false, showDone: false, planTag: '',
+  barTag: '', barRight: '', timerText: '', bigText: '', timeText: '', showRest: false, showWork: false,
+  iconBack: iconOf('arrow-left'), iconToggle: iconOf('pause'), iconSkip: iconOf('skip-forward'),
+};
+const DONE = { tag: '训练小结', title: '练完了', bodyH: 79, rows: [            // bodyH = 大字 39 + 间隔 10 + 用时 20 + 间隔 10
+  { id: 'finish', icon: 'check', name: '完成', main: true }, { id: 'history', icon: 'clock', name: '查看记录' }] };
+const OFF = { readyCls: 'ready hidden', runCls: 'run hidden', doneCls: 'finish hidden' };
 
-// 小结三行。只有练完那一屏显示；没有训练重点（一组都没做满）时第三行不显示
-const NO_SUM = { showSummary: false, sumSets: '', sumTime: '', sumFocus: '', showFocus: false };
-const sumOf = (sum) => (sum ? { showSummary: true, sumSets: sum.sets, sumTime: sum.time, sumFocus: sum.focus, showFocus: !!sum.focus } : NO_SUM);
-
-// s 会话快照；plan 方案；sum 这次训练的小结（练完才用得上；一组都没结束过就没有记录，也没有小结）
-export function trainView(s, plan, sum) {
-  if (s.done) {
-    return { title: '训练完成', toggleText: '返回', showToggle: true, showExit: false,
-      showTimer: false, phaseLabel: '', timerText: '', metaText: '',
-      showCue: false, cueText: '', ...NO_NAV, ...spriteOf(''), ...sumOf(sum) };
+// s 会话快照；plan 方案；sum 这次训练的小结（练完才用得上；一组都没结束过就没有记录，也没有小结）；outcome 会话的结局；
+// doneSel 练完那一屏选中的是第几行（0 完成，1 查看记录）
+export function trainView(s, plan, sum, outcome, doneSel = 0) {
+  const planTag = plan.name || '';
+  if (s.phase === 'ready') {
+    return { ...BLANK, ...OFF, phase: 'ready', padCls: 'root ready', barCls: 'bar hidden', hint: '', planTag, timerText: String(Math.max(1, s.remain)), readyCls: 'ready', showReady: true };
   }
-  if (s.paused) {
-    return { title: '已暂停', toggleText: '继续', showToggle: true, showExit: true,
-      showTimer: false, phaseLabel: '', timerText: '', metaText: progress(s),
-      showCue: false, cueText: '', ...NO_NAV, ...spriteOf(s.slug, true, sideOf(s.blockData)), ...NO_SUM };
+  if (s.done) {
+    const v = screenView({ ...DONE, context: planTag }, doneSel, true);
+    return { ...BLANK, ...v, ...OFF, phase: 'done', padCls: 'root', barCls: 'bar', barTag: v.tag, barRight: v.pos, planTag, doneCls: 'finish', showDone: true,
+      bigText: sum ? `${sum.full} / ${sum.total} 组` : '', timeText: sum ? `用时 ${sum.clock}` : '' };
   }
   const rest = s.phase === 'rest';
   const side = sideOf(s.blockData);              // 现在这一段是哪一边
-  const next = rest ? nextInfo(s, plan) : null;
-  // 休息时第一行写接下来做什么，三种写法分清楚：换动作「下一个：…」；同一个动作再来一组「下一组：…」；单侧的动作换边「换边：…」
-  const restTitle = (n) => (!n ? '休息' : n.slug !== s.slug ? `下一个：${n.name}` : n.side !== side ? `换边：${n.name}` : `下一组：${n.name}`);
-  const sideName = (x) => (x ? (x === 'r' ? '右' : '左') : '');
-  const shownSide = rest && next ? next.side : side;      // 倒计时上方写的是哪一边：休息时写接下来那一边
+  const next = rest ? nextInfo(s, plan) : null;      // 休息时：接下来做什么
+  const again = !!next && next.slug === s.slug && next.side === side;     // 休息完还是同一个动作的同一边 = 再来一组
+  const shown = rest && next ? next : { slug: s.slug, side, name: s.move.name, cue: s.move.cue, sets: s.blockData.sets };
+  const restName = !next ? '休息' : again ? `下一组：${next.name}${suffix(next)}` : `${next.slug === s.slug ? '换边' : '下一个'}：${next.name}${suffix(next)}`;
+  // 训练中这一组是这个动作的最后一组、后面还有一段时，在要领下面预告接着练什么（同一个动作换边也写出来）
+  const after = rest || s.set < s.blockData.sets ? null : plan.blocks[s.block + 1];
   return {
-    title: rest ? restTitle(next) : s.move.name,
-    toggleText: '暂停',                         // 单击永远是暂停；跳过用向前滑，倒退用向后滑
-    showToggle: true, showExit: true, ...NAV,
-    // 倒计时上方：训练 / 休息；单侧的动作再写明哪一边
-    showTimer: true, phaseLabel: `${rest ? '休息' : '训练'}${shownSide ? ` · ${sideName(shownSide)}` : ''}`, timerText: mmss(Math.max(0, s.remain)),
-    metaText: progress(s),
-    showCue: !!(rest && next), cueText: (rest && next && next.cue) || '',
-    ...spriteOf(rest ? (next && next.slug) : s.slug, false, rest ? (next && next.side) : side), ...NO_SUM,
+    ...BLANK, ...OFF, phase: s.phase, padCls: 'root run', barCls: 'bar',
+    barTag: s.paused ? '已暂停' : rest ? '休息' : '训练',          // 暂停时一律写「已暂停」
+    barRight: planTag,
+    name: rest ? restName : s.move.name + suffix(shown),
+    context: `第 ${rest ? (again ? s.set + 1 : 1) : s.set} / ${shown.sets} 组`,
+    timerText: mmss(Math.max(0, s.remain)),
+    cueLabel: rest ? '下组要领' : '动作要领', cueText: shown.cue || '',
+    showNext: !rest && !!after,
+    nextText: !after ? '' : after.slug === s.slug ? `接着练：换边，${MOVES[after.slug].name}${suffix(after)}` : `接着练：${MOVES[after.slug].name}${suffix(after)}`,
+    segments: progressBars(outcome),
+    iconToggle: iconOf(s.paused ? 'play' : 'pause'), toggleText: s.paused ? '继续' : '暂停',   // 单击永远是暂停 / 继续；跳过用向前滑，倒退用向后滑
+    showRest: rest, showWork: !rest,                // 一排操作：休息时两个（倒退 / 结束休息），训练时三个（倒退 / 暂停 / 跳过本组）
+    hint: rest ? '后滑重做上一组 · 单击或前滑结束休息' : '后滑倒退 · 单击暂停 / 继续 · 前滑跳过',
+    planTag, runCls: 'run', showRun: true,
+    ...spriteOf(shown.slug, s.paused, shown.side),
   };
 }
 
-// 休息完接下来做什么：同一动作还有下一组就是它自己，否则是方案里的下一个动作；都没有就返回 null
+// 休息完接下来做什么：同一动作同一边还有下一组就是它自己；否则是方案里的下一段（同一个动作换边，或下一个动作）；都没有就返回 null
 function nextInfo(s, plan) {
-  if (s.blockData && s.set < s.blockData.sets) return { slug: s.slug, side: s.blockData.side, name: s.move.name, cue: s.move.cue };
-  const next = plan.blocks[s.block + 1];
-  return next ? { slug: next.slug, side: next.side, name: MOVES[next.slug].name, cue: MOVES[next.slug].cue } : null;
+  if (s.blockData && s.set < s.blockData.sets) return { slug: s.slug, side: s.blockData.side, name: s.move.name, cue: s.move.cue, sets: s.blockData.sets };
+  const b = plan.blocks[s.block + 1];
+  return b ? { slug: b.slug, side: b.side, name: MOVES[b.slug].name, cue: MOVES[b.slug].cue, sets: b.sets } : null;
 }

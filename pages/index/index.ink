@@ -5,51 +5,55 @@
 </script>
 
 <script setup>
-import { loadPlans, hintSeen, bumpHint } from '../../platform/storage.js';
-import { setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
-import { menuAction, menuView } from '../../rules/menu.js';
+import { loadPlans } from '../../platform/storage.js';
+import { setCurrentDraft, setCurrentPlan, takeOpenPath } from '../../platform/appstate.js';
+import { menuAction, screenView } from '../../rules/menu.js';
 import { createHomeMenu } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
-const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index' };
+const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index', history: '/pages/history/index' };
 
-// 首页是一个四层的菜单，每一层都是「标题 + 几行」，一屏放得下，不用滚动（一屏 5 行）：
-//   Rokidgym → 预设方案 → 系统方案 → 全身 / 胸 / 背 / 肩臂 / 腿 / 腹 / 拉伸 → 入门 / 中等 / 进阶（拉伸是 热身 / 放松 / 久坐；单击开练）
-// 第一层另有「动作库」（单击去看每个动作的动画）和「AI 排课」（单击去排课页）。菜单的机制在 rules/menu.js，每一层显示什么在 rules/home.js。
-// 眼镜：向前滑下一行、向后滑上一行、单击进入（最后一层是开练）、双击回上一层；第一层双击不拦，就是退出智能体。
-// 手机：点哪行进哪行；系统方案那一层有 7 类、超过一屏，右上角的 › ‹ 翻一屏（和 AI 排课页一样）。
+// 首页是一个菜单，每一层都是「顶栏一行 + 大标题 + 几行」，一屏放得下，不用滚动（一屏 5 行，更长的开一个小窗）：
+//   今天练什么（开始跟练 / 方案与动作 / 训练记录）
+//   开始跟练 → 自拟方案 / 系统方案 / AI 排课 → 选一套 → 确认方案（开始这套训练 / 返回换方案，下面是每个动作的详情块）
+//   方案与动作 → 自拟方案（打开一套：开始跟练 / 编辑方案；最后一行「自己排」去排课页）/ 系统方案 / AI 排课 / 动作库
+//   两个来路里的自拟方案不一样（照 HTML 原型）：从「开始跟练」进来只列已有的方案；从「方案与动作」进来才有「自己排」。
+// 每一层显示什么、每一行进去是哪，全在 rules/home.js 里定；每一行多高、留白多少，在 rules/menu.js 的 screenView 里算。
+// 样子照 HTML 原型（2026-12-09 在 480 × 352 上量的）：顶栏小字；大标题；列表每行「图标 + 名字 + 右栏」，
+// 选中的行左边一根亮竖条、整行墨绿底、字变亮；主操作平时墨绿底亮字，选中时亮绿底深字；首页的「开始跟练」透明底、更大。
+// 眼镜：向前滑下一行、向后滑上一行、单击进入、双击回上一层；第一层双击不拦，就是退出智能体。
+// 手机：点哪行进哪行；右上角的 ‹ › 翻一屏（和别的列表页一样）。
 export default {
-  data: { title: 'Rokidgym', pos: '', rows: [], prev: false, next: false, showHint: true },
+  data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], info: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
 
-  // 走到哪一层、选中第几行记在菜单里。从跟练页返回时页面还在，所以还停在刚才那一层
   onLoad() { this.menu = createHomeMenu(() => loadPlans()); },
-  onShow() { this.refresh(); },
-
-  // 这一层显示什么、每一行进去是哪，全在 rules/home.js 里定
-  refresh() {
-    const menu = this.menu;
-    const path = menu.path();
-    if (path[1] === 'mine' && path.length === 3 && !loadPlans().some((p) => p.id === path[2])) menu.back();
-    menu.select(menu.sel());                        // 行变少时，把选中拉回范围内
-    this.setData(menuView(menu.level(), menu.sel(), hintSeen('home') < 3));
+  onShow() {
+    const pending = takeOpenPath();                        // 别的页面让首页直接打开某一层（AI 排课的结果加入自拟方案以后）
+    if (pending) this.menu.open(pending);
+    this.refresh();
   },
 
-  // 进入选中的那一行：去别的页面，进下一层，或者什么也不发生
+  refresh() {
+    const menu = this.menu;
+    menu.select(menu.sel());                        // 行变少时，把选中拉回范围内
+    this.setData(screenView(menu.level(), menu.sel(), true));
+  },
+
+  // 进入选中的那一行：去别的页面、进下一层、回上一层，或者什么也不发生
   enter() {
     const res = this.menu.enter();
-    if (res && res.go) {                            // 方案行带着方案去跟练页；「AI 排课」去排课页
+    if (res && res.go === 'back') { this.menu.back(); this.refresh(); return; }      // 「返回换方案」：回上一层，选中还原
+    if (res && res.go) {                            // 方案行带着方案去跟练页；「编辑方案」带着方案去排课页；「AI 排课」去排课页，「动作库」去动作库页
       if (res.go === 'plan') setCurrentDraft(manualDraft(res.plan, loadPlans()));
       else if (res.plan) setCurrentPlan(res.plan);
       wx.navigateTo({ url: PAGES[res.go] });
       return;
     }
-    this.refresh();                                 // 进了下一层；或者点到的是占位行，没反应，只把选中移过去
+    this.refresh();                                 // 进了下一层
   },
 
-  // 手机：点哪行就进哪行
   tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
-  // 手机：列表比一屏长时，点右上角的 › ‹ 翻一屏（选中跳 5 行，到头就停）
   tapNext() { this.menu.page(1); this.refresh(); },
   tapPrev() { this.menu.page(-1); this.refresh(); },
 
@@ -61,7 +65,6 @@ export default {
     if (act === 'enter') { this.enter(); return; }
     if (act === 'back') menu.back();
     else menu.move(act === 'next' ? 1 : -1);
-    if (hintSeen('home') < 3) bumpHint('home');
     this.refresh();
   },
 };
@@ -69,8 +72,8 @@ export default {
 
 <page>
   <view class="root">
-    <view class="hdr">
-      <text class="title">{{title}}</text>
+    <view class="bar">
+      <text class="tag">{{tag}}</text>
       <view class="acts">
         <text class="pos">{{pos}}</text>
         <text class="tap" ink:if="{{prev}}" bindtap="tapPrev">‹</text>
@@ -78,43 +81,96 @@ export default {
       </view>
     </view>
 
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapT}}px"></view>
+
+    <view class="hero">
+      <text class="name" style="font-size: {{nameSize}}px; line-height: {{nameH}}px">{{name}}</text>
+      <view class="gap" style="height: 4px" ink:if="{{hasContext}}"></view>
+      <text class="context" ink:if="{{hasContext}}">{{context}}</text>
+    </view>
+
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapB}}px"></view>
+<!--BODY-->
     <view class="list">
-      <view ink:for="{{rows}}" ink:key="id" class="row" data-i="{{item.i}}" bindtap="tapRow">
-        <text class="mark">{{item.mark}}</text>
-        <text class="name-on" ink:if="{{item.sel}}">{{item.name}}</text>
-        <text class="name-off" ink:if="{{item.off}}">{{item.name}}</text>
-        <text class="dur-on" ink:if="{{item.sel}}">{{item.value}}</text>
-        <text class="dur-off" ink:if="{{item.off}}">{{item.value}}</text>
+      <view ink:for="{{rows}}" ink:key="id" class="cell">
+        <view class="gap" style="height: {{item.mt}}px"></view>
+        <view class="row" style="height: {{item.h}}px; color: {{item.color}}" data-i="{{item.i}}" bindtap="tapRow">
+          <view class="band" style="height: {{item.h}}px; background-color: {{item.bandColor}}" ink:if="{{item.hasBand}}"></view>
+          <view class="bar-l" ink:if="{{item.bar}}"></view>
+          <view class="pad"></view>
+          <text class="ic" style="font-size: {{item.is}}px">{{item.icon}}</text>
+          <view class="sp"></view>
+          <text class="tx" style="font-size: {{item.fs}}px; line-height: {{item.lh}}px; width: {{item.tw}}px">{{item.text}}</text>
+          <view class="mt" style="width: {{item.mw}}px" ink:if="{{item.hasMeta}}">
+            <text class="mx" style="font-size: {{item.ms}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
+          </view>
+          <view class="pad"></view>
+        </view>
       </view>
     </view>
 
-    <text class="hint" ink:if="{{showHint}}">向前滑选择 · 单击进入 · 双击退出</text>
+    <!-- 详情块：这一层下面的每个动作，只给人看、不能选中（小陈 2026-12-08：字要小，是详情，别抢上面选项的注意力） -->
+<!--INFO-->
+    <view class="gap" style="height: {{blockGap}}px" ink:if="{{hasInfo}}"></view>
+    <view class="gap" style="height: 4px" ink:if="{{hasInfo}}"></view>
+    <view class="info" ink:if="{{hasInfo}}">
+      <view ink:for="{{info}}" ink:key="i" class="fact">
+        <view class="fact-row">
+          <text class="fact-t">{{item.text}}</text>
+          <text class="fact-m">{{item.meta}}</text>
+        </view>
+        <view class="fact-line"></view>
+      </view>
+    </view>
+    <view class="gap" style="height: 4px" ink:if="{{hasInfo}}"></view>
+<!--/INFO-->
+<!--PREFOOT-->
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapF}}px"></view>
+
+    <text class="foot">{{hint}}</text>
   </view>
 </page>
 
 <style>
-/* 眼镜端的视觉语言，所有页面通用：
-   三档亮度：当前内容全亮；标题和位置指示六成；其余内容和提示三成五。
-   三档字号：主要内容 24，次要内容 20，标签和提示 14。行高 50。左右留白 24。没有框，没有线。 */
-/* 平台事实（2026-12-02 模拟器实测）：竖排的弹性容器默认把子元素「按内容收缩、水平居中」，不是网页的撑满。
-   所以每个竖排容器都显式写 align-items: stretch，每个该占满一行的元素都显式写 width: 100%。
-   横向尺寸一律用 rpx（平台文档：屏幕宽 = 480rpx）。单色绿眼镜上 1rpx 就是 1px；全彩眼镜只有 448 宽，横向会自动缩到 93%，不会溢出。
-   字号和纵向尺寸用 px。 */
-.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; padding: 20px 24rpx 16px; box-sizing: border-box; background: #000; color: #40FF5E; }
-.hdr { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; width: 100%; }
-.title { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-/* 右上角：位置指示，加上列表比一屏长时的翻页（手机点，眼镜用滑动）。写法和 AI 排课页一样 */
-.acts { display: flex; flex-direction: row; align-items: baseline; }
-.pos { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-.tap { display: block; margin-left: 16rpx; padding: 3px 0; font-size: 22px; line-height: 20px; opacity: 0.6; }
-/* 列表在标题和提示之间垂直居中。一屏最多 5 行 = 250，眼镜高 352 去掉上下留白放得下，所以不用滚动；更长的列表开一个小窗 */
-.list { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
-.row { display: flex; flex-direction: row; align-items: center; width: 100%; height: 50px; }
-.mark { display: block; width: 34rpx; font-size: 20px; line-height: 50px; }
-/* 两栏：名字占剩下的宽度，时长固定宽度靠右。两栏宽度都写死，不依赖平台的伸展行为。菜单行没有时长，右栏是空的 */
-.name-on { display: block; flex: 1; width: 250rpx; font-size: 24px; line-height: 50px; font-weight: bold; }
-.name-off { display: block; flex: 1; width: 250rpx; font-size: 24px; line-height: 50px; opacity: 0.35; }
-.dur-on { display: block; width: 148rpx; text-align: right; font-size: 20px; line-height: 50px; }
-.dur-off { display: block; width: 148rpx; text-align: right; font-size: 20px; line-height: 50px; opacity: 0.35; }
-.hint { display: block; width: 100%; font-size: 14px; line-height: 20px; opacity: 0.35; margin-top: 8px; }
+/* 列表页的视觉语言，照 HTML 原型在 480 × 352 上量的尺寸（2026-12-09）。首页、训练记录、AI 排课、排课页、动作库共用这一套写法。
+   颜色：亮 #40FF5E、灰 #8FC397、更淡的提示 #72A47A、亮底上的深字 #002008；选中的底 #112514、主操作的底 #0E2811。
+   平台事实（真实运行时里试过的，2026-12-09）：
+   - 尺寸都用 px（官方定义：画布宽度变化时 px 会自动缩放；rpx 是屏幕宽的 1/750，不是 1/480）；高度都给整数。
+   - 颜色和字号写在行的内联样式里，会继承给里面的图标和文字；高度 100% 的竖条和底色层能撑满一行。
+   - 竖排容器要写 align-items: stretch 才撑满；内容只要比一屏高出一点，第一块留白就会被压扁，所以每块都写 flex-shrink: 0。 */
+.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; box-sizing: border-box; padding: 15px 19px 13px; background-color: #000; }
+.bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
+/* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
+.tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
+.acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
+.pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
+.tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */
+.gap { display: block; width: 100%; flex-shrink: 0; }
+.hero { display: flex; flex-direction: column; align-items: flex-start; width: 100%; flex-shrink: 0; }
+.name { display: block; width: 100%; font-weight: bold; color: #40FF5E; }
+.context { display: block; width: 100%; font-size: 13px; line-height: 20px; color: #8FC397; }
+.list { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.cell { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+/* 一行：左边 2（选中的亮竖条）+ 留白 7 + 图标 22 + 间隔 9 + 名字 + 右栏 + 留白 7 = 442，正好是去掉左右留白的宽度 */
+.row { position: relative; display: flex; flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; }
+.band { position: absolute; left: 2px; top: 0; width: 440px; }
+.bar-l, .pad, .sp { display: block; height: 100%; flex-shrink: 0; }
+.bar-l { width: 2px; background-color: #40FF5E; }
+.pad { width: 7px; }
+.sp { width: 9px; }
+.ic { display: block; width: 22px; flex-shrink: 0; font-family: 'Rokidgym Icons'; line-height: 18px; text-align: center; }
+.tx { display: block; flex-shrink: 0; font-weight: bold; white-space: nowrap; overflow: hidden; }   /* 行高按字号内联给（小于字号会把字裁掉） */
+.mt { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; height: 100%; flex-shrink: 0; }
+.mx { display: block; width: 100%; line-height: 18px; text-align: right; }
+/* 详情块（选项下面只给人看的每个动作）：一行名字 + 右栏，下面一根细线 */
+.info { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.fact { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.fact-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.fact-t, .fact-m { display: block; font-size: 13px; line-height: 28px; color: #8FC397; flex-shrink: 0; }
+.fact-m { text-align: right; }
+.fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
+.foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
 </style>

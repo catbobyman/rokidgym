@@ -28,6 +28,7 @@ def png_size(path):
 
 
 CELL = 200                                                                # 素材一帧的原始尺寸；页面上元素也这么大
+SMALL = 110                                                               # 动作库的动作详情里的小人这么大（一屏放不下 200）
 FRAMES = 32                                                               # 图都是 32 帧单行
 for m in moves:
     for k in ("name", "part", "level", "cue", "type"):
@@ -68,14 +69,20 @@ with open(os.path.join(root, "data", "moves.js"), "w", encoding="utf-8", newline
     f.write("\n".join(L) + "\n")
 
 # 2) 页面 <style> 里标记区间的动画 CSS（运行时不支持 CSS 变量，数值必须写死）。跟练页和动作库页都要这段。
-#    元素尺寸必须等于一帧的原始尺寸（200）：这里只用 background-position 逐帧挪，元素比帧小的话每一步会错位，画面会抖。
+#    动画只靠 background-position 逐帧挪：元素多大，就把整张雪碧图连帧一起缩到多大（background-size 写在页面自己的 .sprite 里），
+#    每一步正好挪一个帧宽，所以不会错位。sprite-<周期> 是原始尺寸 200 的；sprite-<代号>-<周期> 是各页缩小版的。
+#    跟练页的小人 190（原型里是 200 的 0.95）；动作库的动作详情 110（一屏放不下 200，照原型窄屏时的数）。
+SIZES = {"train": ("m", 190), "library": ("s", SMALL)}
 cycles = sorted({m["cycleMs"] for m in moves if m.get("sprite")})
 css_done = []
 for page in ("train", "library"):
+    tag, size = SIZES[page]
     css = ["/* SPRITE-CSS-BEGIN */", ".sprite.hidden { display: none; }"]
     for c in cycles:
         css.append(".sprite-%d { width: %dpx; height: %dpx; animation: play-%d %dms steps(%d) infinite; }" % (c, CELL, CELL, c, c, FRAMES))
         css.append("@keyframes play-%d { from { background-position: 0 0; } to { background-position: -%dpx 0; } }" % (c, CELL * FRAMES))
+        css.append(".sprite-%s-%d { animation: play-%s-%d %dms steps(%d) infinite; }" % (tag, c, tag, c, c, FRAMES))
+        css.append("@keyframes play-%s-%d { from { background-position: 0 0; } to { background-position: -%dpx 0; } }" % (tag, c, size * FRAMES))
     css.append("/* SPRITE-CSS-END */")
     pp = os.path.join(root, "pages", page, "index.ink")
     B, E = "/* SPRITE-CSS-BEGIN */", "/* SPRITE-CSS-END */"

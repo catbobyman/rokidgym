@@ -45,14 +45,15 @@ console.assert(ez.filter(e => e.type === 'announce').length <= 1, '补算只播�
 
 // ---- 跟练页的三个操作（页面和测试用同一份决策）：单击 = 暂停/继续，向前滑 = 跳过，向后滑 = 倒退，双击 = 退出 ----
 const W = { phase: 'work', paused: false }, R = { phase: 'rest', paused: false };
-console.assert(trainKey(W, 'Enter') === 'toggle' && trainKey(R, 'Enter') === 'toggle', '单击在任何时候都是暂停，休息时也是');
-console.assert(trainKey({ phase: 'work', paused: true }, 'Enter') === 'toggle' && trainKey({ phase: 'rest', paused: true }, 'Enter') === 'toggle', '暂停中单击 = 继续');
+console.assert(trainKey(W, 'Enter') === 'toggle' && trainKey(R, 'Enter') === 'skip', '训练中单击 = 暂停；休息里单击 = 结束休息（照原型：单击做的是亮框的那个按钮）');
+console.assert(trainKey({ phase: 'work', paused: true }, 'Enter') === 'toggle', '暂停中单击 = 继续');
 console.assert(trainKey(W, 'ArrowUp') === 'skip' && trainKey(R, 'ArrowUp') === 'skip', '向前滑 = 跳过（训练中跳过这一组，休息中跳过休息）');
 console.assert(trainKey(W, 'ArrowDown') === 'back' && trainKey(R, 'ArrowDown') === 'back', '向后滑 = 倒退');
 console.assert(trainKey(W, 'Backspace') === 'exit' && trainKey(R, 'Backspace') === 'exit', '双击 = 退出');
-console.assert(trainKey({ phase: 'work', paused: true }, 'ArrowUp') === null && trainKey({ phase: 'rest', paused: true }, 'ArrowDown') === null, '暂停中滑动不响应');
-console.assert(trainKey({ phase: 'done', done: true, paused: false }, 'Enter') === 'exit', '完成后单击 = 返回');
-console.assert(trainKey({ phase: 'done', done: true, paused: false }, 'ArrowUp') === null && trainKey({ phase: 'done', done: true, paused: false }, 'ArrowDown') === null, '完成后滑动不响应');
+console.assert(trainKey({ phase: 'work', paused: true }, 'ArrowUp') === null && trainKey({ phase: 'work', paused: true }, 'ArrowDown') === null && trainKey({ phase: 'work', paused: true }, 'Backspace') === null, '暂停中只认单击，滑动和双击都不响应');
+const D = { phase: 'done', done: true, paused: false };
+console.assert(trainKey(D, 'Enter') === 'exit' && trainKey(D, 'Enter', 1) === 'history', '练完：单击进选中的那行（完成 / 查看记录）');
+console.assert(trainKey(D, 'ArrowUp') === 'next' && trainKey(D, 'ArrowDown') === 'prev' && trainKey(D, 'Backspace') === 'exit', '练完：前后滑在两行之间换，双击 = 完成');
 for (const k of ['ArrowLeft', 'ArrowRight', 'Whatever']) console.assert(trainKey(W, k) === null, '跟练页不处理的键: ' + k);
 
 // ---- 跳过休息 ----
@@ -179,6 +180,27 @@ for (let i = 0; i < 12 && sb.state.block === 0; i++) { tsb += 1000; sb.tick(tsb)
 console.assert(sb.state.block === 1 && sb.state.phase === 'work', '正在做右边: ' + JSON.stringify([sb.state.block, sb.state.phase]));
 const esb = sb.back(tsb);
 console.assert(sb.state.block === 0 && sb.state.set === 2 && esb[0].text === '第2组，左边A，3秒。a1', '做右边时向后滑：回到左边的最后一组: ' + JSON.stringify(esb));
+
+// ---- 准备倒计时（开练前先数 3 秒，2026-12-08 照 HTML 原型加的）：这几秒不念口令、不算训练用时、不留记录；只认双击 = 取消开练 ----
+const sr = createSession(plan, { moves: MOVES, readySec: 3 });
+console.assert(sr.state.phase === 'ready' && sr.snapshot().remain === 3, '给了 readySec：一开始在准备倒计时，从 3 开始');
+let er = sr.start();
+let tr = Date.now();
+console.assert(er.length === 0, '准备时不念口令');
+console.assert(trainKey(sr.state, 'Enter') === null && trainKey(sr.state, 'ArrowUp') === null && trainKey(sr.state, 'Backspace') === 'exit', '准备时只认双击 = 取消开练');
+console.assert(sr.pause().length === 0 && sr.skip(tr).length === 0 && sr.back(tr).length === 0 && sr.state.phase === 'ready', '准备时暂停、跳过、倒退都不起作用');
+tr += 1000; er.push(...sr.tick(tr));
+console.assert(sr.state.phase === 'ready' && sr.snapshot().remain === 2 && er.length === 0, '数到 2，还是没有口令');
+tr += 1000; sr.tick(tr);
+tr += 1000; er.push(...sr.tick(tr));
+console.assert(sr.state.phase === 'work' && er.length === 1 && er[0].text === '第1组，A，3秒。a1' && sr.snapshot().remain === 3, '数完才开始第一组，这时候才念口令: ' + er.map((e) => e.text).join());
+console.assert(sr.outcome().seconds === 0 && sr.outcome().any === false, '准备的 3 秒不算训练用时，也没有记录');
+tr += 5000; sr.tick(tr);                                               // 第一组 3 秒做完 + 休息 2 秒 → 第 2 组刚开始（正在做的那一组在结局里记成未做满）
+console.assert(sr.state.phase === 'work' && sr.state.set === 2 && sr.outcome().seconds === 5 && sr.outcome().results[0] === 'fp', '数完以后时间照常算，准备那 3 秒没算进去');
+// 准备时被切走，回来一次把欠的时间结清：准备数完直接接着做第一组
+const sc = createSession(plan, { moves: MOVES, readySec: 3 });
+sc.start(); let tc = Date.now(); tc += 4000; const ec = sc.tick(tc);
+console.assert(sc.state.phase === 'work' && sc.snapshot().remain === 2 && sc.outcome().seconds === 1 && ec.filter((e) => e.type === 'announce').length === 1, '切走 4 秒回来：准备 3 秒数完，第一组已经做了 1 秒，口令只留最后一条');
 
 // 放最后：中途打印「全过」的话，后面再有断言失败就自相矛盾
 console.done('session.test.js');

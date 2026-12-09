@@ -1,4 +1,4 @@
-// 手动排课：草稿、菜单、数值边界和保存。不碰平台。
+// 手动排课：草稿、每一层显示什么、数值边界和保存。不碰平台。
 import { MOVES } from '../data/moves.js';
 import { blocksOf, LEVEL_RULE } from './builtin-plans.js';
 import { createMenu, menuAction } from './menu.js';
@@ -9,7 +9,8 @@ const MAX = { sets: 10, workSec: 120, restSec: 90 };
 
 const LABEL = { sets: '组数', workSec: '单组时长', restSec: '组间休息' };
 const unit = (field) => field === 'sets' ? '组' : '秒';
-const blockName = (b) => MOVES[b.slug].name + (b.side === 'l' ? ' · 左' : b.side === 'r' ? ' · 右' : '');
+// 一段的名字：动作库里的名字加左右；动作已经不在动作库的（训练记录里可能留着）用记录里存的名字
+const blockName = (b) => (MOVES[b.slug] ? MOVES[b.slug].name : b.name || b.slug) + (b.side === 'l' ? ' · 左' : b.side === 'r' ? ' · 右' : '');
 
 export function stepValue(field, value, direction) {
   return Math.min(MAX[field], Math.max(MIN[field], value + direction * STEP[field]));
@@ -18,6 +19,7 @@ export function stepValue(field, value, direction) {
 export const editValue = (field, value) => `${value} ${unit(field)}`;
 export const fieldLabel = (field) => LABEL[field];
 
+// 按键决策。正在调数值时：前后滑是加减，双击是取消；其余时候和别的列表页一样（menu.js 的 menuAction）
 export function draftKey(code, path, editing) {
   if (code === 'Backspace') return editing ? 'cancel' : 'back';
   const action = menuAction(code, path);
@@ -25,11 +27,20 @@ export function draftKey(code, path, editing) {
   return action === 'next' ? 'more' : action === 'prev' ? 'less' : action;
 }
 
+// 一到九十九的中文数字：方案一、方案十二
+export function chineseNumber(n) {
+  const digits = '零一二三四五六七八九';
+  if (n < 10) return digits[n];
+  if (n < 20) return '十' + (n % 10 ? digits[n % 10] : '');
+  return chineseNumber(Math.floor(n / 10)) + '十' + (n % 10 ? digits[n % 10] : '');
+}
+
+// 新草稿默认叫「方案一」「方案二」……（2026-12-08 小陈定的），跳过已经用过的名字和标识
 export function manualDraft(plan, saved = []) {
   if (plan) return { ...plan, blocks: plan.blocks.map((b) => ({ ...b })) };
   let n = 1;
-  while (saved.some((p) => p.id === `manual-${n}` || p.name === `个人方案 ${n}`)) n++;
-  return { id: `manual-${n}`, name: `个人方案 ${n}`, blocks: [] };
+  while (saved.some((p) => p.id === `manual-${n}` || p.name === `方案${chineseNumber(n)}`)) n++;
+  return { id: `manual-${n}`, name: `方案${chineseNumber(n)}`, blocks: [] };
 }
 
 export function toggleDraftMove(draft, slug) {
@@ -40,38 +51,62 @@ export function toggleDraftMove(draft, slug) {
   }
 }
 
-export function draftDuration({ blocks }) {
-  const seconds = blocks.reduce((sum, b, i) => sum + b.sets * (b.workSec + b.restSec) - (i === blocks.length - 1 ? b.restSec : 0), 0);
-  return seconds >= 60 ? `${Math.floor(seconds / 60)} 分${seconds % 60 ? ` ${seconds % 60} 秒` : ''}` : `${seconds} 秒`;
+// 整套节奏的三个档（小陈在 HTML 原型里定的）：名字、每个动作几组、单组做几秒、组间休几秒
+export const RHYTHMS = [['轻量', 2, 20, 10], ['标准', 2, 30, 15], ['进阶', 3, 40, 20]];
+
+// 把一档节奏用到整套草稿上：每个动作都改成这档的组数、时长、休息。单侧的动作左右两段平分组数（和排进方案时一样），时长不变多
+export function applyRhythm(draft, rhythm) {
+  const [, sets, workSec, restSec] = rhythm;
+  const slugs = [];
+  draft.blocks.forEach((b) => { if (slugs.indexOf(b.slug) < 0) slugs.push(b.slug); });
+  draft.blocks = slugs.reduce((all, slug) => all.concat(blocksOf(slug, sets, workSec, restSec)), []);
 }
 
-export function draftSummary(draft) {
-  const sets = draft.blocks.reduce((sum, b) => sum + b.sets, 0);
-  return `${sets} 组 · ${draftDuration(draft)}`;
+// 一套方案练下来多少秒：每段「组数 ×（单组时长 + 休息）」，最后一段不算休息
+export const planSeconds = (plan) => plan.blocks.reduce((sum, b, i) => sum + b.sets * (b.workSec + b.restSec) - (i === plan.blocks.length - 1 ? b.restSec : 0), 0);
+export const mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+// 方案名下面那一行：「3 个动作 · 6 组 · 04:15」。动作数按不同的动作算（单侧的左右算一个），组数左右都算
+export const planSummary = (plan) => `${new Set(plan.blocks.map((b) => b.slug)).size} 个动作 · ${plan.blocks.reduce((a, b) => a + b.sets, 0)} 组 · ${mmss(planSeconds(plan))}`;
+// 方案里的每一段一行，只给人看（没有 next 也没有 go，点了没反应）：「弓步压腿 · 左 | 1组 · 20秒 / 休 10秒」
+export const planRows = (plan) => plan.blocks.map((b, i) => ({ id: `info-${i}`, name: blockName(b), value: `${b.sets}组 · ${b.workSec}秒 / 休 ${b.restSec}秒` }));
+
+// 排课页（编辑方案）每一层显示什么。path 是一路选中的行的 id。
+//   []                    编辑方案：每个动作一行（单击调它的数值），下面是 选动作 / 整套节奏 / 保存方案（有动作时）或 删除方案（存过的空方案）
+//   ['move-0']            调这个动作的数值：组数 / 单组时长 / 组间休息。adjusting 是正在调的那一项 { index, field, value }
+//   ['rhythm']            整套节奏：三个档
+//   ['rhythm', 'apply-标准']  应用这档节奏？（应用到草稿 / 取消）
+//   ['remove']            删除这套方案？（取消 / 确认删除）
+// 一行：next 进下一层；pick 是数值行（页面开始调或确认）；go 是交给页面去做的事（library 去选动作、apply、save、remove、back）
+// 字、图标、右栏、提示都照 HTML 原型；编辑方案那一层行高 33、主操作 34、右栏不设宽度上限，也是原型里的数。
+const EDIT = { rowH: 33, mainH: 34, metaW: 150 };
+export function draftLevel(path, draft, saved, adjusting) {
+  const [a, b] = path;
+  const index = Number(String(a || '').slice(5));
+  const edit = () => ({ ...EDIT, tag: '自己排', title: draft.name, context: planSummary(draft), hint: '单击动作改数值 · 双击返回，不自动保存', rows: [
+    ...draft.blocks.map((x, i) => ({ id: `move-${i}`, icon: 'pencil-simple', name: blockName(x), value: `${x.sets}组 · ${x.workSec}秒 · 休${x.restSec}秒`, next: [`move-${i}`] })),
+    { id: 'add', icon: 'barbell', name: '选动作', value: `${new Set(draft.blocks.map((x) => x.slug)).size} 个已选`, go: 'library' },
+    { id: 'rhythm', icon: 'timer', name: '整套节奏', next: ['rhythm'] },
+    // 原型里还有「语音改名」，项目里没有语音识别，没做；方案存过又把动作删光了，这里换成「删除方案」
+    ...(draft.blocks.length ? [{ id: 'save', icon: 'check', name: '保存方案', main: true, go: 'save' }] : saved ? [{ id: 'remove', icon: 'x', name: '删除方案', next: ['remove'] }] : []),
+  ] });
+  if (a === undefined) return edit();
+  // 先看深的层，再看浅的（不然 ['rhythm', 'apply-标准'] 会被「整套节奏那一层」接住）
+  const rhythm = RHYTHMS.filter((r) => r[0] === String(b || '').slice(6))[0];
+  if (String(b || '').slice(0, 6) === 'apply-' && rhythm) return { tag: 'Rokidgym', title: `应用${rhythm[0]}节奏？`, context: '改本套的组数、训练和休息', rows: [
+    { id: 'do', icon: 'check', name: '应用到草稿', main: true, go: 'apply', rhythm }, { id: 'cancel', icon: 'x', name: '取消', go: 'back' } ] };
+  if (a === 'rhythm') return { tag: '自己排', title: '整套节奏', context: '应用前会确认是否覆盖', rows: RHYTHMS.map(([name, sets, workSec]) => ({ id: name, icon: 'timer', name, value: `${sets}组 / ${workSec}秒`, next: ['rhythm', 'apply-' + name] })) };
+  if (a === 'remove') return { tag: '自己排', title: '删除这套方案？', rows: [{ id: 'no', icon: 'x', name: '取消', go: 'back' }, { id: 'yes', icon: 'check', name: '删除', go: 'remove' }] };
+  const block = draft.blocks[index];
+  if (a.slice(0, 5) !== 'move-' || !block) return edit();
+  return { tag: '自己排 / 调动作', title: blockName(block), hint: adjusting ? '前后滑加减 · 单击确认 · 双击取消' : '单击数字开始调整 · 双击回方案', rows: FIELDS.map((field) => {
+    const on = !!adjusting && adjusting.field === field;
+    return { id: field, icon: 'pencil-simple', name: LABEL[field], value: on ? `‹ ${adjusting.value} ${unit(field)} ›` : editValue(field, block[field]), pick: { index, field }, hot: on };
+  }) };
 }
 
-export function draftMenu(draft, saved) {
-  return createMenu((path) => {
-    if (path[0] === 'remove') return { title: '删除此方案？', rows: [
-      { id: 'cancel', name: '取消', go: 'back' }, { id: 'remove', name: '确认删除', go: 'save' },
-    ] };
-    if (path.length) {
-      const index = Number(path[0].slice(5));
-      const b = draft.blocks[index];
-      return { title: blockName(b), rows: FIELDS.map((field) => ({
-        id: field, name: LABEL[field], value: editValue(field, b[field]), pick: { index, field },
-      })) };
-    }
-    return { title: draft.name, rows: [
-      ...draft.blocks.map((b, i) => ({ id: `move-${i}`, name: blockName(b), value: `${b.sets}组 ${b.workSec}秒 / ${b.restSec}休`, next: [`move-${i}`] })),
-      { id: 'add', name: '添加动作', go: 'library' },
-      ...(draft.blocks.length ? [{ id: 'train', name: '开练', go: 'train' }, { id: 'save', name: '保存', go: 'save' }]
-        : saved ? [{ id: 'remove', name: '删除方案', next: ['remove'] }] : []),
-    ] };
-  });
-}
+export const createDraftMenu = (getLevel) => createMenu(getLevel);
 
-// 一套方案练下来大约几分钟：按组数和时长算，四舍五入到整分钟，至少 1 分钟
+// 一套方案练下来大约几分钟：按组数和时长算，四舍五入到整分钟，至少 1 分钟（排课器和偏好记忆用）
 export function planMinutes(plan) {
   const sec = plan.blocks.reduce((a, b) => a + b.sets * (b.workSec + b.restSec), 0);
   return Math.max(1, Math.round(sec / 60));

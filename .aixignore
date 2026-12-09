@@ -1,0 +1,9 @@
+# 打包时不需要带上的目录（Studio 的 AIX 打包和 aix pack 都认这个文件）：
+# 版本库本身、命令行工具的本机状态、开发过程的票和文档、测试、出图工具。
+# 页面运行只用 app.js / app.json / AGENTS.md / assets / data / pages / platform / rules。
+/.git/
+/.aix/
+/.scratch/
+/tests/
+/tools/
+/docs/

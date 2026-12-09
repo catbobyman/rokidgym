@@ -5,187 +5,366 @@
 </script>
 
 <script setup>
-import { catalog, createLibraryMenu, createMovePicker, libraryDetail, libraryKey } from '../../rules/library.js';
+import { catalog, createPickerState, DETAIL, moveDetail, pickerView, pickerKey, pickerMoves, pickerPage } from '../../rules/library.js';
 import { MOVES } from '../../data/moves.js';
-import { menuView } from '../../rules/menu.js';
+import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
 
-// 动作库页：两层列表（类别 → 动作），进了动作是详情：小人加名字。每一层显示什么、详情显示什么在 rules/library.js，列表的机制在 rules/menu.js。
-// 数据是动作库 data/moves.js，只放已经有动画的（hasSprite）。
-// 眼镜：向前滑选行、单击进入；详情里向前滑下一个动作、向后滑上一个（同一类里绕着走），单击暂停 / 继续，双击回上一层；
-//       第一层双击不拦，交给系统（回首页）。手机：点哪行进哪行，一屏放不下时点标题右边的 ‹ › 翻页（同首页）；
-//       详情里点「上一个」「下一个」「暂停」「返回」，点小人也暂停。
-// 模板里只看开关（showList / item.sel / 各种样式名），不做比较、不取反：运行时支不支持比较没人验证过。
-// 小人、名字、操作行的节点一直放着，用样式开关（stageCls / detailCls / navCls）：靠 ink:if 进详情才创建的话，眼镜上会黑屏。
-// 动画：数据里给出样式名（按一轮多长命名的 sprite-2400 这类，在下面的样式里）和图片地址；暂停时不给样式名，小人就停在第一帧。
+// 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
+// 不用先进入分类；名称是一屏 5 行的列表，视图是一屏 3 × 2 张的图墙；最下面是数量和 上一页 / 下一页 / 完成。
+// 两个来路：从「方案与动作 → 动作库」进来只是看（详情里只有返回动作列表）；从排课页「自己排 → 选动作」进来手里有草稿，
+// 详情里能加入方案 / 移出方案，选完（或双击）回排课页。单击动作进详情。
+// 眼镜：前后滑移动焦点，单击进入，双击回上一层或离开。第一个动作再向后滑、最后一个再向前滑，焦点去顶部的导航。
+// 手机：点行、点卡片、点顶部的小标签（两种看法 / 各类别 / 翻页 / 完成）。
+// 节点一直放着、用样式开关切换（靠 ink:if 进了画面才创建的话，眼镜上会黑屏——2026-12-04 小陈遇到过）。
 export default {
-  data: { title: '动作库', pos: '', rows: [], showList: true, inDetail: false, prev: false, next: false,
-    stageCls: 'stage hidden', detailCls: 'detail hidden', navCls: 'nav hidden', name: '', meta: '', toggleText: '暂停', spriteCls: 'sprite hidden', spriteStyle: '', picking: false, listHint: '' },
+  data: { title: '动作库', padCls: 'root tight', pickerCls: 'picker', detailCls: 'detail hidden',
+    tabs: [], filters: [], pagePrev: {}, pageNext: {}, done: {}, bodyT: 0, bodyB: 0, count: '',
+    gridCls: 'grid hidden', plistCls: 'plist',
+    c1: { cls: 'card hidden' }, c2: { cls: 'card hidden' }, c3: { cls: 'card hidden' }, c4: { cls: 'card hidden' }, c5: { cls: 'card hidden' }, c6: { cls: 'card hidden' },
+    name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, blockGap: 8, prev: false, next: false, hint: '',
+    cue: '', spriteCls: 'sprite hidden', spriteStyle: '' },
 
   onLoad(query = {}) {
-    this.list = catalog(MOVES);
-    this.draft = query.pick === '1' ? currentDraft() : null;
-    this.menu = this.draft ? createMovePicker(this.list, this.draft) : createLibraryMenu(this.list);
-    this.still = false;                                               // 详情里小人是不是停着
+    this.list = catalog(MOVES);                                      // 数据是动作库 data/moves.js，只放已经有动画的（hasSprite）
+    this.picking = query.pick === '1';                               // 从排课页「选动作」进来：手里有草稿
+    this.draft = this.picking ? currentDraft() : null;
+    this.p = createPickerState();
+    this.demo = undefined;                                           // 详情里看的是哪个动作（列表里的标识）
+    this.right = false;                                              // 详情里看的是不是另一边的示范
   },
-  onShow() { this.refresh(); },
+  onShow() { this.draw(); },
 
-  // 在列表里：这一层显示什么；在动作详情里：这个动作的动画和名字
-  refresh() {
-    const menu = this.menu;
-    if (menu.path().length === 2) {
-      this.setData(Object.assign({ inDetail: true, showList: false, prev: false, next: false, stageCls: 'stage', detailCls: 'detail', navCls: 'nav', title: '动作库', pos: '', rows: [] },
-        libraryDetail(menu.path()[1], this.list, this.still)));
+  inDetail() { return this.demo !== undefined; },
+  count() { return pickerMoves(this.p, this.list).length; },
+
+  // 两个画面显示哪一个、显示什么
+  draw() {
+    if (this.inDetail()) {
+      const m = this.list.filter((x) => x.id === this.demo)[0];
+      const d = moveDetail(this.demo, this.list, this.picking, !!this.picking && this.draft.blocks.some((b) => b.slug === m.slug), this.right);
+      this.detailMenu.select(this.detailMenu.sel());
+      this.setData(Object.assign({ pickerCls: 'picker hidden', detailCls: 'detail' },
+        screenView(Object.assign({}, d, { hint: DETAIL.hint, pad: DETAIL.pad, gap: DETAIL.gap }), this.detailMenu.sel(), true),
+        { cue: d.cue, spriteCls: d.spriteCls, spriteStyle: d.spriteStyle }));
       return;
     }
-    menu.select(menu.sel());                        // 行变少时，把选中拉回范围内
-    const picking = !!this.draft;
-    const listHint = picking && menu.path().length ? '滑动选行 · 单击加入或移除 · 双击回分类' : '向前滑选择 · 单击进入 · 双击返回';
-    this.setData(Object.assign({ inDetail: false, showList: true, stageCls: 'stage hidden', detailCls: 'detail hidden', navCls: 'nav hidden', picking, listHint }, menuView(menu.level(), menu.sel(), false)));
+    const v = pickerView(this.p, this.list, this.draft, this.picking);
+    this.setData(Object.assign({ pickerCls: 'picker', detailCls: 'detail hidden', title: this.picking ? '选动作' : '动作库',
+      grid: v.grid, list: v.list, gridCls: v.grid ? 'grid' : 'grid hidden', plistCls: v.list ? 'plist' : 'plist hidden' },
+      { tabs: v.tabs, filters: v.filters, pagePrev: v.pagePrev, pageNext: v.pageNext, done: v.done, bodyT: v.bodyT, bodyB: v.bodyB, count: v.count, rows: v.rows },
+      { c1: v.c1, c2: v.c2, c3: v.c3, c4: v.c4, c5: v.c5, c6: v.c6 }));
   },
 
-  // 进入选中的那一行：在列表里 = 进下一层；在详情里 = 暂停 / 继续
-  enter() {
-    if (this.menu.path().length === 2) { this.still = !this.still; this.refresh(); return; }
-    const row = this.menu.row();
-    if (this.draft && row && row.pick) toggleDraftMove(this.draft, row.pick.slug);
-    else this.menu.enter();
-    this.refresh();
+  openDetail(id) {
+    this.demo = id;
+    this.right = false;
+    this.detailMenu = createMenu(() => ({ rows: moveDetail(this.demo, this.list, this.picking, false, this.right).rows }));
+    this.draw();
   },
-
-  // 向前（d = 1）/ 向后（d = -1）：在列表里 = 移动选中；在详情里 = 同一类里的下一个 / 上一个动作（到头绕回来）
-  step(d) {
-    const menu = this.menu;
-    if (menu.path().length !== 2) { menu.move(d); this.refresh(); return; }
-    menu.back();                                     // 回到这一类的列表，选中还停在刚才看的那个动作上
-    menu.move(d);
-    menu.enter();
-    this.still = false;
-    this.refresh();
+  // 详情里：加入或移出方案（只有从排课页进来时才有这一行）、换另一边的示范、返回动作列表
+  enterDetail() {
+    const res = this.detailMenu.enter();
+    if (!res) return;
+    if (res.go === 'toggle' && this.picking) toggleDraftMove(this.draft, String(this.demo).split(':')[0]);   // 单侧的动作按动作选，进草稿时拆成左右两段
+    else if (res.go === 'side') this.right = !this.right;
+    else if (res.go === 'back') { this.leaveDetail(); return; }
+    this.draw();
   },
+  leaveDetail() { this.demo = undefined; this.right = false; this.draw(); },
 
-  // 双击：回上一层。第一层没有上一层，交给系统
-  back() {
-    if (this.menu.back()) { this.still = false; this.refresh(); }
-    else if (this.draft) wx.navigateBack();
+  // 手机：点列表里的行、图墙里的卡片、顶部的小标签（两种看法 / 各类别 / 翻页 / 完成）
+  // 行和卡片上的序号是「这一屏的第几个」，要先加上这一屏的第一个是整张列表里的第几个
+  first() { const n = this.p.mode === 'grid' ? 6 : 5; return Math.floor(this.p.focus / n) * n; },
+  pickAt(i) { this.p.focus = i; this.p.zone = 'moves'; return pickerMoves(this.p, this.list)[i]; },
+  tapRow(e) {                                                      // 详情里点行 = 选中它并进去；列表里点行 = 看这个动作
+    const i = Number(e.currentTarget.dataset.i);
+    if (this.inDetail()) { this.detailMenu.select(i); this.enterDetail(); return; }
+    this.openDetail(this.pickAt(this.first() + i).id);
   },
-
-  tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
-  tapNext() { this.step(1); },
-  tapPrev() { this.step(-1); },
-  tapPageNext() { this.menu.page(1); this.refresh(); },              // 手机：标题右边的 › ‹，列表翻一屏（详情里不显示）
-  tapPagePrev() { this.menu.page(-1); this.refresh(); },
-  tapToggle() { this.enter(); },
-  tapSprite() { this.enter(); },
-  tapBack() { this.back(); },
+  tapCard(e) { this.openDetail(this.pickAt(this.first() + Number(e.currentTarget.dataset.n) - 1).id); },
+  tapChip(e) {
+    this.p.nav = Number(e.currentTarget.dataset.i);
+    this.p.zone = 'nav';
+    if (pickerKey(this.p, this.count(), 'Enter') === 'done') wx.navigateBack();
+    else this.draw();
+  },
+  tapPickerPrev() { pickerPage(this.p, this.count(), -1); this.draw(); },
+  tapPickerNext() { pickerPage(this.p, this.count(), 1); this.draw(); },
+  tapDone() { wx.navigateBack(); },
 
   onKeyUp(event) {
-    const act = libraryKey(event.code, this.menu.path(), !!this.draft);
-    if (!act) return;                               // 不处理的键（第一层的双击）不拦，交给系统
+    const code = event.code;
+    if (this.inDetail()) {
+      const act = menuAction(code, ['detail']);                       // 详情只有一层：双击 = 回列表（path 给一项，menuAction 才把双击当成返回）
+      if (!act) return;
+      event.preventDefault();
+      if (act === 'back') this.leaveDetail();
+      else if (act === 'enter') this.enterDetail();
+      else { this.detailMenu.move(act === 'next' ? 1 : -1); this.draw(); }
+      return;
+    }
+    const res = pickerKey(this.p, this.count(), code);
+    if (!res) return;                                                // 不认识的键不拦
     event.preventDefault();
-    if (act === 'enter') { this.enter(); return; }
-    if (act === 'back') { this.back(); return; }
-    this.step(act === 'next' ? 1 : -1);
+    if (res === 'back' || res === 'done') { wx.navigateBack(); return; }   // 双击 / 完成 = 离开这一页
+    if (res !== 'moved') this.openDetail(this.pickAt(res.move).id);
+    this.draw();
   },
 };
 </script>
 
 <page>
-  <view class="root">
-    <view class="hdr">
-      <text class="title">{{title}}</text>
-      <view class="acts">
-        <text class="pos" ink:if="{{showList}}">{{pos}}</text>
-        <text class="pg" ink:if="{{picking}}" bindtap="tapBack">返回</text>
-        <text class="pg" ink:if="{{prev}}" bindtap="tapPagePrev">‹</text>
-        <text class="pg" ink:if="{{next}}" bindtap="tapPageNext">›</text>
+  <view class="{{padCls}}">
+    <view class="{{pickerCls}}">
+      <view class="ptop">
+        <text class="ptitle">{{title}}</text>
+        <view class="chips tabs">
+      <view class="chipbox" ink:for="{{tabs}}" ink:key="i" data-i="{{item.i}}" bindtap="tapChip">
+        <view class="ring" style="border-color: {{item.ring}}">
+          <text class="chip" style="color: {{item.color}}; background-color: {{item.bg}}; border: 1px solid {{item.edge}}; font-weight: {{item.fw}}; opacity: {{item.opacity}}">{{item.text}}</text>
+        </view>
+      </view>
+        </view>
+      </view>
+      <view class="gap" style="height: 2px"></view>
+      <view class="chips filters">
+      <view class="chipbox" ink:for="{{filters}}" ink:key="i" data-i="{{item.i}}" bindtap="tapChip">
+        <view class="ring" style="border-color: {{item.ring}}">
+          <text class="chip" style="color: {{item.color}}; background-color: {{item.bg}}; border: 1px solid {{item.edge}}; font-weight: {{item.fw}}; opacity: {{item.opacity}}">{{item.text}}</text>
+        </view>
+      </view>
+      </view>
+      <view class="gap" style="height: 2px"></view>
+      <view class="gap" style="height: {{bodyT}}px"></view>
+      <view class="{{plistCls}}">
+    <view class="list">
+      <view ink:for="{{rows}}" ink:key="id" class="cell">
+        <view class="gap" style="height: {{item.mt}}px"></view>
+        <view class="row" style="height: {{item.h}}px; color: {{item.color}}" data-i="{{item.i}}" bindtap="tapRow">
+          <view class="band" style="height: {{item.h}}px; background-color: {{item.bandColor}}" ink:if="{{item.hasBand}}"></view>
+          <view class="bar-l" ink:if="{{item.bar}}"></view>
+          <view class="pad"></view>
+          <text class="ic" style="font-size: {{item.is}}px">{{item.icon}}</text>
+          <view class="sp"></view>
+          <text class="tx" style="font-size: {{item.fs}}px; line-height: {{item.lh}}px; width: {{item.tw}}px">{{item.text}}</text>
+          <view class="mt" style="width: {{item.mw}}px" ink:if="{{item.hasMeta}}">
+            <text class="mx" style="font-size: {{item.ms}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
+          </view>
+          <view class="pad"></view>
+        </view>
       </view>
     </view>
 
-    <view class="list" ink:if="{{showList}}">
-      <view ink:for="{{rows}}" ink:key="id" class="row" data-i="{{item.i}}" bindtap="tapRow">
-        <text class="mark">{{item.mark}}</text>
-        <text class="name-on" ink:if="{{item.sel}}">{{item.name}}</text>
-        <text class="name-off" ink:if="{{item.off}}">{{item.name}}</text>
-        <text class="dur-on" ink:if="{{item.sel}}">{{item.value}}</text>
-        <text class="dur-off" ink:if="{{item.off}}">{{item.value}}</text>
+    <!-- 详情块：这一层下面的每个动作，只给人看、不能选中（小陈 2026-12-08：字要小，是详情，别抢上面选项的注意力） -->
       </view>
-    </view>
-
-    <view class="{{stageCls}}">
-      <view class="{{spriteCls}}" style="{{spriteStyle}}" bindtap="tapSprite"></view>
+      <view class="{{gridCls}}">
+        <view class="crow">
+        <view class="{{c1.cls}}" data-n="1" bindtap="tapCard" style="border: 1px solid {{c1.edge}}; background-color: {{c1.bg}}">
+          <view class="card-art"><view class="thumb" style="{{c1.thumb}}"></view></view>
+          <text class="card-name" style="color: {{c1.color}}">{{c1.name}}</text>
+          <view class="card-badge" ink:if="{{c1.chosen}}"><text class="card-badge-text">已选</text></view>
+        </view>
+        <view class="{{c2.cls}}" data-n="2" bindtap="tapCard" style="border: 1px solid {{c2.edge}}; background-color: {{c2.bg}}">
+          <view class="card-art"><view class="thumb" style="{{c2.thumb}}"></view></view>
+          <text class="card-name" style="color: {{c2.color}}">{{c2.name}}</text>
+          <view class="card-badge" ink:if="{{c2.chosen}}"><text class="card-badge-text">已选</text></view>
+        </view>
+        <view class="{{c3.cls}}" data-n="3" bindtap="tapCard" style="border: 1px solid {{c3.edge}}; background-color: {{c3.bg}}">
+          <view class="card-art"><view class="thumb" style="{{c3.thumb}}"></view></view>
+          <text class="card-name" style="color: {{c3.color}}">{{c3.name}}</text>
+          <view class="card-badge" ink:if="{{c3.chosen}}"><text class="card-badge-text">已选</text></view>
+        </view>
+        </view>
+        <view class="gap" style="height: 4px"></view>
+        <view class="crow">
+        <view class="{{c4.cls}}" data-n="4" bindtap="tapCard" style="border: 1px solid {{c4.edge}}; background-color: {{c4.bg}}">
+          <view class="card-art"><view class="thumb" style="{{c4.thumb}}"></view></view>
+          <text class="card-name" style="color: {{c4.color}}">{{c4.name}}</text>
+          <view class="card-badge" ink:if="{{c4.chosen}}"><text class="card-badge-text">已选</text></view>
+        </view>
+        <view class="{{c5.cls}}" data-n="5" bindtap="tapCard" style="border: 1px solid {{c5.edge}}; background-color: {{c5.bg}}">
+          <view class="card-art"><view class="thumb" style="{{c5.thumb}}"></view></view>
+          <text class="card-name" style="color: {{c5.color}}">{{c5.name}}</text>
+          <view class="card-badge" ink:if="{{c5.chosen}}"><text class="card-badge-text">已选</text></view>
+        </view>
+        <view class="{{c6.cls}}" data-n="6" bindtap="tapCard" style="border: 1px solid {{c6.edge}}; background-color: {{c6.bg}}">
+          <view class="card-art"><view class="thumb" style="{{c6.thumb}}"></view></view>
+          <text class="card-name" style="color: {{c6.color}}">{{c6.name}}</text>
+          <view class="card-badge" ink:if="{{c6.chosen}}"><text class="card-badge-text">已选</text></view>
+        </view>
+        </view>
+      </view>
+      <view class="gap" style="height: {{bodyB}}px"></view>
+      <view class="gap" style="height: 2px"></view>
+      <view class="pfoot">
+        <text class="pcount">{{count}}</text>
+        <view class="chips pnav">
+      <view class="chipbox" bindtap="tapPickerPrev">
+        <view class="ring" style="border-color: {{pagePrev.ring}}">
+          <text class="chip" style="color: {{pagePrev.color}}; background-color: {{pagePrev.bg}}; border: 1px solid {{pagePrev.edge}}; font-weight: {{pagePrev.fw}}; opacity: {{pagePrev.opacity}}">上一页</text>
+        </view>
+      </view>
+      <view class="chipbox" bindtap="tapPickerNext">
+        <view class="ring" style="border-color: {{pageNext.ring}}">
+          <text class="chip" style="color: {{pageNext.color}}; background-color: {{pageNext.bg}}; border: 1px solid {{pageNext.edge}}; font-weight: {{pageNext.fw}}; opacity: {{pageNext.opacity}}">下一页</text>
+        </view>
+      </view>
+      <view class="chipbox" bindtap="tapDone">
+        <view class="ring" style="border-color: {{done.ring}}">
+          <text class="chip" style="color: {{done.color}}; background-color: {{done.bg}}; border: 1px solid {{done.edge}}; font-weight: {{done.fw}}; opacity: {{done.opacity}}">完成</text>
+        </view>
+      </view>
+        </view>
+      </view>
     </view>
 
     <view class="{{detailCls}}">
-      <text class="name">{{name}}</text>
-      <text class="meta">{{meta}}</text>
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapT}}px"></view>
+
+    <view class="hero">
+      <text class="name" style="font-size: {{nameSize}}px; line-height: {{nameH}}px">{{name}}</text>
+      <view class="gap" style="height: 4px" ink:if="{{hasContext}}"></view>
+      <text class="context" ink:if="{{hasContext}}">{{context}}</text>
     </view>
 
-    <view class="{{navCls}}">
-      <view class="tap" bindtap="tapPrev"><text class="navtxt">‹ 上一个</text></view>
-      <view class="tap" bindtap="tapToggle"><text class="navtxt">{{toggleText}}</text></view>
-      <view class="tap" bindtap="tapNext"><text class="navtxt">下一个 ›</text></view>
-      <view class="tap" bindtap="tapBack"><text class="navtxt">返回</text></view>
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapB}}px"></view>
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapB}}px"></view>      <view class="artrow"><view class="{{spriteCls}}" style="{{spriteStyle}}"></view></view>
+      <view class="gap" style="height: 8px"></view>
+      <text class="cue">{{cue}}</text>
+      <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="list">
+      <view ink:for="{{rows}}" ink:key="id" class="cell">
+        <view class="gap" style="height: {{item.mt}}px"></view>
+        <view class="row" style="height: {{item.h}}px; color: {{item.color}}" data-i="{{item.i}}" bindtap="tapRow">
+          <view class="band" style="height: {{item.h}}px; background-color: {{item.bandColor}}" ink:if="{{item.hasBand}}"></view>
+          <view class="bar-l" ink:if="{{item.bar}}"></view>
+          <view class="pad"></view>
+          <text class="ic" style="font-size: {{item.is}}px">{{item.icon}}</text>
+          <view class="sp"></view>
+          <text class="tx" style="font-size: {{item.fs}}px; line-height: {{item.lh}}px; width: {{item.tw}}px">{{item.text}}</text>
+          <view class="mt" style="width: {{item.mw}}px" ink:if="{{item.hasMeta}}">
+            <text class="mx" style="font-size: {{item.ms}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
+          </view>
+          <view class="pad"></view>
+        </view>
+      </view>
     </view>
 
-    <text class="hint" ink:if="{{showList}}">{{listHint}}</text>
+    <!-- 详情块：这一层下面的每个动作，只给人看、不能选中（小陈 2026-12-08：字要小，是详情，别抢上面选项的注意力） -->
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapF}}px"></view>
+
+    <text class="foot">{{hint}}</text>
+    </view>
   </view>
 </page>
-
 <style>
-/* 视觉语言和首页一致：三档亮度（当前内容全亮；标题和位置指示六成；其余和提示三成五），左右留白 24，行高 50。
-   平台事实（2026-12-02 模拟器实测）：竖排的弹性容器默认把子元素「按内容收缩、水平居中」，
-   所以每个竖排容器都显式写 align-items，每个该占满一行的元素都显式写 width: 100%。
-   横向尺寸一律用 rpx（屏幕宽 = 480rpx），字号和纵向尺寸用 px。 */
-.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; padding: 20px 24rpx 16px; box-sizing: border-box; background: #000; color: #40FF5E; }
-.hdr { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; width: 100%; }
-.title { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-.acts { display: flex; flex-direction: row; align-items: baseline; }
-.pos { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-.pg { display: block; margin-left: 16rpx; padding: 3px 0; font-size: 22px; line-height: 20px; opacity: 0.6; }   /* 手机的翻页按钮，同首页 */
-/* 列表在标题和提示之间垂直居中，一屏 5 行 */
-.list { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
-.row { display: flex; flex-direction: row; align-items: center; width: 100%; height: 50px; }
-.mark { display: block; width: 34rpx; font-size: 20px; line-height: 50px; }
-/* 两栏：名字占剩下的宽度，右栏（有几个 / 档位）固定宽度靠右。两栏宽度都写死，不依赖平台的伸展行为 */
-.name-on { display: block; flex: 1; width: 250rpx; font-size: 24px; line-height: 50px; font-weight: bold; }
-.name-off { display: block; flex: 1; width: 250rpx; font-size: 24px; line-height: 50px; opacity: 0.35; }
-.dur-on { display: block; width: 148rpx; text-align: right; font-size: 20px; line-height: 50px; }
-.dur-off { display: block; width: 148rpx; text-align: right; font-size: 20px; line-height: 50px; opacity: 0.35; }
-.hint { display: block; width: 100%; font-size: 14px; line-height: 20px; opacity: 0.35; margin-top: 8px; }
-/* 详情：小人居中，下面是名字和「类别 · 档位」，最后一行是操作（手机点这里；眼镜上只是提示）。
-   这三块（stage / detail / nav）的节点一直放着，在列表里用 hidden 关掉、进了详情再打开 —— 不要改成 ink:if 进详情才创建：
-   新建的节点在同一次更新里换图片和样式，眼镜上会黑屏（2026-12-04 小陈在 Rokid 上遇到）。跟练页的小人一直是这么做的 */
-.stage { display: flex; flex-direction: row; justify-content: center; align-items: center; width: 100%; height: 200px; margin-top: 2px; }
-.stage.hidden { display: none; }
-.detail { display: flex; flex-direction: column; align-items: center; width: 100%; }
-.detail.hidden { display: none; }
-.name { display: block; width: 100%; text-align: center; font-size: 24px; line-height: 32px; font-weight: bold; }
-.meta { display: block; width: 100%; text-align: center; font-size: 20px; line-height: 26px; opacity: 0.6; }
-.nav { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; margin-top: 4px; }
-.nav.hidden { display: none; }
-.tap { padding: 6px 0; }
-.navtxt { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-/* 示范动画：元素尺寸等于一帧的原始尺寸 200，只用 background-position 逐帧挪（元素比帧小会每步错位，画面发抖）。
-   下面标记区间里的样式由 tools/gen_moves.py 生成（32 帧、单行 6400px；一轮多长不同的动作各一个样式名），别手改 */
-.sprite { width: 200px; height: 200px; background-repeat: no-repeat; background-position: 0 0; }
-.sprite.hidden { display: none; }
+
+/* 列表页的视觉语言，照 HTML 原型在 480 × 352 上量的尺寸（2026-12-09）。首页、训练记录、AI 排课、排课页、动作库共用这一套写法。
+   颜色：亮 #40FF5E、灰 #8FC397、更淡的提示 #72A47A、亮底上的深字 #002008；选中的底 #112514、主操作的底 #0E2811。
+   平台事实（真实运行时里试过的，2026-12-09）：
+   - 尺寸都用 px（官方定义：画布宽度变化时 px 会自动缩放；rpx 是屏幕宽的 1/750，不是 1/480）；高度都给整数。
+   - 颜色和字号写在行的内联样式里，会继承给里面的图标和文字；高度 100% 的竖条和底色层能撑满一行。
+   - 竖排容器要写 align-items: stretch 才撑满；内容只要比一屏高出一点，第一块留白就会被压扁，所以每块都写 flex-shrink: 0。 */
+.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; box-sizing: border-box; padding: 15px 19px 13px; background-color: #000; }
+.bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
+/* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
+.tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
+.acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
+.pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
+.tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */
+.gap { display: block; width: 100%; flex-shrink: 0; }
+.hero { display: flex; flex-direction: column; align-items: flex-start; width: 100%; flex-shrink: 0; }
+.name { display: block; width: 100%; font-weight: bold; color: #40FF5E; }
+.context { display: block; width: 100%; font-size: 13px; line-height: 20px; color: #8FC397; }
+.list { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.cell { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+/* 一行：左边 2（选中的亮竖条）+ 留白 7 + 图标 22 + 间隔 9 + 名字 + 右栏 + 留白 7 = 442，正好是去掉左右留白的宽度 */
+.row { position: relative; display: flex; flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; }
+.band { position: absolute; left: 2px; top: 0; width: 440px; }
+.bar-l, .pad, .sp { display: block; height: 100%; flex-shrink: 0; }
+.bar-l { width: 2px; background-color: #40FF5E; }
+.pad { width: 7px; }
+.sp { width: 9px; }
+.ic { display: block; width: 22px; flex-shrink: 0; font-family: 'Rokidgym Icons'; line-height: 18px; text-align: center; }
+.tx { display: block; flex-shrink: 0; font-weight: bold; white-space: nowrap; overflow: hidden; }   /* 行高按字号内联给（小于字号会把字裁掉） */
+.mt { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; height: 100%; flex-shrink: 0; }
+.mx { display: block; width: 100%; line-height: 18px; text-align: right; }
+/* 详情块（选项下面只给人看的每个动作）：一行名字 + 右栏，下面一根细线 */
+.info { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.fact { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.fact-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.fact-t, .fact-m { display: block; font-size: 13px; line-height: 28px; color: #8FC397; flex-shrink: 0; }
+.fact-m { text-align: right; }
+.fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
+.foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+/* 动作库页自己的部分：双视图（名称 / 视图）和动作详情。写在列表样式后面，隐藏规则更要靠后 */
+.root.tight { padding: 10px 19px; }                                 /* 这一页上下留白 10（原型里这两屏的数） */
+.picker, .detail { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.cue { display: block; width: 100%; font-size: 13px; line-height: 20px; color: #8FC397; flex-shrink: 0; }
+/* 示范小人：动作详情里用的是缩小版——元素 110 高，整张雪碧图（32 帧单行 6400）连帧一起缩到 3520 × 110，所以每一帧正好 110。
+   动起来靠按动画周期命名的样式名（sprite-s-周期），在下面标记区间里，由 tools/gen_moves.py 生成；尺寸和 background-size 写在这里 */
+.artrow { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 100%; height: 110px; flex-shrink: 0; }
+.sprite { width: 110px; height: 110px; background-size: 3520px 110px; background-repeat: no-repeat; background-position: 0 0; }
+/* 双视图：标题和两种看法一行，类别一行，中间是列表或图墙，最下面是数量和翻页 */
+.ptop { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 30px; flex-shrink: 0; }
+.ptitle { display: block; font-size: 19px; line-height: 26px; font-weight: bold; color: #40FF5E; }
+.chips { display: flex; flex-direction: row; align-items: center; width: 100%; height: 30px; flex-shrink: 0; }
+.tabs { width: 96px; justify-content: flex-end; }
+.pnav { width: 160px; justify-content: flex-end; }
+/* 小标签外面留 2 像素：焦点在这一项上时那里出现一圈亮框（原型是 outline），不占别的地方 */
+.chipbox { padding: 2px; flex-shrink: 0; }
+.ring { display: flex; flex-direction: row; align-items: center; padding: 1px; border: 1px solid #000; border-radius: 6px; }
+.chip { display: block; padding: 3px 7px; font-size: 12px; line-height: 18px; border-radius: 4px; text-align: center; }
+.plist { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.grid { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.crow { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 102px; flex-shrink: 0; }
+/* 图墙的卡片 144 × 102：缩略图取雪碧图的第一帧（整张图一起缩小，元素 72，不用缩放），下面是名字，右上角有「已选」 */
+.card { position: relative; display: flex; flex-direction: column; align-items: center; width: 144px; height: 102px; padding: 2px; box-sizing: border-box; border-radius: 5px;
+  background-color: #081609; border: 1px solid #294F2E; }   /* 内联样式会盖掉这里的兜底色和边；兜底是为了模板 / 脚本万一没同步成一份，卡片也有东西可看 */
+.card-art { width: 72px; height: 72px; margin-top: 5px; overflow: hidden; flex-shrink: 0; }
+.thumb { width: 72px; height: 72px; background-repeat: no-repeat; }
+.card-name { display: block; width: 136px; font-size: 12px; line-height: 14px; font-weight: bold; text-align: center; white-space: nowrap; overflow: hidden; color: #ABDAB1; }
+.card-badge { position: absolute; right: 3px; top: 3px; padding: 2px 3px; background-color: #17331B; border-radius: 3px; }
+.card-badge-text { display: block; font-size: 10px; line-height: 11px; color: #40FF5E; }
+.pfoot { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 30px; flex-shrink: 0; }
+.pcount { display: block; font-size: 12px; line-height: 18px; color: #8FC397; }
+/* 隐藏规则：一定写在各画面规则的后面 */
+.picker.hidden, .detail.hidden, .plist.hidden, .grid.hidden, .card.hidden { display: none; }
 /* SPRITE-CSS-BEGIN */
 .sprite.hidden { display: none; }
 .sprite-800 { width: 200px; height: 200px; animation: play-800 800ms steps(32) infinite; }
 @keyframes play-800 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-s-800 { animation: play-s-800 800ms steps(32) infinite; }
+@keyframes play-s-800 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 .sprite-1300 { width: 200px; height: 200px; animation: play-1300 1300ms steps(32) infinite; }
 @keyframes play-1300 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-s-1300 { animation: play-s-1300 1300ms steps(32) infinite; }
+@keyframes play-s-1300 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 .sprite-1400 { width: 200px; height: 200px; animation: play-1400 1400ms steps(32) infinite; }
 @keyframes play-1400 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-s-1400 { animation: play-s-1400 1400ms steps(32) infinite; }
+@keyframes play-s-1400 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 .sprite-1600 { width: 200px; height: 200px; animation: play-1600 1600ms steps(32) infinite; }
 @keyframes play-1600 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-s-1600 { animation: play-s-1600 1600ms steps(32) infinite; }
+@keyframes play-s-1600 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 .sprite-2000 { width: 200px; height: 200px; animation: play-2000 2000ms steps(32) infinite; }
 @keyframes play-2000 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-s-2000 { animation: play-s-2000 2000ms steps(32) infinite; }
+@keyframes play-s-2000 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 .sprite-2267 { width: 200px; height: 200px; animation: play-2267 2267ms steps(32) infinite; }
 @keyframes play-2267 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-s-2267 { animation: play-s-2267 2267ms steps(32) infinite; }
+@keyframes play-s-2267 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 .sprite-2400 { width: 200px; height: 200px; animation: play-2400 2400ms steps(32) infinite; }
 @keyframes play-2400 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-s-2400 { animation: play-s-2400 2400ms steps(32) infinite; }
+@keyframes play-s-2400 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 /* SPRITE-CSS-END */
 </style>
