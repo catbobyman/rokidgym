@@ -27,17 +27,19 @@ const scriptParses = (js) => {
 check(scriptParses("import x from 'y.js';\nexport default { a() { return x; }, b() {} }") === true, '自检：正常的脚本应被放过');
 check(scriptParses("export default { a() {} b() {} }") !== true, '自检：方法之间漏逗号的脚本应被抓到');
 
-// 骨架文档 §3 的禁令，这里查：页面不直接碰平台功能（存储、语音、全局对象、账号接口），只通过 platform/；
+// 骨架文档 §3 的禁令，这里查：页面不直接碰平台功能（存储、语音、语音识别、大模型、全局对象、账号接口），只通过 platform/；
 // 规则（rules/ 和 data/ 下的非测试文件）不碰平台功能，也不导入 platform/ 和页面；platform/ 不导入页面。
 // 页面跳转（wx.navigateTo / navigateBack）留在页面里，不禁止。
-const PLATFORM_IN_PAGE = [/\bwx\.(?:get|set|remove|clear)StorageSync\b/, /\bspeechSynthesis\b/, /\bSpeechSynthesisUtterance\b/, /\bgetApp\s*\(/, /\bcreateOpenAPI\b/, /from\s+['"]open['"]/];
-const PLATFORM_IN_RULES = [/\bwx\./, /\bspeechSynthesis\b/, /\bgetApp\s*\(/, /\bcreateOpenAPI\b/];
+const PLATFORM_IN_PAGE = [/\bwx\.(?:get|set|remove|clear)StorageSync\b/, /\bspeechSynthesis\b/, /\bSpeechSynthesisUtterance\b/, /\bgetApp\s*\(/, /\bcreateOpenAPI\b/, /from\s+['"]open['"]/, /\bSpeechRecognition\b/, /\bLanguageModel\b/];
+const PLATFORM_IN_RULES = [/\bwx\./, /\bspeechSynthesis\b/, /\bgetApp\s*\(/, /\bcreateOpenAPI\b/, /\bSpeechRecognition\b/, /\bLanguageModel\b/];
 const hits = (src, pats) => pats.filter(p => p.test(src));
 // 检查器自检：该抓的要抓到，该放的要放过，否则上面的规则形同虚设
 check(hits("wx.setStorageSync('a', 1)", PLATFORM_IN_PAGE).length === 1, '自检：直接写本机存储应被抓到');
 check(hits("const v = wx.getStorageSync('a')", PLATFORM_IN_PAGE).length === 1, '自检：直接读本机存储应被抓到');
 check(hits("getApp().globalData.plan = p", PLATFORM_IN_PAGE).length === 1, '自检：直接读写全局对象应被抓到');
 check(hits("speechSynthesis.cancel()", PLATFORM_IN_PAGE).length === 1, '自检：直接调语音应被抓到');
+check(hits("new SpeechRecognition().start()", PLATFORM_IN_PAGE).length === 1, '自检：直接调语音识别应被抓到');
+check(hits("await LanguageModel.create({})", PLATFORM_IN_PAGE).length === 1, '自检：直接调大模型应被抓到');
 check(hits("import { createOpenAPI } from 'open'", PLATFORM_IN_PAGE).length >= 1, '自检：页面直接导入平台接口应被抓到');
 check(hits("wx.navigateTo({ url: '/pages/train/index' }); wx.navigateBack()", PLATFORM_IN_PAGE).length === 0, '自检：页面跳转应被放过');
 

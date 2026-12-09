@@ -1,0 +1,11 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/loop/loop",
+    "pages/voice/voice"
+  ],
+  "permissions": ["RECORD_AUDIO"],
+  "window": {
+    "navigationBarTitleText": "工具探测"
+  }
+}

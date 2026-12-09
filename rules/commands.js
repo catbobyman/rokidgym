@@ -1,0 +1,80 @@
+// 执行：一个调用（rules/tools.js 表里的 { name, args }）怎么变成软件要做的事（docs/adr/0006）。不碰界面和平台。
+// run(call, ctx) 返回 { ok, say, effects }：
+//   ok       做了没有。没做（调用不合法、现在不该做、排不出来）时 effects 是空的
+//   say      要念给用户的一句话，句式固定，是软件说的，不是模型说的。没有要说的就是空串
+//   effects  要落到软件上的效果，按顺序做，由接线的那一层落地（这里只描述，不动手）。一共这几种：
+//              { type: 'saveMemory', memory }   存偏好记忆
+//              { type: 'setDraft', draft }      把一套方案放上工作台（草稿）
+//              { type: 'goto', page }           去某一页
+//              { type: 'session', action }      对跟练会话做一个操作：'toggle' | 'skip' | 'back' | 'exit'，就是 rules/session.js 里 trainKey 给的那四个
+// 软件不信调用的人：进来先过 checkCall（名字现在能不能用、参数合不合类型），数值范围在这里夹。
+// 该不该做也是软件定，规矩和手上的操作是同一份：暂停中说「跳过」不做，因为暂停中镜腿向前滑也不做。
+import { MOVES } from '../data/moves.js';
+import { levelsOf, SCENES } from '../data/plans.js';
+import { checkCall } from './tools.js';
+import { makePlan } from './planner.js';
+import { manualDraft } from './plan-edit.js';
+import { defaults, likesOf, setGear } from './memory.js';
+import { trainKey } from './session.js';
+
+const NOT_DONE = { ok: false, say: '', effects: [] };
+
+// ---- plan_make：按条件排一套，放上工作台 ----
+// 用户这次说到的条件盖在默认条件上；没说到的由偏好记忆和训练记录补（rules/memory.js 的 defaults），排除表也从记忆里带上。
+// 档位要跟部位对得上：只说了场景（热身 / 放松 / 久坐），部位就是拉伸；说的档位和部位不是一类的，这次说的档位不算，退回默认的；还对不上就取这个部位的第一档。
+// 说了有没有器械，是用户在讲自己的情况，记进偏好记忆（策划案：说过一次就记）；难度是这一次想怎么练，不记。
+const clampMinutes = (n) => Math.max(5, Math.min(60, Math.round(n / 5) * 5));
+function planMake(args, ctx) {
+  const mem = ctx.memory || null, records = ctx.records || [], now = ctx.now || 0;
+  const base = defaults(mem, records, now);
+  const out = (mem && mem.exclude) || {};
+  const cond = Object.assign({}, base, { noJump: !!out.jump || args.noJump === true, noLunge: !!out.lunge || args.noLunge === true, exclude: out.slugs || [] });
+  if (args.minutes !== undefined) cond.minutes = clampMinutes(args.minutes);
+  if (args.gear !== undefined) cond.gear = args.gear;
+  if (args.part) cond.part = args.part;
+  else if (SCENES.indexOf(args.level) >= 0) cond.part = '拉伸';
+  const fits = (lv) => levelsOf(cond.part).indexOf(lv) >= 0;
+  cond.level = fits(args.level) ? args.level : fits(base.level) ? base.level : levelsOf(cond.part)[0];
+
+  const plan = makePlan(cond, ctx.moves || MOVES, likesOf(mem, records));
+  if (!plan.blocks.length) return { ok: false, say: plan.notes.join('。') + '。', effects: [] };
+  const effects = [];
+  if (args.gear !== undefined) effects.push({ type: 'saveMemory', memory: setGear(mem, args.gear) });
+  effects.push({ type: 'setDraft', draft: manualDraft(plan) }, { type: 'goto', page: 'plan' });
+  return { ok: true, say: readback(plan), effects };
+}
+
+// 复述：只说摘要（部位档位、时长、几个动作、放宽了什么），动作明细在屏幕上看。单侧动作拆成的左右两段算一个
+export function readback(plan) {
+  const count = new Set(plan.blocks.map((b) => b.slug)).size;
+  return [`${plan.part}${plan.level}，${plan.minutes} 分钟，${count} 个动作`].concat(plan.notes || []).join('。') + '。';
+}
+
+// ---- training：控制跟练 ----
+// 每个指令对应镜腿上的一个操作，做不做问 trainKey（rules/session.js），和镜腿是同一份决策：
+//   pause / resume = 单击；只在说的和现在的状态对得上时才做（已经暂停着再说「暂停」不做，不然会变成继续）
+//   skip = 向前滑，back = 向后滑：暂停中、练完以后都不做
+//   quit = 退出：什么时候都能退（暂停中手机上也点得到「退出」）
+// 不回话：暂停、继续、下一组是什么，会话自己会念（rules/session.js 给的口令）
+const KEY_OF = { skip: 'ArrowUp', back: 'ArrowDown' };
+function training(args, ctx) {
+  const s = ctx.session;
+  if (!s) return NOT_DONE;
+  let action = null;
+  if (args.action === 'quit') action = 'exit';
+  else if (args.action === 'pause') action = !s.done && !s.paused ? 'toggle' : null;
+  else if (args.action === 'resume') action = !s.done && s.paused ? 'toggle' : null;
+  else action = trainKey(s, KEY_OF[args.action]);
+  return action ? { ok: true, say: '', effects: [{ type: 'session', action }] } : NOT_DONE;
+}
+
+const RUN = { plan_make: planMake, training };
+
+// 没做成时软件说的话（句式固定）。接线的那一层按情况挑：unheard 没听到，或者模型没挑出能用的调用；cannot 听懂了但现在不能做；offline 模型用不了
+export const SAY = { unheard: '没听懂，再说一遍。', cannot: '现在做不了。', offline: '语音助手暂时用不了。' };
+
+export function run(raw, ctx) {
+  const c = ctx || {};
+  const call = checkCall(raw, c);
+  return call ? RUN[call.name](call.args, c) : NOT_DONE;
+}

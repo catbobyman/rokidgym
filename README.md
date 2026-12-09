@@ -59,6 +59,13 @@ rules/input.js        镜腿方向约定（dirOf）
 rules/*.test.js       规则的测试，放在被测的规则旁边
 platform/storage.js   本机存储：个人方案、提示显示次数
 platform/account.js   账号级存储（同步测试页在用，跨设备读取未实测）
+platform/listen.js    听一句话（语音识别）
+platform/model.js     把一句话交给大模型，让它从工具里挑一个调用
+platform/agent.js     对话这条路的接线：被叫醒 → 听 → 模型挑调用 → 校验执行 → 效果落地（docs/adr/0006）
+rules/tools.js        给模型的工具表：有哪些工具、什么状态下给哪些、调用怎么校验
+rules/commands.js     一个调用怎么变成软件要做的事（返回要说的话和效果，不动手）
+tools/agent-eval/     评测句表，和拿本机模型跑它的脚本（node tools/agent-eval/run.mjs）
+tools/agent-probe/    单独导入 Studio 的探测工程：拿平台真的模型跑句表、测循环、测语音怎么进页面
 platform/speech.js    让眼镜说话、停
 platform/appstate.js  页面之间共享的状态：当前方案、草稿
 data/moves.js         94 个动作（生成文件）：名称、部位、档位、发力要点、器械和跳跃两个标签；全部有动画（图名、一轮多长，单侧的另有右边的镜像图）

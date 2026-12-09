@@ -105,11 +105,14 @@
 - `speechSynthesis` 和 `SpeechRecognition` 同时工作会不会冲突：文档没说互斥。扬声器的声音被麦克风收进去（回声）是硬件上可能的问题，没人验证过。【未验证】
 - 模拟器里哪些能测：Rokid 猜模拟器能模拟叫醒、识别、大模型、播报，回声和真麦克风只能真机。全是推测；我们自己的观察是模拟器里可能没有声音。见第 6 节上面。【推测】
 
+- 2026-12-09 在 Studio 模拟器里实测（`tools/agent-probe` 的语音探测页）：点「语音输入」的麦克风，页面收到 `onVoiceWakeup`，`event.keyword` 是 `leqi`，事件里没有那句话；在这个回调里 `new SpeechRecognition().start()` 开得起来，之后在输入框里发的那句话从 `onresult` 出来（`results[0][0].transcript`，`isFinal` 为 true），随后 `onend`。也就是「叫醒 → 页面自己听一句」这条路在模拟器里走得通。在回调里调了 `event.preventDefault()` 也照样能听。真机上叫醒词之后宿主的默认助手会不会抢这句话，没验证。【实测：模拟器】【未验证：真机】
+
 **问大模型。**
 
 - `import { LanguageModel } from 'language-model'`。`LanguageModel.availability()` 返回 'available' 或 'unavailable'，不暴露厂商、型号、接口地址。`LanguageModel.create({ model, initialPrompts, tools })` 返回一个会话；`model` 不传就用宿主的默认模型；两样都没有、或宿主给不出运行时配置时，`create` 会 reject。`session.prompt(一句话)` 返回 Promise<string>；请求中途失败会 reject；会话已销毁、或同一会话已有请求在跑，会 throw。【文档】
 - 可以声明 tools（`type: 'function'`、名字、JSON 参数）。模型不会自动执行函数，只发 `toolcall` 事件（callId、functionName、arguments 等），要自己接、自己调。【文档】
 - 可用的 `model` 名单文档没列。没有超时机制，要自己加兜底（比如 Promise.race）。【文档没有】
+- 2026-12-09 在 Studio 模拟器里实测（`tools/agent-probe`）：`LanguageModel` 是全局对象，不用导入。一句话带一两个工具，约 1.8 秒出 `toolcall`。`toolcall` 事件上有 `callId`、`index`、`toolType`、`functionName`、`arguments`（已经是对象）、`isComplete`。会话对象上只有 `prompt`、`promptStreaming`、`clone`、`destroy`，没有把工具结果还给模型的方法；同一个会话连着 `prompt` 记得上文，所以结果可以当成下一句话说给它，它会接着调下一个工具。有工具调用时 `prompt` 返回空串。这个模型几乎不会「不调用」：不该调用的 11 句它调了 9 句；给它一个表示结束的工具（`done`）以后，闲话能正确落到那个工具上。【实测：模拟器】
 
 **Agent Worker。** 页面或小组件打开时运行（`onOpen`，异步的活用 `event.waitUntil(promise)` 等着）。它碰不到页面：没有页面对象、window、document、路由、渲染、录音。有没有 `fetch`：2026-11 的回答说没有、外部请求必须在页面层发；2026-12-02 的回答说有。两次冲突，按「没验证」处理。我们的外部请求都从页面经 `platform/` 发，不依赖它。
 官方文档原文明确：Agent Worker 可以使用定时器、Promise、`fetch` 和 `WebSocket`，「可以直接发起网络请求」。运行时长只有 `instant` 和 `foreground` 两种；`background` 是预留值，写了会让 `app.json` 校验失败。所以没有后台任务这个结论不变。【文档 v0.21】

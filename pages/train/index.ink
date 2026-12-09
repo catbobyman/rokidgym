@@ -14,6 +14,7 @@ import { currentPlan } from '../../platform/appstate.js';
 import { loadMemory, saveMemory, saveRecord } from '../../platform/storage.js';
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
+import { hear } from '../../platform/agent.js';
 
 // 跟练页：三个位置固定。第一行「现在的事  ▶暂停  ◀退出」，休息时在它下面多一行下一个动作的发力要点；
 // 中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画；最后一行是暗的进度，右边是「跳过」「倒退」。
@@ -89,6 +90,12 @@ export default {
 
   act(code) {
     const a = trainKey(this.session.state, code);
+    this.perform(a);
+    return a;
+  },
+
+  // 做一个操作：'toggle' | 'skip' | 'back' | 'exit'。镜腿、手机点按、说话，最后都走到这里
+  perform(a) {
     if (a === 'skip') {                                               // 偏好记忆：训练中跳过一组，这个动作扣一分（跳过休息不算）
       const slug = skipSignal(this.session.snapshot());
       if (slug) saveMemory(bump(loadMemory(), slug, -1, Date.now()));
@@ -97,8 +104,11 @@ export default {
     else if (a === 'skip') this.skip();
     else if (a === 'back') this.back();
     else if (a === 'exit') this.exit();
-    return a;
   },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。跟练中只有暂停、继续、跳过、上一组、退出这几个指令，
+  // 做不做由 rules/commands.js 按会话现在的状态定，和镜腿是同一份规矩
+  onVoiceWakeup(event) { hear(event, () => ({ page: 'train', session: this.session.state }), (e) => { if (e.type === 'session') this.perform(e.action); }); },
 
   // 手机：点第一行的「▶暂停」「◀退出」，点最后一行的「跳过」「倒退」。点了做对应操作该做的事
   tapToggle() { this.act('Enter'); },

@@ -10,6 +10,7 @@ import { MOVES } from '../../data/moves.js';
 import { menuView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
+import { hear } from '../../platform/agent.js';
 
 // 动作库页：两层列表（类别 → 动作），进了动作是详情：小人加名字。每一层显示什么、详情显示什么在 rules/library.js，列表的机制在 rules/menu.js。
 // 数据是动作库 data/moves.js，只放已经有动画的（hasSprite）。
@@ -30,6 +31,10 @@ export default {
     this.still = false;                                               // 详情里小人是不是停着
   },
   onShow() { this.refresh(); },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去自己排页看和改。
+  // 从自己排页进来挑动作的时候不接：手上正改着一份草稿，这时换一份会把两页弄乱
+  onVoiceWakeup(event) { if (!this.draft) hear(event, () => ({ page: 'library' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: '/pages/plan/index' }); }); },
 
   // 在列表里：这一层显示什么；在动作详情里：这个动作的动画和名字
   refresh() {

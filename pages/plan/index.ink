@@ -9,6 +9,7 @@ import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/ap
 import { loadPlans, savePlans } from '../../platform/storage.js';
 import { draftKey, draftMenu, draftSummary, editValue, fieldLabel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { menuView } from '../../rules/menu.js';
+import { hear } from '../../platform/agent.js';
 
 export default {
   data: { title: '自己排', summary: '', rows: [], hint: '', pos: '', prev: false, next: false, editing: false, browsing: true, value: '' },
@@ -71,6 +72,10 @@ export default {
     }
     this.refresh();
   },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。已经在工作台上了，新排的那份直接换上来，不用跳页
+  onVoiceWakeup(event) { hear(event, () => ({ page: 'plan' }), (e) => { if (e.type === 'goto') this.reload(); }); },
+  reload() { this.pending = null; this.fromPicker = false; this.onLoad(); this.refresh(); },
 
   exit() { setCurrentDraft(null); wx.navigateBack(); },
   cancel() { this.pending = null; this.refresh(); },

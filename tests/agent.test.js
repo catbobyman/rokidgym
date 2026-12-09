@@ -1,0 +1,140 @@
+require('./tap.js');
+// 对话这条路的接线测试：node tests/agent.test.js
+// 工具表和执行在 rules/tools.test.js、rules/commands.test.js 里测；这里测接得对不对：
+// 被叫醒 → 听一句 → 问模型 → 校验执行 → 效果落地（存记忆、放草稿、跳页、操作跟练会话、念那句话）。
+// 页面放到假的平台上真跑：假的语音识别（说什么由测试定）、假的模型（挑什么调用由测试定）、假的语音合成（记下念了什么）。
+// 模型听不听得懂是 tools/agent-eval 和 tools/agent-probe 的事，这里不测。
+const { loadPage } = require('./page.js');
+
+let heard = '', pick = null, modelErr = '', asked = null, recError = '';
+const spoken = [], nav = [];
+global.SpeechRecognition = class {
+  start() {
+    if (recError) { setTimeout(() => { this.onerror({ error: recError }); this.onend(); }, 0); return; }
+    setTimeout(() => { if (heard) this.onresult({ resultIndex: 0, results: [[{ transcript: heard }]] }); this.onend(); }, 0);
+  }
+};
+global.LanguageModel = {
+  create: async (opt) => {
+    if (modelErr) throw new Error(modelErr);
+    let on = null;
+    return {
+      addEventListener: (type, fn) => { on = fn; },
+      prompt: async (text) => { asked = { text, system: opt.initialPrompts[0].content, tools: opt.tools.map((t) => t.function.name) }; if (pick) on({ functionName: pick.name, arguments: JSON.stringify(pick.args) }); return ''; },
+      destroy() {},
+    };
+  },
+};
+global.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+global.speechSynthesis = { speak: (u) => spoken.push(u.text), cancel() {} };
+const real = { si: global.setInterval, ci: global.clearInterval, log: console.log };
+global.setInterval = () => 't1';
+global.clearInterval = () => {};
+console.log = () => {};                                             // 接线那一层会往控制台记每一步，测试里不看
+global.wx = {
+  store: {},
+  getStorageSync: (k) => global.wx.store[k],
+  setStorageSync: (k, v) => { global.wx.store[k] = JSON.parse(JSON.stringify(v)); },
+  navigateTo: ({ url }) => nav.push(url),
+  navigateBack: () => nav.push('返回'),
+};
+const app = { globalData: { plan: null, draft: null } };
+global.getApp = () => app;
+
+const open = async (name, query) => {
+  const def = await loadPage(name);
+  const page = { ...def, data: { ...def.data }, setData(data) { Object.assign(this.data, data); } };
+  page.onLoad(query); page.onShow();
+  return page;
+};
+const wake = () => ({ keyword: 'leqi', prevented: false, preventDefault() { this.prevented = true; } });
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+// 叫醒一页，说一句话，模型挑 call（null 是不调用），等它办完
+const say = async (page, text, call) => { heard = text; pick = call; asked = null; spoken.length = 0; const e = wake(); page.onVoiceWakeup(e); await settle(); return e; };
+
+(async () => {
+  // ---- 首页：说要练什么 → 排出来放上工作台，去自己排页，念一句摘要 ----
+  const home = await open('index');
+  let e = await say(home, '来套二十分钟练胸的', { name: 'plan_make', args: { minutes: 20, part: '胸' } });
+  console.assert(e.prevented, '叫醒事件被拦下：这句话是说给本智能体的');
+  console.assert(asked && asked.text === '来套二十分钟练胸的', '模型拿到的就是听到的那句话: ' + JSON.stringify(asked));
+  console.assert(asked.tools.join() === 'plan_make', '首页只给模型 plan_make: ' + asked.tools);
+  console.assert(nav.pop() === '/pages/plan/index', '排完去自己排页');
+  console.assert(app.globalData.draft && app.globalData.draft.blocks.length > 0, '排出来的方案在工作台上');
+  console.assert(spoken.length === 1 && /^胸入门，\d+ 分钟，\d+ 个动作/.test(spoken[0]), '念的是软件的固定句式: ' + spoken);
+  console.assert(global.wx.store.memory === undefined, '没说器械，不动偏好记忆');
+
+  // 说了器械：记进偏好记忆
+  await say(home, '我在健身房，练胸', { name: 'plan_make', args: { gear: true, part: '胸' } });
+  nav.pop();
+  console.assert(global.wx.store.memory && global.wx.store.memory.gear === true, '说了有器械，记进偏好记忆: ' + JSON.stringify(global.wx.store.memory));
+  delete global.wx.store.memory;
+
+  // 模型没挑调用、挑了现在不能用的、参数全错的：什么都不做，说没听懂
+  const before = JSON.stringify(app.globalData.draft);
+  await say(home, '今天天气怎么样', null);
+  console.assert(nav.length === 0 && JSON.stringify(app.globalData.draft) === before && spoken.join() === '没听懂，再说一遍。', '模型不调用：不跳页、不动草稿、说没听懂: ' + spoken);
+  await say(home, '暂停', { name: 'training', args: { action: 'pause' } });
+  console.assert(nav.length === 0 && spoken.join() === '没听懂，再说一遍。', '首页上来了跟练的指令：校验拦下: ' + spoken);
+
+  // 没听到：不问模型，不说话
+  await say(home, '', { name: 'plan_make', args: {} });
+  console.assert(asked === null && nav.length === 0 && spoken.length === 0, '没听到：不问模型、不做事、不说话');
+  // 语音识别出错：同上
+  recError = 'not-allowed';
+  await say(home, '练胸', { name: 'plan_make', args: {} });
+  console.assert(asked === null && nav.length === 0, '语音识别出错：不问模型、不做事');
+  recError = '';
+  // 模型出错：说助手用不了
+  modelErr = '宿主没给配置';
+  await say(home, '练胸', { name: 'plan_make', args: {} });
+  console.assert(nav.length === 0 && spoken.join() === '语音助手暂时用不了。', '模型出错：不做事，说助手用不了: ' + spoken);
+  modelErr = '';
+  // 出过错以后还能接着用
+  await say(home, '练腿', { name: 'plan_make', args: { part: '腿' } });
+  console.assert(nav.pop() === '/pages/plan/index' && app.globalData.draft.part === '腿', '出过错以后下一句照常办');
+
+  // ---- 自己排页：已经在工作台上，新排的直接换上来，不跳页 ----
+  const plan = await open('plan');
+  console.assert(/腿/.test(plan.data.summary + plan.data.title + JSON.stringify(plan.data.rows)), '自己排页打开看到的是刚排的腿');
+  await say(plan, '换成十分钟拉伸', { name: 'plan_make', args: { minutes: 10, part: '拉伸' } });
+  console.assert(nav.length === 0, '在自己排页上重排：不跳页');
+  console.assert(plan.draft === app.globalData.draft && plan.draft.part === '拉伸', '页面手上换成了新排的那份: ' + plan.draft.part);
+
+  // ---- AI 排课页、动作库页：一样去自己排页；动作库在挑动作的时候不接 ----
+  const ai = await open('ai-plan');
+  await say(ai, '练背', { name: 'plan_make', args: { part: '背' } });
+  console.assert(nav.pop() === '/pages/plan/index', 'AI 排课页：排完去自己排页');
+  const lib = await open('library');
+  await say(lib, '练腹', { name: 'plan_make', args: { part: '腹' } });
+  console.assert(nav.pop() === '/pages/plan/index', '动作库页：排完去自己排页');
+  const picker = await open('library', { pick: '1' });
+  const kept = app.globalData.draft;
+  await say(picker, '练胸', { name: 'plan_make', args: { part: '胸' } });
+  console.assert(asked === null && app.globalData.draft === kept && nav.length === 0, '挑动作的时候不接对话，手上的草稿不被换掉');
+
+  // ---- 跟练页：只给 training；做不做按会话的状态，和镜腿一样 ----
+  app.globalData.plan = null;
+  const train = await open('train');
+  await say(train, '等一下', { name: 'training', args: { action: 'pause' } });
+  console.assert(asked.tools.join() === 'training', '跟练页只给模型 training: ' + asked.tools);
+  console.assert(train.session.state.paused === true, '说暂停：暂停了');
+  console.assert(spoken.indexOf('已暂停') >= 0 && spoken.indexOf('现在做不了。') < 0, '暂停由会话自己念，接线不再多说: ' + spoken);
+  await say(train, '暂停', { name: 'training', args: { action: 'pause' } });
+  console.assert(train.session.state.paused === true && spoken.join() === '现在做不了。', '已经暂停着再说暂停：不做（不会变成继续），说现在做不了: ' + spoken);
+  await say(train, '跳过', { name: 'training', args: { action: 'skip' } });
+  console.assert(train.session.state.paused === true && spoken.join() === '现在做不了。', '暂停中说跳过：不做，和镜腿一样');
+  await say(train, '继续', { name: 'training', args: { action: 'resume' } });
+  console.assert(train.session.state.paused === false, '说继续：继续了');
+  const at = train.session.snapshot();
+  await say(train, '这组不做了', { name: 'training', args: { action: 'skip' } });
+  console.assert(JSON.stringify(train.session.snapshot()) !== JSON.stringify(at), '说跳过：会话往前走了');
+  console.assert(global.wx.store.memory && Object.keys(global.wx.store.memory.likes || global.wx.store.memory).length > 0, '说话跳过一组也给动作扣分，和镜腿向前滑一样: ' + JSON.stringify(global.wx.store.memory));
+  await say(train, '来套二十分钟练胸的', { name: 'plan_make', args: { minutes: 20, part: '胸' } });
+  console.assert(nav.length === 0 && spoken.join() === '没听懂，再说一遍。', '跟练中上来了排课：校验拦下，跟练不受影响: ' + spoken);
+  await say(train, '不练了', { name: 'training', args: { action: 'quit' } });
+  console.assert(nav.pop() === '返回', '说退出：回上一页');
+
+  global.setInterval = real.si; global.clearInterval = real.ci; console.log = real.log;
+  console.done('agent.test.js');
+})();

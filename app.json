@@ -6,6 +6,7 @@
     "pages/library/index",
     "pages/plan/index"
   ],
+  "permissions": ["RECORD_AUDIO"],
   "window": {
     "navigationBarTitleText": "Rokidgym"
   }
