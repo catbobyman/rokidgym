@@ -23,7 +23,8 @@ const NOT_DONE = { ok: false, say: '', effects: [] };
 // 用户这次说到的条件盖在默认条件上；没说到的由偏好记忆和训练记录补（rules/memory.js 的 defaults），排除表也从记忆里带上。
 // 手上已经有一套时（排课页工作台上那套、跟练页正在练的那套），没说到的部位、档位、时长沿用那一套的：「太长了来个十分钟的」还是原来的部位。
 // change 是和手上这一套比：easier 降一档、harder 升一档，到头了就停在那一档。说了具体难度就听具体的。
-// 跟练中调用：效果一样是放上工作台、去排课页；结束这一次、存训练记录由跟练页在离开时做（和手上退出是同一段）。
+// 跟练中调用：放上工作台以后不去排课页，直接开练新的这一套（goto 的 page 是 'train'）。人正练着，说换一套就是要接着练，不是要停下来看方案。
+// 结束手上这一次、存训练记录由跟练页在换之前做。
 // 档位要跟部位对得上：只说了场景（热身 / 放松 / 久坐），部位就是拉伸；说的档位和部位不是一类的，这次说的档位不算，退回默认的；还对不上就取这个部位的第一档。
 // 说了有没有器械，是用户在讲自己的情况，记进偏好记忆（策划案：说过一次就记）；难度是这一次想怎么练，不记。
 const clampMinutes = (n) => Math.max(5, Math.min(60, Math.round(n / 5) * 5));
@@ -51,7 +52,7 @@ function planMake(args, ctx) {
   if (!plan.blocks.length) return { ok: false, say: plan.notes.join('。') + '。', effects: [] };
   const effects = [];
   if (args.gear !== undefined) effects.push({ type: 'saveMemory', memory: setGear(mem, args.gear) });
-  effects.push({ type: 'setDraft', draft: manualDraft(plan) }, { type: 'goto', page: 'plan' });
+  effects.push({ type: 'setDraft', draft: manualDraft(plan) }, { type: 'goto', page: ctx.page === 'train' ? 'train' : 'plan' });
   return { ok: true, say: readback(plan), effects };
 }
 

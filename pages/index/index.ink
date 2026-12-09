@@ -10,7 +10,7 @@ import { setCurrentDraft, setCurrentPlan, takeOpenPath } from '../../platform/ap
 import { menuAction, screenView } from '../../rules/menu.js';
 import { createHomeMenu } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
-import { arrive, hear } from '../../platform/agent.js';
+import { hear } from '../../platform/agent.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index', history: '/pages/history/index' };
@@ -32,7 +32,6 @@ export default {
   onShow() {
     const pending = takeOpenPath();                        // 别的页面让首页直接打开某一层（AI 排课的结果加入自拟方案以后）
     if (pending) this.menu.open(pending);
-    arrive('home', (page) => wx.navigateTo({ url: PAGES[page] }));   // 从跟练页退回来、还要接着去别的页面的（跟练中说了换一套），接着走
     this.refresh();
   },
 

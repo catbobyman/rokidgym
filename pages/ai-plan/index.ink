@@ -11,7 +11,7 @@ import { menuAction, screenView } from '../../rules/menu.js';
 import { createAiMenu } from '../../rules/ai-plan.js';
 import { defaults, likesOf, notePick } from '../../rules/memory.js';
 import { manualDraft, persist } from '../../rules/plan-edit.js';
-import { arrive, hear } from '../../platform/agent.js';
+import { hear } from '../../platform/agent.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
@@ -39,7 +39,7 @@ export default {
       kept: () => this.kept,
     });
   },
-  onShow() { arrive('ai-plan', (page) => wx.navigateTo({ url: PAGES[page] })); this.refresh(); },   // 从跟练页退回来、还要接着去别的页面的，接着走
+  onShow() { this.refresh(); },
 
   refresh() {
     const menu = this.menu;

@@ -165,33 +165,31 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   console.assert(JSON.stringify(train.session.snapshot()) === mid && nav.length === 0 && spoken.join() === '现在做不了。', '跟练中要一件做不到的事：会话不动，回一句: ' + spoken);
   await say(train, '不练了', { name: 'training', args: { action: 'quit' } });
   console.assert(nav.pop() === '返回', '说退出：回上一页');
-  console.assert(home.onShow() === undefined && nav.length === 0, '平常退回首页：首页不接着去哪');
 
-  // ---- 跟练中说换一套：结束这一次、存记录，退回上一页，上一页接着去排课页 ----
+  // ---- 跟练中说换一套：结束这一次、存记录，就在跟练页开练新的那一套 ----
   app.globalData.plan = { id: 'p', name: '腿中等', part: '腿', level: '中等', minutes: 20, blocks: train.plan.blocks };
   delete global.wx.store.records;
   const train2 = begin(await open('train'));
   train2.session.skip(); train2.apply();                              // 跳过一组：有一组结束了，这一次就有训练记录
-  const kept2 = JSON.stringify(global.wx.store);
+  const at2 = train2.at;
   await say(train2, '等一下', { name: 'training', args: { action: 'pause' } });
   await say(train2, '换一个轻松的', { name: 'plan_make', args: { change: 'easier' } });
   console.assert(/腿中等，20 分钟/.test(asked.system), '提示里告诉模型正在练的是哪一套');
-  console.assert(nav.join() === '返回', '跟练页自己退回上一页，不是把新页面压在跟练页上面: ' + nav);
-  nav.length = 0;
-  console.assert(app.globalData.draft.part === '腿' && app.globalData.draft.level === '入门', '新排的是同一个部位降一档: ' + app.globalData.draft.part + app.globalData.draft.level);
+  console.assert(nav.length === 0, '不跳页也不退回：就在跟练页换（跟练页是最底下那一页时也一样）: ' + nav);
+  console.assert(train2.plan.part === '腿' && train2.plan.level === '入门' && app.globalData.plan === train2.plan, '换上的是同一个部位降一档，也是现在要练的那套: ' + train2.plan.part + train2.plan.level);
+  console.assert(app.globalData.draft === null, '工作台上那份拿去练了，不留着');
+  const snap2 = train2.session.snapshot();
+  console.assert(snap2.phase === 'ready' && !snap2.paused && !snap2.done && train2.data.readyCls === 'ready', '新的一套从准备倒计时开始，不带着上一套的暂停');
   console.assert(/^腿入门/.test(spoken[spoken.length - 1]), '念新这一套的摘要: ' + spoken);
-  console.assert(JSON.stringify(global.wx.store).length >= kept2.length && /results/.test(JSON.stringify(global.wx.store)), '没练完的这一次留在训练记录里');
-  home.onShow();
-  console.assert(nav.pop() === '/pages/plan/index', '上一页是首页：露面以后接着去排课页');
-  home.onShow();
-  console.assert(nav.length === 0, '只接着走一次');
-  // 上一页就是排课页：不跳，直接换上新的
-  const under = await open('plan');
-  const train3 = begin(await open('train'));
-  await say(train3, '我要练胸', { name: 'plan_make', args: { part: '胸' } });
-  console.assert(nav.pop() === '返回', '练着的时候说我要练胸：退回上一页');
-  under.onShow();
-  console.assert(nav.length === 0 && under.draft === app.globalData.draft && under.draft.part === '胸', '上一页是排课页：换上新排的那套，不再跳页: ' + under.draft.part);
+  const recs = global.wx.store.records || [];
+  console.assert(recs.length === 1 && recs[0].at === at2 && train2.at !== undefined, '没练完的那一次留在训练记录里: ' + JSON.stringify(recs.map((r) => r.at)));
+  begin(train2);
+  train2.session.skip(); train2.apply();
+  console.assert((global.wx.store.records || []).length === 2, '新的一套是另一条训练记录，不盖掉上一条');
+  await say(train2, '我要练胸', { name: 'plan_make', args: { part: '胸' } });
+  console.assert(train2.plan.part === '胸' && nav.length === 0, '接着再换一套也行: ' + train2.plan.part);
+  await say(train2, '不练了', { name: 'training', args: { action: 'quit' } });
+  console.assert(nav.pop() === '返回', '换过以后说退出：照常回上一页');
 
   global.setInterval = real.si; global.clearInterval = real.ci; console.log = real.log;
   console.done('agent.test.js');

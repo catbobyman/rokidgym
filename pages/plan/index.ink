@@ -9,7 +9,7 @@ import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/ap
 import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
-import { arrive, hear } from '../../platform/agent.js';
+import { hear } from '../../platform/agent.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { library: '/pages/library/index?pick=1' };
@@ -31,7 +31,6 @@ export default {
   },
   // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
   onShow() {
-    if (arrive('plan', () => {})) this.reload();                     // 从跟练页退回来，工作台上已经换了一套（跟练中说了换一套）：换上来
     this.saved = loadPlans().some((p) => p.id === this.draft.id);
     if (this.fromPicker) {                                           // 从动作库回来：选中停在「选动作」上，接着挑或往下走
       this.menu.select(this.menu.level().rows.findIndex((r) => r.id === 'add'));

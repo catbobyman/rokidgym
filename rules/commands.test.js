@@ -141,10 +141,10 @@ console.assert(r.ok && draftOf(r).level === '入门', '已经是入门还要轻�
 r = make({ change: 'easier', level: '进阶' }, { page: 'plan', draft: LEG, now: NOW });
 console.assert(draftOf(r).level === '进阶', '说了具体难度：听具体的');
 
-// ---- 跟练中排一套：沿用正在练的那套，效果和别处一样（结束这一次、存记录是跟练页离开时做的） ----
+// ---- 跟练中排一套：沿用正在练的那套；排完不去排课页，直接开练新的（结束这一次、存记录是跟练页换之前做的） ----
 r = make({ change: 'easier' }, Object.assign(TRAIN({ paused: true }), { plan: LEG, now: NOW }));
 console.assert(r.ok && draftOf(r).part === '腿' && draftOf(r).level === '入门', '跟练中说换个轻松的：同一个部位降一档: ' + r.say);
-console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto' && effect(r, 'goto').page === 'plan', '放上工作台，去排课页');
+console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto' && effect(r, 'goto').page === 'train', '放上工作台，直接开练新的这一套（去的是跟练页）');
 r = make({ part: '胸' }, Object.assign(TRAIN(), { plan: LEG, now: NOW }));
 console.assert(r.ok && draftOf(r).part === '胸', '练着的时候说我要练胸：照排');
 

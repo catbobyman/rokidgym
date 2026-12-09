@@ -6,22 +6,9 @@ import { listenOnce } from './listen.js';
 import { pickCall } from './model.js';
 import { speak } from './speech.js';
 import { loadMemory, loadRecords, saveMemory } from './storage.js';
-import { currentDraft, setCurrentDraft, setNextPage, takeNextPage } from './appstate.js';
+import { currentDraft, setCurrentDraft } from './appstate.js';
 import { instructions, toolSpecs, checkCall } from '../rules/tools.js';
 import { run, replyOf, SAY } from '../rules/commands.js';
-
-// 跟练页要去别的页面时，先记下要去哪，自己退回上一页；上一页一露面就接着走（platform/appstate.js 的 nextPage）。
-// 这样离开跟练页走的还是「退出」那一段（存训练记录、停定时器），跟练页也不会被压在页面栈底下接着跑。
-//   leaveFor(page)   跟练页调：记下接下来要去的页面
-//   arrive(here, go) 别的页面在 onShow 里调：有记下的就取走。要去的就是这一页，返回 true（页面自己刷新）；是别的页面，调 go(page)
-export function leaveFor(page) { setNextPage(page); }
-export function arrive(here, go) {
-  const page = takeNextPage();
-  if (!page) return false;
-  if (page === here) return true;
-  go(page);
-  return false;
-}
 
 let busy = false;                                        // 一次只办一句；上一句还没办完时再叫醒，不理
 
