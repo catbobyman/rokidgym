@@ -4,10 +4,15 @@
     "pages/train/index",
     "pages/ai-plan/index",
     "pages/library/index",
-    "pages/plan/index"
+    "pages/plan/index",
+    "pages/history/index"
   ],
   "permissions": ["RECORD_AUDIO"],
   "window": {
     "navigationBarTitleText": "Rokidgym"
-  }
+  },
+  "fonts": [
+    { "family": "Rokidgym Icons", "src": "assets/fonts/rokidgym-icons.ttf" },
+    { "family": "Rokidgym Mono", "src": "assets/fonts/rokidgym-mono.ttf" }
+  ]
 }

@@ -77,7 +77,7 @@ export const toolSpecs = (ctx) => toolsAt(ctx).map((t) => ({ name: t.name, descr
 
 // 发给模型的系统提示：它是谁、软件现在什么状态、什么时候不该调用
 const planName = (p) => (p && p.part ? `${p.part}${p.level || ''}${p.minutes ? `，${p.minutes} 分钟` : ''}` : '');
-const PAGE_NAME = { home: '首页', index: '首页', library: '动作库页', 'ai-plan': 'AI 排课页', plan: '自己排页', train: '跟练页' };
+const PAGE_NAME = { home: '首页', index: '首页', library: '动作库页', 'ai-plan': 'AI 排课页', plan: '排课页', train: '跟练页' };
 export function instructions(ctx) {
   const c = ctx || {};
   const common = [

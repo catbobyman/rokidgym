@@ -16,22 +16,33 @@ import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
 import { hear, leaveFor } from '../../platform/agent.js';
 
-// 跟练页：三个位置固定。第一行「现在的事  ▶暂停  ◀退出」，休息时在它下面多一行下一个动作的发力要点；
-// 中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画；最后一行是暗的进度，右边是「跳过」「倒退」。
-// 三个操作（决策在 rules/session.js 的 trainKey）：单击暂停/继续，向前滑跳过，向后滑倒退，双击退出。手机上点对应的文字。
-// 语音是主角：会话给什么口令就念什么。屏幕只负责被扫一眼。
+const READY_SEC = 3;                               // 开练前先数这么多秒（屏幕正中只有数字）
+// 行上的 go 写的是页面名，地址只在这里写
+const PAGES = { history: '/pages/history/index' };
+
+// 跟练页，照 HTML 原型（样子和尺寸是原型在 480 × 352 上量的数），三个画面（显示什么由 rules/train-view.js 翻译）：
+//   准备：屏幕正中只有倒计时的数字（3、2、1），数完才开始第一组。
+//   训练 / 休息 / 暂停：顶栏「训练 / 休息 / 已暂停」加方案名；动作名（右边写第几组）；左边最大的倒计时和要领，右边示范小人；
+//                      下面是分格进度条（一组一格，做满的亮）和一排同样浅底、带图标的操作（倒退 / 暂停 / 跳过本组；休息时是 倒退 / 结束休息）。
+//   练完：「练完了」、做满几组（大字）、用时，下面两行 完成 / 查看记录（列表和首页是同一套，模板和样式以首页那份为母版）。
+// 操作（决策在 rules/session.js 的 trainKey）：单击暂停 / 继续（休息里是结束休息），向前滑跳过，向后滑倒退，双击退出；
+// 练完那一屏前后滑在两行之间换、单击进选中的那行。手机上点那一排操作、点练完那一屏的行。
+// 语音是主角：会话给什么口令就念什么。屏幕负责被扫一眼。
 // 训练记录：一组一结束就存一次（同一次跟练覆盖同一条），退出和练完时再存最后一次。一组都没结束过就不留记录。
-// 练完的那一屏不显示倒计时，换成三行小结：做满几组、用时、训练重点。
 export default {
-  data: { title: '', toggleText: '', showToggle: true, showExit: true, showTimer: true, phaseLabel: '', timerText: '', metaText: '',
-    showCue: false, cueText: '', showNav: true, spriteCls: 'sprite hidden', spriteStyle: '',
-    showSummary: false, sumSets: '', sumTime: '', sumFocus: '', showFocus: false },
+  data: { padCls: 'root ready', barCls: 'bar hidden', barTag: '', barRight: '',
+    readyCls: 'ready', runCls: 'run hidden', doneCls: 'done hidden',
+    timerText: '', name: '', context: '', cueLabel: '', cueText: '', showNext: false, nextText: '', segments: [],
+    toggleText: '暂停', iconBack: '', iconToggle: '', iconSkip: '', showRest: false, showWork: false, hint: '',
+    spriteCls: 'sprite hidden', spriteStyle: '', bigText: '', timeText: '',
+    tag: '', nameSize: 23, nameH: 27, hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, blockGap: 10, prev: false, next: false },
 
   onLoad() {
-    this.plan = currentPlan() || defaultPlan();      // 首页进到第四层单击的那套；直接打开本页时用出厂自带的「全身入门」
-    this.session = createSession(this.plan, { moves: MOVES });
+    this.plan = currentPlan() || defaultPlan();      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身入门」
+    this.session = createSession(this.plan, { moves: MOVES, readySec: READY_SEC });
     this.at = Date.now();                                             // 开练时刻，也是这次训练记录的标识
     this.kept = '';                                                   // 上一次存下的记录是什么样，没变就不重复存
+    this.doneSel = 0;                                                 // 练完那一屏选中的是第几行（0 完成，1 查看记录）
     this.hidden = false;
     this.apply();
     this.say(this.session.start());
@@ -69,7 +80,7 @@ export default {
   apply() {
     const snap = this.session.snapshot();
     this.keep(false);
-    this.setData(trainView(snap, this.plan, snap.done && this.record ? summary(this.record) : null));
+    this.setData(trainView(snap, this.plan, snap.done && this.record ? summary(this.record) : null, this.session.outcome(), this.doneSel));
   },
 
   // 训练记录：每组的结果变了就存一次；last 是退出或卸载时的最后一次，用时变了也存。一组都没结束过时没有记录，什么都不存
@@ -84,12 +95,12 @@ export default {
 
   // 四个动作，镜腿键和手机点按走同一套（决策在 rules/session.js 的 trainKey，看会话处在什么状态）
   toggle() { this.say(this.session.state.paused ? this.session.resume() : this.session.pause()); },   // 单击：暂停 / 继续
-  skip() { this.say(this.session.skip()); },                                                          // 向前滑：跳过这一组，或跳过休息
-  back() { this.say(this.session.back()); },                                                          // 向后滑：回到上一组重做
-  exit() { this.keep(true); wx.navigateBack(); },                                                     // 双击，或做完之后的「返回」。走之前把训练记录存最后一次
+  skip() { this.say(this.session.skip()); },                                                          // 向前滑：跳过这一组，或结束休息
+  back() { this.say(this.session.back()); },                                                          // 向后滑：回到上一组重做，休息里是重做刚做完的那组
+  exit() { this.keep(true); wx.navigateBack(); },                                                     // 双击，或练完后的「完成」。走之前把训练记录存最后一次
 
   act(code) {
-    const a = trainKey(this.session.state, code);
+    const a = trainKey(this.session.state, code, this.doneSel);
     this.perform(a);
     return a;
   },
@@ -116,101 +127,241 @@ export default {
     });
   },
 
-  // 手机：点第一行的「▶暂停」「◀退出」，点最后一行的「跳过」「倒退」。点了做对应操作该做的事
+  // 手机：点那一排操作。点了做对应操作该做的事
   tapToggle() { this.act('Enter'); },
-  tapExit() { this.exit(); },
   tapSkip() { this.act('ArrowUp'); },
   tapBack() { this.act('ArrowDown'); },
+  // 手机：点练完那一屏的行（完成 / 查看记录）
+  tapRow(e) { this.doneSel = Number(e.currentTarget.dataset.i); this.enterDone(); },
+  // 练完那一屏：进选中的那行
+  enterDone() {
+    if (this.doneSel === 1) wx.navigateTo({ url: PAGES.history });
+    else this.exit();
+  },
 
   onKeyUp(event) {
-    const a = trainKey(this.session.state, event.code);
+    const a = trainKey(this.session.state, event.code, this.doneSel);
     if (!a) return;                                // 不处理的键不拦
     event.preventDefault();
+    if (a === 'next' || a === 'prev') { this.doneSel = (this.doneSel + 1) % 2; this.apply(); return; }   // 练完那一屏只有两行：前后滑就是在两行之间换
+    if (a === 'history') { this.enterDone(); return; }
     this.act(event.code);
   },
 };
 </script>
 
 <page>
-  <view class="root">
-    <view class="hdr">
-      <text class="title">{{title}}</text>
-      <view class="acts">
-        <view class="tap" ink:if="{{showToggle}}" bindtap="tapToggle"><text class="act">▶{{toggleText}}</text></view>
-        <view class="tap" ink:if="{{showExit}}" bindtap="tapExit"><text class="act">◀退出</text></view>
+  <view class="{{padCls}}">
+    <view class="{{barCls}}">
+      <text class="tag">{{barTag}}</text>
+      <text class="tag">{{barRight}}</text>
+    </view>
+
+    <view class="{{readyCls}}">
+      <text class="ready-number">{{timerText}}</text>
+    </view>
+
+    <view class="{{runCls}}">
+      <view class="gap" style="height: 5px"></view>
+      <view class="hero-r">
+        <text class="name-r">{{name}}</text>
+        <text class="context-r">{{context}}</text>
+      </view>
+      <view class="gap" style="height: 5px"></view>
+      <view class="training">
+        <view class="teach">
+          <text class="timer">{{timerText}}</text>
+          <view class="gap" style="height: 9px"></view>
+          <view class="coach">
+            <view class="coach-line"></view><view class="gap-w"></view>
+            <view class="coach-text">
+              <text class="cue-label">{{cueLabel}}</text>
+              <text class="cue">{{cueText}}</text>
+            </view>
+          </view>
+          <view class="gap" style="height: 6px" ink:if="{{showNext}}"></view>
+          <text class="next" ink:if="{{showNext}}">{{nextText}}</text>
+        </view>
+        <view class="{{spriteCls}}" style="{{spriteStyle}}"></view>
+      </view>
+      <view class="gap" style="height: 5px"></view>
+      <view class="progress">
+        <view ink:for="{{segments}}" ink:key="i" class="segwrap">
+          <view class="seg" style="width: {{item.w}}px; background-color: {{item.color}}"></view>
+          <view class="seg-gap" ink:if="{{item.gap}}"></view>
+        </view>
+      </view>
+      <view class="gap" style="height: 5px"></view>
+      <view class="keys" ink:if="{{showRest}}">
+        <view class="key" style="width: 219px" bindtap="tapBack"><view class="kpad"></view><text class="kic">{{iconBack}}</text><view class="ksp"></view><text class="ktx">倒退</text></view>
+        <view class="key key-on" style="width: 219px" bindtap="tapSkip"><view class="kpad"></view><text class="kic">{{iconSkip}}</text><view class="ksp"></view><text class="ktx">结束休息</text></view>
+      </view>
+      <view class="keys" ink:if="{{showWork}}">
+        <view class="key" style="width: 145px" bindtap="tapBack"><view class="kpad"></view><text class="kic">{{iconBack}}</text><view class="ksp"></view><text class="ktx">倒退</text></view>
+        <view class="key key-on" style="width: 145px" bindtap="tapToggle"><view class="kpad"></view><text class="kic">{{iconToggle}}</text><view class="ksp"></view><text class="ktx">{{toggleText}}</text></view>
+        <view class="key" style="width: 143px" bindtap="tapSkip"><view class="kpad"></view><text class="kic">{{iconSkip}}</text><view class="ksp"></view><text class="ktx">跳过本组</text></view>
+      </view>
+      <view class="gap" style="height: 14px"></view>
+      <text class="foot-r">{{hint}}</text>
+    </view>
+
+    <view class="{{doneCls}}">
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapT}}px"></view>
+
+    <view class="hero">
+      <text class="name" style="font-size: {{nameSize}}px; line-height: {{nameH}}px">{{name}}</text>
+      <view class="gap" style="height: 4px" ink:if="{{hasContext}}"></view>
+      <text class="context" ink:if="{{hasContext}}">{{context}}</text>
+    </view>
+
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapB}}px"></view>
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapB}}px"></view>      <text class="big">{{bigText}}</text>
+      <view class="gap" style="height: 10px"></view>
+      <text class="context">{{timeText}}</text>
+      <view class="gap" style="height: 10px"></view>
+    <view class="list">
+      <view ink:for="{{rows}}" ink:key="id" class="cell">
+        <view class="gap" style="height: {{item.mt}}px"></view>
+        <view class="row" style="height: {{item.h}}px; color: {{item.color}}" data-i="{{item.i}}" bindtap="tapRow">
+          <view class="band" style="height: {{item.h}}px; background-color: {{item.bandColor}}" ink:if="{{item.hasBand}}"></view>
+          <view class="bar-l" ink:if="{{item.bar}}"></view>
+          <view class="pad"></view>
+          <text class="ic" style="font-size: {{item.is}}px">{{item.icon}}</text>
+          <view class="sp"></view>
+          <text class="tx" style="font-size: {{item.fs}}px; line-height: {{item.lh}}px; width: {{item.tw}}px">{{item.text}}</text>
+          <view class="mt" style="width: {{item.mw}}px" ink:if="{{item.hasMeta}}">
+            <text class="mx" style="font-size: {{item.ms}}px; line-height: {{item.mlh}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
+          </view>
+          <view class="pad"></view>
+        </view>
       </view>
     </view>
 
-    <text class="cue" ink:if="{{showCue}}">{{cueText}}</text>
+    <!-- 详情块：这一层下面的每个动作，只给人看、不能选中（小陈 2026-12-08：字要小，是详情，别抢上面选项的注意力） -->
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapF}}px"></view>
 
-    <view class="sum" ink:if="{{showSummary}}">
-      <text class="sumline">{{sumSets}}</text>
-      <text class="sumline">{{sumTime}}</text>
-      <text class="sumline" ink:if="{{showFocus}}">{{sumFocus}}</text>
-    </view>
-
-    <view class="mid">
-      <view class="mid-left">
-        <text class="phase" ink:if="{{showTimer}}">{{phaseLabel}}</text>
-        <text class="timer" ink:if="{{showTimer}}">{{timerText}}</text>
-      </view>
-      <view class="{{spriteCls}}" style="{{spriteStyle}}"></view>
-    </view>
-
-    <view class="foot">
-      <text class="meta">{{metaText}}</text>
-      <view class="nav" ink:if="{{showNav}}">
-        <view class="navtap" bindtap="tapSkip"><text class="navtxt">跳过 ›</text></view>
-        <view class="navtap" bindtap="tapBack"><text class="navtxt">‹ 倒退</text></view>
-      </view>
+    <text class="foot">{{hint}}</text>
     </view>
   </view>
 </page>
-
 <style>
-/* 三个亮度：倒计时、「训练 / 休息」和操作提示全亮；动作名和要点六成；进度三成五。
-   字号：倒计时 48，「训练 / 休息」24 粗体，动作名 22，操作 20，要点 18，进度和跳过倒退 14。
-   平台事实（2026-12-02 模拟器实测）：竖排的弹性容器默认把子元素「按内容收缩、水平居中」。
-   所以每个竖排容器都显式写 align-items: stretch，每个该占满一行的元素都显式写 width: 100%。 */
-.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; padding: 24px 24rpx 20px; box-sizing: border-box; background: #000; color: #40FF5E; }   /* 横向用 rpx：屏幕宽 = 480rpx，全彩眼镜 448 宽时自动缩小 */
-.hdr { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
-.title { display: block; font-size: 22px; line-height: 30px; opacity: 0.6; }   /* 动作名：比原来小一点 */
-.acts { display: flex; flex-direction: row; }
-.tap { margin-left: 16rpx; padding: 6px 0; }
-.act { display: block; font-size: 20px; line-height: 24px; }
-/* 中间一排：左边倒计时（固定宽度），右边示范动画。动画隐藏时左边位置不变 */
-.mid { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
-.mid-left { display: flex; flex-direction: column; align-items: flex-start; width: 200rpx; }   /* 倒计时一栏 200rpx + 动画 200px，在 448 宽的全彩眼镜上也放得下 */
-/* 「训练」「休息」是当前状态的标题：大、亮、粗。小陈 2026-12-02 要求比原来更显眼 */
-.phase { display: block; font-size: 24px; line-height: 30px; font-weight: bold; }
-.timer { display: block; font-size: 48px; line-height: 56px; font-weight: bold; }
-.cue { display: block; width: 100%; font-size: 18px; line-height: 24px; opacity: 0.6; margin-top: 4px; }   /* 休息时才显示：下一个动作的发力要点 */
-/* 练完的三行小结：主要内容，全亮，22 号字 */
-.sum { display: flex; flex-direction: column; align-items: stretch; width: 100%; margin-top: 12px; }
-.sumline { display: block; width: 100%; font-size: 22px; line-height: 40px; }
-.foot { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
-.meta { display: block; font-size: 14px; line-height: 20px; opacity: 0.35; }
-.nav { display: flex; flex-direction: row; }
-.navtap { margin-left: 16rpx; padding: 6px 0; }
-.navtxt { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-/* 示范动画：元素尺寸等于素材一帧的原始尺寸（200），只用 background-position 逐帧挪。元素比帧小会每步错位，画面发抖 */
-.sprite { width: 200px; height: 200px; background-repeat: no-repeat; background-position: 0 0; }
-.sprite.hidden { display: none; }
+
+/* 列表页的视觉语言，照 HTML 原型在 480 × 352 上量的尺寸（2026-12-09）。首页、训练记录、AI 排课、排课页、动作库共用这一套写法。
+   颜色：亮 #40FF5E、灰 #8FC397、更淡的提示 #72A47A、亮底上的深字 #002008；选中的底 #112514、主操作的底 #0E2811。
+   平台事实（真实运行时里试过的，2026-12-09）：
+   - 尺寸都用 px（官方定义：画布宽度变化时 px 会自动缩放；rpx 是屏幕宽的 1/750，不是 1/480）；高度都给整数。
+   - 颜色和字号写在行的内联样式里，会继承给里面的图标和文字；高度 100% 的竖条和底色层能撑满一行。
+   - 竖排容器要写 align-items: stretch 才撑满；内容只要比一屏高出一点，第一块留白就会被压扁，所以每块都写 flex-shrink: 0。 */
+.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; box-sizing: border-box; padding: 15px 19px 13px; background-color: #000; }
+.bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
+/* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
+.tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
+.acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
+.pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
+.tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */
+.gap { display: block; width: 100%; flex-shrink: 0; }
+.hero { display: flex; flex-direction: column; align-items: flex-start; width: 100%; flex-shrink: 0; }
+.name { display: block; width: 100%; font-weight: bold; color: #40FF5E; }
+.context { display: block; width: 100%; font-size: 13px; line-height: 20px; color: #8FC397; }
+.list { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.cell { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+/* 一行：左边 2（选中的亮竖条）+ 留白 7 + 图标 22 + 间隔 9 + 名字 + 右栏 + 留白 7 = 442，正好是去掉左右留白的宽度 */
+.row { position: relative; display: flex; flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; }
+.band { position: absolute; left: 2px; top: 0; width: 440px; }
+.bar-l, .pad, .sp { display: block; height: 100%; flex-shrink: 0; }
+.bar-l { width: 2px; background-color: #40FF5E; }
+.pad { width: 7px; }
+.sp { width: 9px; }
+.ic { display: block; width: 22px; flex-shrink: 0; font-family: 'Rokidgym Icons'; line-height: 18px; text-align: center; }
+.tx { display: block; flex-shrink: 0; font-weight: bold; white-space: nowrap; overflow: hidden; }   /* 行高按字号内联给（小于字号会把字裁掉） */
+.mt { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; height: 100%; flex-shrink: 0; }
+.mx { display: block; width: 100%; text-align: right; }   /* 行高按字号内联给 */
+/* 详情块（选项下面只给人看的每个动作）：一行名字 + 右栏，下面一根细线 */
+.info { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.fact { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.fact-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.fact-t, .fact-m { display: block; font-size: 13px; line-height: 28px; color: #8FC397; flex-shrink: 0; }
+.fact-m { text-align: right; }
+.fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
+.foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+/* 跟练页自己的部分：准备 / 训练 / 练完三个画面。尺寸照 HTML 原型在 480 × 352 上量的数（2026-12-09）。写在列表样式后面，隐藏规则更要靠后 */
+.root.run { padding: 11px 19px; }                                   /* 训练 / 休息：上下留白 11 */
+.root.ready { padding: 0; }                                         /* 准备：只有正中一个数字 */
+/* 准备：146 号的等宽粗体数字放在屏幕正中（像 Keep 的倒计时） */
+.ready { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 352px; flex-shrink: 0; }
+.ready-number { display: block; width: 442px; font-family: 'Rokidgym Mono', sans-serif; font-size: 146px; line-height: 146px; font-weight: bold; text-align: center; color: #40FF5E; }
+.run, .finish { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+/* 训练 / 休息：动作名和组次一行；中间左边倒计时加要领（上下居中）、右边 190 高的示范小人 */
+.hero-r { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.name-r { display: block; width: 320px; font-size: 24px; line-height: 28px; font-weight: bold; color: #40FF5E; white-space: nowrap; overflow: hidden; }
+.context-r { display: block; width: 118px; font-size: 13px; line-height: 28px; color: #8FC397; text-align: right; }
+.training { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 190px; flex-shrink: 0; }
+.teach { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 246px; height: 190px; flex-shrink: 0; }
+/* 倒计时：等宽粗体 60 号。宽度写死、不换行（预览实测：不给宽度时大数字会被压扁还折行） */
+.timer { display: block; width: 246px; white-space: nowrap; font-family: 'Rokidgym Mono', sans-serif; font-size: 44px; line-height: 44px; font-weight: bold; color: #40FF5E; }
+/* 要领：左边一根 2 像素的竖线（原型是单侧边框，平台不一定支持，用一根细 view 代替），留白 8 */
+.coach { display: flex; flex-direction: row; align-items: stretch; width: 246px; flex-shrink: 0; }
+.coach-line { width: 2px; height: 100%; flex-shrink: 0; background-color: #315B37; }
+.gap-w { width: 8px; height: 100%; flex-shrink: 0; }
+.coach-text { display: flex; flex-direction: column; align-items: flex-start; width: 236px; flex-shrink: 0; }
+.cue-label { display: block; font-size: 11px; line-height: 15px; font-weight: bold; color: #8FC397; }
+.cue { display: block; width: 236px; font-size: 15px; line-height: 20px; color: #BDE3C0; }
+.next { display: block; width: 236px; font-size: 11px; line-height: 15px; color: #8FC397; }
+/* 示范小人：元素 190 高，整张雪碧图（32 帧单行 6400）连帧一起缩到 6080 × 190，所以每一帧正好 190。
+   动起来靠按动画周期命名的样式名（sprite-m-周期），在下面标记区间里，由 tools/gen_moves.py 生成 */
+.sprite { width: 190px; height: 190px; background-size: 6080px 190px; background-repeat: no-repeat; background-position: 0 0; flex-shrink: 0; }
+/* 分格进度条：一组一格，做满的亮；每格的宽度（像素）由 rules/train-view.js 按格数算好，格与格之间 4 像素的空隙用一个 view 做 */
+.progress { display: flex; flex-direction: row; align-items: center; width: 100%; height: 4px; flex-shrink: 0; }
+.segwrap { display: flex; flex-direction: row; align-items: center; height: 4px; flex-shrink: 0; }
+.seg { height: 4px; flex-shrink: 0; }
+.seg-gap { width: 4px; height: 4px; flex-shrink: 0; }
+/* 一排操作：同样浅底的框，里面是图标 + 字。三个的一排每个 145 宽，两个的一排每个 219 宽；单击会做的那个（中间那个 / 结束休息）亮框 */
+.keys { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 32px; flex-shrink: 0; }
+.key { display: flex; flex-direction: row; align-items: center; height: 32px; flex-shrink: 0; background-color: #0D2110; border: 1px solid #244B2A; border-radius: 4px; box-sizing: border-box; }
+.key-on { border: 1px solid #40FF5E; }
+.kpad, .ksp { height: 100%; flex-shrink: 0; }
+.kpad { width: 6px; }
+.ksp { width: 4px; }
+.kic { display: block; width: 18px; flex-shrink: 0; font-family: 'Rokidgym Icons'; font-size: 18px; line-height: 15px; text-align: center; color: #40FF5E; }
+.ktx { display: block; flex-shrink: 0; font-size: 13px; line-height: 15px; font-weight: bold; color: #40FF5E; }
+.foot-r { display: block; width: 100%; height: 19px; font-size: 12px; line-height: 19px; color: #72A47A; flex-shrink: 0; }
+/* 练完：做满几组用大字（34 号），下面一行用时 */
+.big { display: block; width: 100%; font-size: 34px; line-height: 39px; font-weight: bold; color: #40FF5E; flex-shrink: 0; }
+/* 隐藏规则：一定写在各画面规则的后面（小陈 2026-12-04 在眼镜上遇到过：写在前面会被后面的 display: flex 盖掉） */
+.bar.hidden, .ready.hidden, .run.hidden, .finish.hidden { display: none; }
 /* SPRITE-CSS-BEGIN */
 .sprite.hidden { display: none; }
 .sprite-800 { width: 200px; height: 200px; animation: play-800 800ms steps(32) infinite; }
 @keyframes play-800 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-800 { animation: play-m-800 800ms steps(32) infinite; }
+@keyframes play-m-800 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 .sprite-1300 { width: 200px; height: 200px; animation: play-1300 1300ms steps(32) infinite; }
 @keyframes play-1300 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-1300 { animation: play-m-1300 1300ms steps(32) infinite; }
+@keyframes play-m-1300 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 .sprite-1400 { width: 200px; height: 200px; animation: play-1400 1400ms steps(32) infinite; }
 @keyframes play-1400 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-1400 { animation: play-m-1400 1400ms steps(32) infinite; }
+@keyframes play-m-1400 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 .sprite-1600 { width: 200px; height: 200px; animation: play-1600 1600ms steps(32) infinite; }
 @keyframes play-1600 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-1600 { animation: play-m-1600 1600ms steps(32) infinite; }
+@keyframes play-m-1600 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 .sprite-2000 { width: 200px; height: 200px; animation: play-2000 2000ms steps(32) infinite; }
 @keyframes play-2000 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-2000 { animation: play-m-2000 2000ms steps(32) infinite; }
+@keyframes play-m-2000 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 .sprite-2267 { width: 200px; height: 200px; animation: play-2267 2267ms steps(32) infinite; }
 @keyframes play-2267 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-2267 { animation: play-m-2267 2267ms steps(32) infinite; }
+@keyframes play-m-2267 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 .sprite-2400 { width: 200px; height: 200px; animation: play-2400 2400ms steps(32) infinite; }
 @keyframes play-2400 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-2400 { animation: play-m-2400 2400ms steps(32) infinite; }
+@keyframes play-m-2400 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 /* SPRITE-CSS-END */
 </style>

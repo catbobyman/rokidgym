@@ -11,38 +11,47 @@ import { createMenu } from './menu.js';
 import { makePlan, MINUTES } from './planner.js';
 import { PARTS, levelsOf } from '../data/plans.js';
 import { MOVES } from '../data/moves.js';
+import { planRows, planSummary } from './plan-edit.js';
 
-// 条件层的四行：标识、名字、能选的值。options(part) 按当前选的部位现算（只有难度跟部位有关）
+// 条件层的四行：标识、图标、名字、能选的值。options(part) 按当前选的部位现算（只有难度跟部位有关）
 const FIELDS = [
-  { id: 'minutes', name: '时长', options: () => MINUTES.map((m) => ({ value: m, label: `${m} 分钟` })) },
-  { id: 'part', name: '部位', options: () => PARTS.map((p) => ({ value: p, label: p })) },
-  { id: 'level', name: (part) => (part === '拉伸' ? '场景' : '难度'), options: (part) => levelsOf(part).map((l) => ({ value: l, label: l })) },
-  { id: 'gear', name: '器械', options: () => [{ value: false, label: '没有' }, { value: true, label: '有' }] },
+  { id: 'minutes', icon: 'clock', name: '时长', options: () => MINUTES.map((m) => ({ value: m, label: `${m} 分钟` })) },
+  { id: 'part', icon: 'list-bullets', name: '部位', options: () => PARTS.map((p) => ({ value: p, label: p })) },
+  { id: 'level', icon: 'timer', name: (part) => (part === '拉伸' ? '场景' : '难度'), options: (part) => levelsOf(part).map((l) => ({ value: l, label: l })) },
+  { id: 'gear', icon: 'barbell', name: '器械', options: () => [{ value: false, label: '没有' }, { value: true, label: '有' }] },
 ];
 const RESULT = 'make';                                     // 「排课」这一行的标识，也是结果层
 const titleOf = (f, cond) => (typeof f.name === 'string' ? f.name : f.name(cond.part));   // 名字固定的一行是字符串，跟着部位变的写成函数
 
-// 某一层显示什么。path：[] 条件层；['minutes'] 这类是值层；['make'] 是结果层。likes 是每个动作的好感度，排课时同等条件下分高的优先
-export function aiLevel(path, cond, moves, likes) {
+// 某一层显示什么。path：[] 条件层；['minutes'] 这类是值层；['make'] 是结果层。likes 是每个动作的好感度，排课时同等条件下分高的优先；
+// kept = 这套结果已经加入过自拟方案（那一行改写「已加入自拟方案」）。
+// 条件层和值层是项目自己加的（原型里 AI 排课是语音说出需求，项目里还没有语音识别）；结果层照 HTML 原型：
+// 主操作在最上面（开始跟练），下面是 加入自拟方案 / 先不练，再下面是每个动作一行（只给人看）。
+export function aiLevel(path, cond, moves, likes, kept) {
   const [a] = path;
   if (a === undefined) {
-    const rows = FIELDS.map((f) => ({ id: f.id, name: titleOf(f, cond), value: f.options(cond.part).filter((o) => o.value === cond[f.id])[0].label, next: [f.id] }));
-    return { title: 'AI 排课', rows: rows.concat([{ id: RESULT, name: '排课', button: true, next: [RESULT] }]) };   // 「排课」是按钮：页面把它单独放在列表下面
+    const rows = FIELDS.map((f) => ({ id: f.id, icon: f.icon, name: titleOf(f, cond), value: f.options(cond.part).filter((o) => o.value === cond[f.id])[0].label, next: [f.id] }));
+    return { tag: 'AI 排课', title: 'AI 排课', hint: '前后滑选条件 · 单击改它 · 「排课」排出方案', rows: rows.concat([{ id: RESULT, icon: 'microphone', name: '排课', main: true, next: [RESULT] }]) };   // 「排课」是最后一行的主操作
   }
   const f = FIELDS.filter((x) => x.id === a)[0];
-  if (f) return { title: titleOf(f, cond), rows: f.options(cond.part).map((o) => ({ id: String(o.value), name: o.label, pick: { [f.id]: o.value } })) };
+  if (f) return { tag: 'AI 排课', title: titleOf(f, cond), hint: '单击选这个值', rows: f.options(cond.part).map((o) => ({ id: String(o.value), icon: f.icon, name: o.label, pick: { [f.id]: o.value } })) };
   const plan = makePlan(cond, moves, likes);
   const note = plan.notes.join('；');
-  if (!plan.blocks.length) return { title: 'AI 排课', result: true, note, rows: [{ id: 'none', name: '没有符合条件的动作' }] };   // 没有能练的，就没有开练按钮
+  if (!plan.blocks.length) return { tag: 'AI 排课 / 结果', title: '没有符合条件的动作', context: note, result: true, note, rows: [{ id: 'back', icon: 'arrow-left', name: '返回改条件', go: 'back' }] };   // 没有能练的，就没有开始跟练
   return {
-    title: `${plan.part} · ${plan.level} · ${plan.minutes} 分钟`,
-    result: true,                                      // 页面据此换底部那一行
-    note,
+    tag: 'AI 排课 / 结果',
+    title: plan.name,                                                   // 部位加时长（全身15分钟这种），留存时就用它当个人方案的名字
+    context: `${planSummary(plan)} · ${plan.needsGear ? '要器械' : '徒手'}`,
+    result: true,
+    note,                                                               // 排课器放宽了什么、排不满时的真实时长（原型里结果层没有这一行说明，先不显示）
     plan,
-    // 动作行只给人看：没有 next 也没有 go，点了没反应。单侧的动作左边、右边各一行：标识带 :l / :r，名字后面写明左右，各是各的组数。
-    // 「开练」是最后一行上的按钮，带着这套方案通向跟练页
-    rows: plan.blocks.map((b) => ({ id: b.slug + (b.side ? ':' + b.side : ''), name: MOVES[b.slug].name + (b.side ? (b.side === 'l' ? ' · 左' : ' · 右') : ''), value: `${b.sets} 组` }))
-      .concat([{ id: 'start', name: '开练', button: true, go: 'train', plan }]),
+    info: planRows(plan),                                               // 每个动作一行，只给人看（下面的详情块）；一屏放得下几行由 screenView 算
+    rows: [
+      // 开始跟练带着这套方案通向跟练页；加入自拟方案 = 把它存成一套个人方案（页面做）；先不练 = 回条件层
+      { id: 'start', icon: 'play', name: '开始跟练', main: true, go: 'train', plan },
+      { id: 'keep', icon: kept ? 'check' : 'folders', name: kept ? '已加入自拟方案' : '加入自拟方案', go: 'keep', plan },                              // 这一行也带着方案：页面存的就是它
+      { id: 'later', icon: 'x', name: '先不练', go: 'back' },
+    ],
   };
 }
 
@@ -55,7 +64,7 @@ const fitting = (cond) => Object.assign({}, cond, { level: levelsOf(cond.part).i
 export function createAiMenu(opts) {
   const o = opts || {};
   const s = { cond: fitting(o.initial || {}), likes: o.likes || {} };
-  return Object.assign(createMenu((path) => aiLevel(path, s.cond, o.moves, s.likes), (pick) => {
+  return Object.assign(createMenu((path) => aiLevel(path, s.cond, o.moves, s.likes, !!(o.kept && o.kept())), (pick) => {
     s.cond = fitting(Object.assign({}, s.cond, pick));
     if (o.onPick) o.onPick(pick);
   }), { cond: () => s.cond });

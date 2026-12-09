@@ -17,8 +17,8 @@ const partsOf = (draft) => [...new Set(draft.blocks.map((b) => MOVES[b.slug].par
 // ---- plan_make：策划案的算例「来个 20 分钟的胸」 ----
 let r = make({ minutes: 20, part: '胸' });
 console.assert(r.ok, '排出来了');
-console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto', '两个效果：放上工作台、去自己排页: ' + r.effects.map((e) => e.type).join());
-console.assert(effect(r, 'goto').page === 'plan', '去的是自己排页');
+console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto', '两个效果：放上工作台、去排课页: ' + r.effects.map((e) => e.type).join());
+console.assert(effect(r, 'goto').page === 'plan', '去的是排课页');
 console.assert(draftOf(r).minutes >= 19 && draftOf(r).minutes <= 21, '总时长和说的差不超过一分钟: ' + draftOf(r).minutes);
 console.assert(draftOf(r).blocks.every((b) => MOVES[b.slug]), '动作都在动作库里');
 console.assert(draftOf(r).level === '入门' && draftOf(r).blocks.every((b) => !MOVES[b.slug].gear), '没说难度和器械：按冷启动的默认，入门、徒手');
@@ -82,6 +82,8 @@ console.assert(does(act('skip')) === 'skip' && does(act('back')) === 'back', '�
 console.assert(does(act('skip', { paused: true })) === null && does(act('back', { paused: true })) === null, '暂停中不跳过、不倒退（镜腿也是）');
 console.assert(does(act('skip', { done: true })) === null && does(act('pause', { done: true })) === null, '练完以后不跳过、不暂停');
 console.assert(does(act('quit')) === 'exit' && does(act('quit', { paused: true })) === 'exit' && does(act('quit', { done: true })) === 'exit', '什么时候都能退出');
+console.assert(does(act('pause', { phase: 'ready' })) === null && does(act('skip', { phase: 'ready' })) === null && does(act('quit', { phase: 'ready' })) === 'exit', '开练前数 3、2、1 的时候：暂停、跳过都不做，能退出');
+console.assert(does(act('pause', { phase: 'rest' })) === 'toggle' && does(act('resume', { phase: 'rest', paused: true })) === 'toggle', '休息里也能说暂停、继续');
 console.assert(act('pause').say === '' && act('quit').say === '', '不回话：口令由会话自己念');
 console.assert(act('pause').effects.length === 1 && act('pause').effects[0].type === 'session', '只有一个效果：对会话做一个操作');
 
@@ -99,7 +101,7 @@ console.assert(r.say === '', '开练不回话：第一个动作由会话自己�
 r = run({ name: 'plan_start' }, PLAN({ blocks: [] }));
 console.assert(!r.ok && r.effects.length === 0 && r.say === '方案里还没有动作。', '工作台是空的：不开练，说为什么: ' + r.say);
 console.assert(!run({ name: 'plan_start' }, PLAN(null)).ok, '没有草稿：不开练');
-console.assert(nothing(run({ name: 'plan_start' }, HOME({ draft: draftOf(make({})) }))), '不在自己排页：不开练，哪怕工作台上有方案');
+console.assert(nothing(run({ name: 'plan_start' }, HOME({ draft: draftOf(make({})) }))), '不在排课页：不开练，哪怕工作台上有方案');
 
 // ---- none：这句话不用办 ----
 r = run({ name: 'none' }, HOME());
@@ -121,11 +123,11 @@ console.assert(replyOf('啊'.repeat(200)).length === REPLY_MAX, '没有句号可
 // ---- 手上已经有一套时，没说到的条件沿用那一套的 ----
 const LEG = { part: '腿', level: '中等', minutes: 20, blocks: [{}] };
 r = make({ minutes: 10 }, { page: 'plan', draft: LEG, now: NOW });
-console.assert(draftOf(r).part === '腿' && draftOf(r).level === '中等' && draftOf(r).minutes >= 9 && draftOf(r).minutes <= 11, '自己排页上只说了十分钟：还是腿、还是中等: ' + r.say);
+console.assert(draftOf(r).part === '腿' && draftOf(r).level === '中等' && draftOf(r).minutes >= 9 && draftOf(r).minutes <= 11, '排课页上只说了十分钟：还是腿、还是中等: ' + r.say);
 r = make({ part: '胸' }, { page: 'plan', draft: LEG, now: NOW });
 console.assert(draftOf(r).part === '胸' && draftOf(r).level === '中等' && draftOf(r).minutes >= 19 && draftOf(r).minutes <= 21, '只说了换个部位：难度和时长沿用: ' + r.say);
 r = make({ minutes: 10 }, HOME({ draft: LEG }));
-console.assert(draftOf(r).part === '全身', '不在自己排页：不沿用，按默认条件');
+console.assert(draftOf(r).part === '全身', '不在排课页：不沿用，按默认条件');
 r = make({ minutes: 10 }, { page: 'plan', draft: { blocks: [{}] }, now: NOW });
 console.assert(draftOf(r).part === '全身', '手上那套是自己一个个挑的，没有部位：按默认条件');
 
@@ -142,7 +144,7 @@ console.assert(draftOf(r).level === '进阶', '说了具体难度：听具体的
 // ---- 跟练中排一套：沿用正在练的那套，效果和别处一样（结束这一次、存记录是跟练页离开时做的） ----
 r = make({ change: 'easier' }, Object.assign(TRAIN({ paused: true }), { plan: LEG, now: NOW }));
 console.assert(r.ok && draftOf(r).part === '腿' && draftOf(r).level === '入门', '跟练中说换个轻松的：同一个部位降一档: ' + r.say);
-console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto' && effect(r, 'goto').page === 'plan', '放上工作台，去自己排页');
+console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto' && effect(r, 'goto').page === 'plan', '放上工作台，去排课页');
 r = make({ part: '胸' }, Object.assign(TRAIN(), { plan: LEG, now: NOW }));
 console.assert(r.ok && draftOf(r).part === '胸', '练着的时候说我要练胸：照排');
 

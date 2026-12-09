@@ -10,7 +10,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // ---- 给哪些工具：不按页面锁死，只有根本没东西可操作的才不给 ----
 console.assert(names(HOME) === 'plan_make,none', '首页能排课，不能控制跟练: ' + names(HOME));
 console.assert(['library', 'ai-plan'].every((page) => names({ page }) === 'plan_make,none'), '动作库页、AI 排课页和首页一样');
-console.assert(names({ page: 'plan' }) === 'plan_make,plan_start,none', '自己排页多一个开练: ' + names({ page: 'plan' }));
+console.assert(names({ page: 'plan' }) === 'plan_make,plan_start,none', '排课页多一个开练: ' + names({ page: 'plan' }));
 console.assert(names(TRAIN) === 'plan_make,training,none', '跟练中也能排一套（换一套练），多一个控制跟练: ' + names(TRAIN));
 console.assert(['index', 'library', 'ai-plan', 'plan', 'train'].every((page) => names({ page }).split(',').pop() === 'none'), '哪一页都有 none：模型总有「这句话不用办」可选');
 
@@ -38,7 +38,7 @@ console.assert(same(checkCall({ name: 'plan_make' }, HOME), { name: 'plan_make',
 console.assert(same(checkCall({ name: 'plan_make', args: { part: '胸' } }, TRAIN), { name: 'plan_make', args: { part: '胸' } }), '跟练中发来排课：合法（换一套练）');
 console.assert(same(checkCall({ name: 'plan_make', args: { change: 'easier' } }, TRAIN).args, { change: 'easier' }) && same(checkCall({ name: 'plan_make', args: { change: 'softer' } }, TRAIN).args, {}), '轻松一点 / 难一点是参数，名单外的丢掉');
 console.assert(checkCall({ name: 'training', args: { action: 'pause' } }, HOME) === null, '首页发来暂停：不执行');
-console.assert(checkCall({ name: 'plan_start', args: {} }, HOME) === null && checkCall({ name: 'plan_start' }, TRAIN) === null, '不在自己排页发来开练：不执行');
+console.assert(checkCall({ name: 'plan_start', args: {} }, HOME) === null && checkCall({ name: 'plan_start' }, TRAIN) === null, '不在排课页发来开练：不执行');
 console.assert(same(checkCall({ name: 'plan_start', args: { now: true } }, { page: 'plan' }), { name: 'plan_start', args: {} }), '开练不带参数，多填的丢掉');
 console.assert(same(checkCall({ name: 'none' }, TRAIN), { name: 'none', args: {} }), 'none 什么时候都合法');
 console.assert(same(checkCall({ name: 'none', args: { reason: 'cannot' } }, HOME).args, { reason: 'cannot' }) && same(checkCall({ name: 'none', args: { reason: 'bored' } }, HOME).args, {}), 'none 的原因只认那两种');

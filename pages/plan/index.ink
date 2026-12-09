@@ -7,70 +7,77 @@
 <script setup>
 import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
 import { loadPlans, savePlans } from '../../platform/storage.js';
-import { draftKey, draftMenu, draftSummary, editValue, fieldLabel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
-import { menuView } from '../../rules/menu.js';
+import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
+import { screenView } from '../../rules/menu.js';
 import { arrive, hear } from '../../platform/agent.js';
 
+// 行上的 go 写的是页面名，地址只在这里写
+const PAGES = { library: '/pages/library/index?pick=1' };
+
+// 排课页（编辑方案），照 HTML 原型；样子和首页是同一套（模板和样式以首页那份为母版）。一层「编辑方案」——每个动作一行，右边是它的三个数；单击哪个动作就进那一层调它的数值；
+// 下面是「选动作」（去动作库挑，挑完回来）、「整套节奏」（三个档，选一档先确认再整套套用），有动作时最下面是主操作「保存方案」。
+// 调数值：进那一层后单击某一项开始调，前后滑加减，再单击确认；双击取消这次调整。
+// 眼镜：向前滑下一行、向后滑上一行、单击进入、双击回上一层；第一层双击不拦，就是返回。手机：点哪行进哪行，调数值时点最下面那一排。
+// 每一层显示什么在 rules/plan-edit.js 的 draftLevel，列表的机制在 rules/menu.js。
 export default {
-  data: { title: '自己排', summary: '', rows: [], hint: '', pos: '', prev: false, next: false, editing: false, browsing: true, value: '' },
+  data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '',
+    editing: false, valueText: '' },
 
   onLoad() {
-    this.draft = currentDraft() || manualDraft(null);
-    setCurrentDraft(this.draft);
-    this.menu = draftMenu(this.draft, loadPlans().some((p) => p.id === this.draft.id));
+    this.draft = currentDraft() || manualDraft(null, loadPlans());   // 首页「编辑方案」带着的那套；「自己排」进来的是一份空草稿，名字跳过已经用过的
+    setCurrentDraft(this.draft);                                     // 去动作库选动作时改的就是它
+    this.editing = null;                                             // 正在调的那个数：{ index 第几段, field 哪一项, value 暂存的新值 }
+    this.menu = createDraftMenu(() => draftLevel(this.menu.path(), this.draft, this.saved, this.editing));
   },
+  // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
   onShow() {
-    if (arrive('plan', () => {})) { this.reload(); return; }      // 从跟练页退回来，工作台上已经换了一套（跟练中说了换一套）：换上来
-    if (this.fromPicker) {
+    if (arrive('plan', () => {})) this.reload();                     // 从跟练页退回来，工作台上已经换了一套（跟练中说了换一套）：换上来
+    this.saved = loadPlans().some((p) => p.id === this.draft.id);
+    if (this.fromPicker) {                                           // 从动作库回来：选中停在「选动作」上，接着挑或往下走
       this.menu.select(this.menu.level().rows.findIndex((r) => r.id === 'add'));
       this.fromPicker = false;
     }
     this.refresh();
   },
 
+  // 这一层显示什么。正在调数值时，下面那一排（手机点的 − ＋ 取消 确认）跟着显示
   refresh() {
     const menu = this.menu;
-    menu.select(Math.min(menu.sel(), menu.level().rows.length - 1));
-    const edit = this.pending;
-    this.setData(edit ? {
-      title: fieldLabel(edit.field), editing: true, browsing: false, value: editValue(edit.field, edit.value), summary: '', pos: '', prev: false, next: false,
-      hint: '前后滑加减 · 单击确认 · 双击取消',
-    } : { ...menuView(menu.level(), menu.sel(), false), editing: false, browsing: true,
-      summary: draftSummary(this.draft), hint: '滑动选行 · 单击确认 · 双击返回' });
+    menu.select(menu.sel());                                        // 行变少时，把选中拉回范围内
+    const e = this.editing;
+    this.setData(Object.assign(screenView(Object.assign({}, menu.level(), { belowH: e ? 32 : 0 }), menu.sel(), true), {
+      editing: !!e, valueText: e ? `${e.value} ${e.field === 'sets' ? '组' : '秒'}` : '',
+    }));
   },
 
+  // 进入选中的那一行
   enter() {
-    const pending = this.pending;
-    if (pending) {
-      this.draft.blocks[pending.index][pending.field] = pending.value;
-      this.pending = null;
+    const menu = this.menu;
+    const res = menu.enter();
+    if (res && res.pick) {                                           // 数值行：单击正在调的那一项 = 确认；单击别的项 = 换成调那一项
+      if (this.editing && this.editing.field === res.pick.field && this.editing.index === res.pick.index) {
+        this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value;
+        this.editing = null;
+      } else this.editing = { index: res.pick.index, field: res.pick.field, value: this.draft.blocks[res.pick.index][res.pick.field] };
       this.refresh();
       return;
     }
-    const row = this.menu.row();
-    if (row && row.pick) {
-      const { index, field } = row.pick;
-      this.pending = { index, field, value: this.draft.blocks[index][field] };
-      this.refresh();
-      return;
-    }
-    const res = this.menu.enter();
-    if (res && res.go === 'library') {
-      this.fromPicker = true;
-      wx.navigateTo({ url: '/pages/library/index?pick=1' });
-      return;
-    }
-    if (res && res.go === 'train') { this.start(); return; }
-    if (res && res.go === 'back') { this.tapBack(); return; }
-    if (res && res.go === 'save') {
-      savePlans(persist(loadPlans(), this.draft));
-      this.exit();
-      return;
-    }
+    if (res && res.go === 'library') { this.fromPicker = true; wx.navigateTo({ url: PAGES.library }); return; }
+    if (res && res.go === 'apply') { applyRhythm(this.draft, res.rhythm); this.toEdit(); return; }
+    if (res && res.go === 'save') { savePlans(persist(loadPlans(), this.draft)); this.exit(); return; }
+    if (res && res.go === 'remove') { savePlans(persist(loadPlans(), Object.assign({}, this.draft, { blocks: [] }))); this.exit(); return; }
+    if (res && res.go === 'back') menu.back();                      // 「取消」「返回」：回上一层
     this.refresh();
   },
 
-  // 开练手上这一套。点「开练」和说「开始」走的都是这里
+  // 回上一层；第一层没有上一层就离开这一页。正在调数值时双击 = 取消这次调整
+  back() {
+    if (this.editing) { this.editing = null; this.refresh(); return; }
+    if (this.menu.back()) this.refresh();
+    else this.exit();
+  },
+
+  // 开练手上这一套（说「开始」）。这一页上没有对应的行：用手开练是回首页「开始跟练」里选
   start() {
     setCurrentPlan(manualDraft(this.draft));
     wx.navigateTo({ url: '/pages/train/index' });
@@ -80,91 +87,137 @@ export default {
   onVoiceWakeup(event) {
     hear(event, () => ({ page: 'plan' }), (e) => {
       if (e.type !== 'goto') return;
-      if (e.page === 'train') this.start(); else this.reload();
+      if (e.page === 'train') this.start(); else { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); }
     });
   },
-  reload() { this.pending = null; this.fromPicker = false; this.onLoad(); this.refresh(); },
-
+  reload() { this.fromPicker = false; this.onLoad(); },            // 工作台上换了一套：从头来（选中回第一行，不在调数值）
+  toEdit() { while (this.menu.back()); this.refresh(); },           // 回到「编辑方案」那一层
   exit() { setCurrentDraft(null); wx.navigateBack(); },
-  cancel() { this.pending = null; this.refresh(); },
-  adjust(direction) {
-    const edit = this.pending;
-    edit.value = stepValue(edit.field, edit.value, direction);
-    this.refresh();
-  },
-  tapLess() { this.adjust(-1); },
-  tapMore() { this.adjust(1); },
-  tapConfirm() { this.enter(); },
-  tapCancel() { this.cancel(); },
-  tapBack() { if (this.menu.back()) this.refresh(); else this.exit(); },
+
+  // 调数值：向前滑加一档，向后滑减一档
+  adjust(d) { this.editing.value = stepValue(this.editing.field, this.editing.value, d); this.refresh(); },
+  confirm() { this.editing = null; this.refresh(); },               // 手机点「确认」：正在调的那一项本来就在选中上
+
   tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
   tapNext() { this.menu.page(1); this.refresh(); },
   tapPrev() { this.menu.page(-1); this.refresh(); },
+  tapLess() { if (this.editing) this.adjust(-1); },
+  tapMore() { if (this.editing) this.adjust(1); },
+  tapCancel() { if (this.editing) this.back(); },
+  tapConfirm() { if (this.editing) { this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value; this.confirm(); } },
 
   onKeyUp(event) {
-    const act = draftKey(event.code, this.menu.path(), !!this.pending);
-    if (!act) return;
+    const act = draftKey(event.code, this.menu.path(), !!this.editing);
+    if (!act) return;                                               // 第一层的双击不拦，交给系统
     event.preventDefault();
-    if (act === 'enter') this.enter();
-    else if (act === 'cancel') this.cancel();
-    else if (act === 'back') this.tapBack();
-    else if (act === 'more' || act === 'less') this.adjust(act === 'more' ? 1 : -1);
-    else { this.menu.move(act === 'next' ? 1 : -1); this.refresh(); }
+    if (act === 'enter') { this.enter(); return; }
+    if (act === 'back' || act === 'cancel') { this.back(); return; }
+    if (act === 'more' || act === 'less') { this.adjust(act === 'more' ? 1 : -1); return; }
+    this.menu.move(act === 'next' ? 1 : -1);
+    this.refresh();
   },
 };
 </script>
 
 <page>
   <view class="root">
-    <view class="hdr">
-      <text class="title">{{title}}</text>
+    <view class="bar">
+      <text class="tag">{{tag}}</text>
       <view class="acts">
         <text class="pos">{{pos}}</text>
-        <text class="tap" ink:if="{{browsing}}" bindtap="tapBack">返回</text>
         <text class="tap" ink:if="{{prev}}" bindtap="tapPrev">‹</text>
         <text class="tap" ink:if="{{next}}" bindtap="tapNext">›</text>
       </view>
     </view>
-    <text class="summary" ink:if="{{browsing}}">{{summary}}</text>
-    <view class="list" ink:if="{{browsing}}">
-      <view ink:for="{{rows}}" ink:key="id" class="row" data-i="{{item.i}}" bindtap="tapRow">
-        <text class="mark">{{item.mark}}</text>
-        <text class="name-on" ink:if="{{item.sel}}">{{item.name}}</text>
-        <text class="name-off" ink:if="{{item.off}}">{{item.name}}</text>
-        <text class="value-on" ink:if="{{item.sel}}">{{item.value}}</text>
-        <text class="value-off" ink:if="{{item.off}}">{{item.value}}</text>
+
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapT}}px"></view>
+
+    <view class="hero">
+      <text class="name" style="font-size: {{nameSize}}px; line-height: {{nameH}}px">{{name}}</text>
+      <view class="gap" style="height: 4px" ink:if="{{hasContext}}"></view>
+      <text class="context" ink:if="{{hasContext}}">{{context}}</text>
+    </view>
+
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapB}}px"></view>
+    <view class="list">
+      <view ink:for="{{rows}}" ink:key="id" class="cell">
+        <view class="gap" style="height: {{item.mt}}px"></view>
+        <view class="row" style="height: {{item.h}}px; color: {{item.color}}" data-i="{{item.i}}" bindtap="tapRow">
+          <view class="band" style="height: {{item.h}}px; background-color: {{item.bandColor}}" ink:if="{{item.hasBand}}"></view>
+          <view class="bar-l" ink:if="{{item.bar}}"></view>
+          <view class="pad"></view>
+          <text class="ic" style="font-size: {{item.is}}px">{{item.icon}}</text>
+          <view class="sp"></view>
+          <text class="tx" style="font-size: {{item.fs}}px; line-height: {{item.lh}}px; width: {{item.tw}}px">{{item.text}}</text>
+          <view class="mt" style="width: {{item.mw}}px" ink:if="{{item.hasMeta}}">
+            <text class="mx" style="font-size: {{item.ms}}px; line-height: {{item.mlh}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
+          </view>
+          <view class="pad"></view>
+        </view>
       </view>
     </view>
-    <view class="list" ink:if="{{editing}}">
-      <view class="controls">
-        <text class="choice" bindtap="tapLess">−</text>
-        <text class="number">{{value}}</text>
-        <text class="choice" bindtap="tapMore">+</text>
-      </view>
-      <view class="controls">
-        <text class="choice" bindtap="tapCancel">取消</text>
-        <text class="choice" bindtap="tapConfirm">确认</text>
-      </view>
+
+    <!-- 详情块：这一层下面的每个动作，只给人看、不能选中（小陈 2026-12-08：字要小，是详情，别抢上面选项的注意力） -->
+    <!-- 手机：调数值时点这一排加减（眼镜用前后滑），样子和跟练页的按钮一样 -->
+    <view class="gap" style="height: 10px" ink:if="{{editing}}"></view>
+    <view class="controls" ink:if="{{editing}}">
+      <view class="ctl" bindtap="tapLess"><text class="ctl-tx">−</text></view>
+      <view class="ctl" bindtap="tapMore"><text class="ctl-tx">＋</text></view>
+      <view class="ctl mid"><text class="ctl-tx">{{valueText}}</text></view>
+      <view class="ctl" bindtap="tapCancel"><text class="ctl-tx">取消</text></view>
+      <view class="ctl" bindtap="tapConfirm"><text class="ctl-tx">确认</text></view>
     </view>
-    <text class="hint">{{hint}}</text>
+    <view class="gap" style="height: {{blockGap}}px"></view>
+    <view class="gap" style="height: {{gapF}}px"></view>
+
+    <text class="foot">{{hint}}</text>
   </view>
 </page>
 
 <style>
-.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; padding: 20px 24rpx 16px; box-sizing: border-box; background: #000; color: #40FF5E; }
-.hdr { display: flex; flex-direction: row; justify-content: space-between; align-items: baseline; width: 100%; }
-.acts { display: flex; flex-direction: row; align-items: baseline; }
-.title, .pos, .summary { display: block; font-size: 14px; line-height: 20px; opacity: 0.6; }
-.tap { display: block; margin-left: 16rpx; font-size: 22px; line-height: 20px; opacity: 0.6; }
-.list { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
-.row { display: flex; flex-direction: row; align-items: center; width: 100%; height: 48px; }
-.mark { display: block; width: 32rpx; font-size: 20px; line-height: 48px; }
-.name-on, .name-off { display: block; flex: 1; width: 212rpx; font-size: 20px; line-height: 24px; }
-.name-on { font-weight: bold; }
-.value-on, .value-off { display: block; width: 166rpx; font-size: 16px; line-height: 24px; text-align: right; }
-.controls { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
-.choice { display: block; font-size: 18px; padding: 8px 12rpx; opacity: 0.6; }
-.number { display: block; font-size: 36px; font-weight: bold; }
-.name-off, .value-off, .hint { opacity: 0.35; }
-.hint { display: block; width: 100%; font-size: 14px; line-height: 20px; margin-top: 8px; }
+/* 列表页的视觉语言，照 HTML 原型在 480 × 352 上量的尺寸（2026-12-09）。首页、训练记录、AI 排课、排课页、动作库共用这一套写法。
+   颜色：亮 #40FF5E、灰 #8FC397、更淡的提示 #72A47A、亮底上的深字 #002008；选中的底 #112514、主操作的底 #0E2811。
+   平台事实（真实运行时里试过的，2026-12-09）：
+   - 尺寸都用 px（官方定义：画布宽度变化时 px 会自动缩放；rpx 是屏幕宽的 1/750，不是 1/480）；高度都给整数。
+   - 颜色和字号写在行的内联样式里，会继承给里面的图标和文字；高度 100% 的竖条和底色层能撑满一行。
+   - 竖排容器要写 align-items: stretch 才撑满；内容只要比一屏高出一点，第一块留白就会被压扁，所以每块都写 flex-shrink: 0。 */
+.root { display: flex; flex-direction: column; align-items: stretch; height: 100vh; box-sizing: border-box; padding: 15px 19px 13px; background-color: #000; }
+.bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
+/* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
+.tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
+.acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
+.pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
+.tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */
+.gap { display: block; width: 100%; flex-shrink: 0; }
+.hero { display: flex; flex-direction: column; align-items: flex-start; width: 100%; flex-shrink: 0; }
+.name { display: block; width: 100%; font-weight: bold; color: #40FF5E; }
+.context { display: block; width: 100%; font-size: 13px; line-height: 20px; color: #8FC397; }
+.list { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.cell { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+/* 一行：左边 2（选中的亮竖条）+ 留白 7 + 图标 22 + 间隔 9 + 名字 + 右栏 + 留白 7 = 442，正好是去掉左右留白的宽度 */
+.row { position: relative; display: flex; flex-direction: row; align-items: center; width: 100%; flex-shrink: 0; }
+.band { position: absolute; left: 2px; top: 0; width: 440px; }
+.bar-l, .pad, .sp { display: block; height: 100%; flex-shrink: 0; }
+.bar-l { width: 2px; background-color: #40FF5E; }
+.pad { width: 7px; }
+.sp { width: 9px; }
+.ic { display: block; width: 22px; flex-shrink: 0; font-family: 'Rokidgym Icons'; line-height: 18px; text-align: center; }
+.tx { display: block; flex-shrink: 0; font-weight: bold; white-space: nowrap; overflow: hidden; }   /* 行高按字号内联给（小于字号会把字裁掉） */
+.mt { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; height: 100%; flex-shrink: 0; }
+.mx { display: block; width: 100%; text-align: right; }   /* 行高按字号内联给 */
+/* 详情块（选项下面只给人看的每个动作）：一行名字 + 右栏，下面一根细线 */
+.info { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.fact { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
+.fact-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.fact-t, .fact-m { display: block; font-size: 13px; line-height: 28px; color: #8FC397; flex-shrink: 0; }
+.fact-m { text-align: right; }
+.fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
+.foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+/* 手机调数值的那一排：同样的浅底框，和跟练页的按钮一个做法 */
+.controls { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 32px; flex-shrink: 0; }
+.ctl { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 80px; height: 32px; background-color: #0D2110; border: 1px solid #244B2A; border-radius: 4px; }
+.ctl.mid { width: 90px; }
+.ctl-tx { display: block; font-size: 13px; line-height: 15px; font-weight: bold; color: #40FF5E; text-align: center; }
 </style>

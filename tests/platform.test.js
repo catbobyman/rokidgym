@@ -39,6 +39,10 @@ appstate.setCurrentDraft(draft); appstate.setCurrentPlan(plan);
 console.assert(appstate.currentDraft() === draft && appstate.currentPlan() === plan, '设置后取回的是同一个对象（排课页改草稿，首页看到的就是改过的）');
 appstate.setCurrentDraft(null);
 console.assert(appstate.currentDraft() === null, '清空草稿后是 null');
+console.assert(appstate.takeOpenPath() === null, '没设置时没有要让首页打开的层');
+appstate.setOpenPath(['plans', 'personal']);
+console.assert(JSON.stringify(appstate.takeOpenPath()) === '["plans","personal"]' && appstate.takeOpenPath() === null, '设置了以后取到那一层，只取一次（AI 排课的结果加入自拟方案以后回首页）');
+
 
 // ---- speech：环境里没有语音合成时不能把页面弄崩 ----
 // 模拟器或某些设备上可能没有 SpeechSynthesisUtterance。跟练页每次刷新都会调 speak，

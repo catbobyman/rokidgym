@@ -31,8 +31,8 @@ console.assert(focusOf(rec(['ppp', 'nn'])).length === 0, '一组都没做满：�
 const old = rec(['fff', 'ff']); old.plan.blocks[0].slug = 'gone';
 console.assert(focusOf(old).join() === '腿' && countSets(old).full === 5, '记录自带部位，不靠动作标识回查');
 
-// ---- 小结三行 ----
-console.assert(JSON.stringify(summary(rec(['ffp', 'nn']))) === JSON.stringify({ sets: '做满 2 组 / 共 5 组', time: '用时 6 分 52 秒', focus: '训练重点：腿' }), '小结三行: ' + JSON.stringify(summary(rec(['ffp', 'nn']))));
+// ---- 小结：做满几组（数和拼好的一句）、用时、训练重点。练完那屏的大数字用 full / total ----
+console.assert(JSON.stringify(summary(rec(['ffp', 'nn']))) === JSON.stringify({ full: 2, total: 5, sets: '做满 2 组 / 共 5 组', time: '用时 6 分 52 秒', clock: '06:52', focus: '训练重点：腿' }), '小结: ' + JSON.stringify(summary(rec(['ffp', 'nn']))));
 console.assert(summary(rec(['ffn', 'ff'], { seconds: 45 })).time === '用时 45 秒' && summary(rec(['ffn', 'ff'])).focus === '训练重点：腿、胸', '不到一分钟只说秒；并列的重点都写上');
 console.assert(summary(rec(['fff', 'ff'], { seconds: 120 })).time === '用时 2 分 0 秒', '整分钟');
 console.assert(summary(rec(['ppp', 'pp'])).sets === '做满 0 组 / 共 5 组' && summary(rec(['ppp', 'pp'])).focus === '', '一组都没做满：没有训练重点这一行');

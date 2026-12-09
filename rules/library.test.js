@@ -1,8 +1,9 @@
 require('../tests/tap.js');
 // 动作库规则自检：node rules/library.test.js
-// 两件事：① 按条件筛动作（AI 排课和系统方案都靠它）：给部位、档位、有没有器械、要不要排除跳跃、不做的动作，返回符合条件的动作。
-//        ② 动作库页面每一层显示什么（类别 → 动作 → 详情）。
-const { findMoves, catalog, libraryLevel, libraryDetail, createLibraryMenu, CATEGORY } = require('./library.js');
+// 三件事：① 按条件筛动作（AI 排课和系统方案都靠它）：给部位、档位、有没有器械、要不要排除跳跃、不做的动作，返回符合条件的动作。
+//        ② 动作库页面：类别 → 这一类里的动作 → 动作详情，各显示什么。
+//        ③ 选动作（排课页进来）：名称 / 视图两种看法、按类别筛选、焦点在动作和顶部导航之间走、详情里加入或移出方案。
+const { findMoves, catalog, DETAIL, moveDetail, CATEGORY, createPickerState, pickerMoves, pickerNavigation, pickerKey, pickerPage, pickerView } = require('./library.js');
 const { MOVES } = require('../data/moves.js');
 const { PARTS, LEVELS, SCENES } = require('../data/plans.js');
 
@@ -53,41 +54,73 @@ console.assert(findMoves({ parts: ['胸'], levels: ['中等'], noJump: true, gea
 console.assert(findMoves({ parts: ['全身'], levels: ['入门'], noJump: true, gear: false }).join() === 'march-in-place', '全身入门里徒手又不带跳跃的只有原地踏步');
 console.assert(findMoves({ parts: ['拉伸'], levels: ['放松'] }).length === 15 && findMoves({ parts: ['拉伸'], levels: ['放松'], gear: false }).length === 15, '拉伸放松 15 个，全是徒手');
 
-// ---- ② 动作库页面：两层列表（类别 → 动作），进了动作是详情。list 是 catalog(moves) 排好序的动作；单侧的动作左边、右边各一行 ----
-console.assert(CATEGORY.join() === '胸,背,肩臂,腿,腹,全身,拉伸', '动作库页面按这个顺序排类别（有动画的类别才出现）');
-const fakeMoves = {                                  // 顺序故意打乱：类别要按 胸 → 腿 → 拉伸 排，腿里入门排在进阶前面
-  s1: { name: '甲', part: '腿', level: '入门', hasSprite: true, sprite: 'kf-a', cycleMs: 2400 },
-  s2: { name: '乙', part: '拉伸', level: '放松', hasSprite: true, sprite: 'kf-b', spriteR: 'kf-b-r', cycleMs: 1600 },
-  s3: { name: '丙', part: '胸', level: '中等', hasSprite: true, sprite: 'kf-c', cycleMs: 2400 },
-  s4: { name: '丁', part: '腿', level: '进阶', hasSprite: true, sprite: 'kf-d', cycleMs: 2267 },
-  s6: { name: '己', part: '腿', level: '入门', hasSprite: true, sprite: 'kf-f', cycleMs: 2400 },   // 在清单里排在进阶后面：列表里仍要排进入门
-  s5: { name: '戊', part: '腹', level: '入门', hasSprite: false },          // 还没有动画的不进动作库页面
+// ---- ② 动作库就是「名称 / 视图」双视图（小陈 2026-12-09 定的）；从排课页「选动作」进来多一份草稿 ----
+const fakeMoves = {                                  // 顺序故意打乱：选动作里按清单顺序平铺
+  s1: { name: '甲', part: '腿', level: '入门', cue: '甲的要点', gear: 'machine', hasSprite: true, sprite: 'kf-a', cycleMs: 2400 },
+  s2: { name: '乙', part: '拉伸', level: '放松', cue: '乙的要点', gear: null, hasSprite: true, sprite: 'kf-b', spriteR: 'kf-b-r', cycleMs: 1600 },
+  s3: { name: '丙', part: '胸', level: '中等', cue: '丙的要点', gear: null, hasSprite: true, sprite: 'kf-c', cycleMs: 2400 },
+  s4: { name: '丁', part: '腿', level: '进阶', cue: '丁的要点', gear: null, hasSprite: true, sprite: 'kf-d', cycleMs: 2267 },
+  s6: { name: '己', part: '腿', level: '入门', cue: '己的要点', gear: null, hasSprite: true, sprite: 'kf-f', cycleMs: 2400 },
+  s5: { name: '戊', part: '腹', level: '入门', cue: '', gear: null, hasSprite: false },
 };
 const list = catalog(fakeMoves);
-console.assert(list.map((m) => m.id).join() === 's3,s1,s6,s4,s2,s2:r', '浏览顺序：按类别、按档位（同档才按清单里的顺序），单侧的右边跟在左边后面，没动画的不算: ' + list.map((m) => m.id).join());
-const rootLv = libraryLevel([], list);
-console.assert(rootLv.title === '动作库' && rootLv.rows.map((r) => r.name).join() === '胸,腿,拉伸' && rootLv.rows.map((r) => r.value).join() === '1 个,3 个,2 个', '第一层：有动作的类别，右栏是各有几行: ' + rootLv.rows.map((r) => r.name + r.value).join());
-console.assert(rootLv.rows.every((r) => r.next.length === 1 && r.next[0] === r.name && !r.go && !r.pick), '类别行进下一层，不去别的页面');
-const legLv = libraryLevel(['腿'], list);
-console.assert(legLv.title === '腿' && legLv.rows.map((r) => r.name + '/' + r.value).join() === '甲/入门,己/入门,丁/进阶', '第二层：这一类的动作，右栏是档位: ' + legLv.rows.map((r) => r.name + '/' + r.value).join());
-console.assert(legLv.rows[2].next.join() === '腿,s4', '动作行的下一层 = 类别 + 它自己的标识');
-const stLv = libraryLevel(['拉伸'], list);
-console.assert(stLv.rows.map((r) => r.id + '/' + r.value).join() === 's2/放松 · 左,s2:r/放松 · 右', '单侧的动作两行，右栏写明左右: ' + stLv.rows.map((r) => r.id + '/' + r.value).join());
-console.assert(libraryLevel(['腿', 's1'], list).rows.length === 0, '第三层不是列表（详情由页面显示）');
+console.assert(list.map((m) => m.id).join() === 's3,s1,s6,s4,s2,s2:r', '浏览顺序没变：按类别、按档位，单侧的右边跟在左边后面，没动画的不算: ' + list.map((m) => m.id).join());
 
-const d1 = libraryDetail('s1', list, false);
-console.assert(d1.name === '甲' && d1.meta === '腿 · 入门', '详情：名字和「类别 · 档位」: ' + d1.meta);
-console.assert(d1.spriteCls === 'sprite sprite-2400' && d1.spriteStyle === 'background-image:url(/assets/kf-a.png)', '详情：动画的样式名按周期，图按动作');
-console.assert(libraryDetail('s1', list, true).spriteCls === 'sprite', '暂停：不给动画的样式名，小人停在第一帧');
-const d2 = libraryDetail('s2:r', list, false);
-console.assert(d2.meta === '拉伸 · 放松 · 右边' && d2.spriteStyle === 'background-image:url(/assets/kf-b-r.png)' && d2.spriteCls === 'sprite sprite-1600', '单侧的右边：镜像图，档位后面写右边: ' + d2.meta);
-console.assert(libraryDetail('s2', list, false).meta === '拉伸 · 放松 · 左边', '单侧的左边：档位后面写左边');
-console.assert(libraryDetail('s1', list, false).toggleText === '暂停' && libraryDetail('s1', list, true).toggleText === '继续', '暂停那个按钮上的字跟着状态走');
+// ---- ③ 选动作 ----
+console.assert(pickerNavigation().join() === 'name,grid,全部,胸,背,肩臂,腿,腹,全身,拉伸,done', '顶部导航：两种看法、各个类别、完成');
+const p = createPickerState();
+console.assert(p.mode === 'name' && p.part === '全部' && p.focus === 0 && p.zone === 'moves', '一开始：名称看法、全部、焦点在第一个动作上');
+console.assert(pickerMoves(p, list).map((m) => m.id).join() === 's3,s1,s6,s4,s2', '「全部」= 每个动作一次（单侧的右边不单列）');
+let r = pickerKey(p, 5, 'Enter');
+console.assert(r.move === 0 && p.focus === 0, '单击 = 看选中那个动作的详情: ' + JSON.stringify(r));
+console.assert(pickerKey(p, 5, 'ArrowUp') === 'moved' && p.focus === 1 && pickerKey(p, 5, 'ArrowDown') === 'moved' && p.focus === 0, '前后滑移动选中');
+console.assert(pickerKey(p, 5, 'ArrowDown') === 'moved' && p.zone === 'nav' && p.nav === 0, '第一个动作再向后滑：焦点去导航的「名称」');
+console.assert(pickerKey(p, 5, 'ArrowUp') === 'moved' && p.nav === 1, '导航里向前滑到「视图」');
+console.assert(pickerKey(p, 5, 'Enter') === 'moved' && p.mode === 'grid' && p.zone === 'moves', '单击「视图」：换成图墙，焦点回到动作上');
+console.assert(pickerKey(p, 5, 'ArrowDown') === 'moved' && p.zone === 'nav' && p.nav === 1, '图墙里第一个再向后滑：焦点去导航的「视图」');
+for (let i = 0; i < 9; i++) pickerKey(p, 5, 'ArrowUp');
+console.assert(p.nav === pickerNavigation().length - 1 && pickerKey(p, 5, 'Enter') === 'done', '导航里一路滑到「完成」，单击 = 选完了');
+p.zone = 'moves'; p.focus = 4;
+console.assert(pickerKey(p, 5, 'ArrowUp') === 'moved' && p.zone === 'nav' && p.nav === pickerNavigation().length - 1, '最后一个动作再向前滑：焦点直接去「完成」');
+console.assert(pickerKey(p, 5, 'Backspace') === 'back' && pickerKey(p, 5, 'KeyX') === null, '双击 = 离开；别的键不认识');
+p.zone = 'nav'; p.nav = 2 + 1 + CATEGORY.indexOf('腿');          // 导航：名称、视图、全部，然后才是各个类别
+console.assert(pickerKey(p, 5, 'Enter') === 'moved' && p.part === '腿' && p.focus === 0 && p.zone === 'moves' && pickerMoves(p, list).map((m) => m.id).join() === 's1,s6,s4', '单击类别「腿」：只看腿的动作，焦点回到第一个');
+p.zone = 'nav'; p.nav = 2;
+console.assert(pickerKey(p, 3, 'Enter') === 'moved' && p.part === '全部', '再单击「全部」：不筛了');
+// 翻一屏（手机）：名称一屏 5 个、图墙一屏 6 个，到头就停
+const pp = createPickerState();
+pickerPage(pp, 94, 1);
+console.assert(pp.focus === 5 && pp.zone === 'moves', '名称看法往后翻一屏：到第 6 个');
+for (let i = 0; i < 30; i++) pickerPage(pp, 94, 1);
+console.assert(pp.focus === 90, '一直往后翻：停在最后一屏（第 91 个）');
+pickerPage(pp, 94, -1); pickerPage(pp, 94, -1);
+console.assert(pp.focus === 80, '往前翻一屏');
+pp.mode = 'grid'; pp.focus = 0;
+pickerPage(pp, 94, 1);
+console.assert(pp.focus === 6, '图墙往后翻一屏：跳 6 个');
+pickerPage(pp, 94, -1);
+console.assert(pp.focus === 0, '图墙往前翻：到头停在第一个');
 
-const lm = createLibraryMenu(list);
-console.assert(lm.enter() === 'down' && lm.level().title === '胸', '单击第一个类别（胸）进去');
-lm.enter();
-console.assert(lm.path().join() === '胸,s3' && lm.level().rows.length === 0, '再单击 = 进了动作（丙）的详情');
-console.assert(lm.back() === true && lm.level().title === '胸' && lm.sel() === 0 && lm.back() === true && lm.level().title === '动作库' && lm.back() === false, '双击一层层回去，第一层再双击没有上一层');
+// 要显示什么
+const draft = { blocks: [{ slug: 's1', sets: 2, workSec: 30, restSec: 15 }] };
+const v = pickerView(createPickerState(), list, draft, true);
+console.assert(v.list === true && v.grid === false && v.rows.map((x) => x.h).join() === '32,44,32,32,32', '名称看法：行和别的列表是同一种行；右栏太长的那一行（已选 · 入门 · 器械）折成两行、44 高');
+console.assert(v.tabs.map((t) => t.text + (t.on ? '●' : '')).join() === '名称●,视图' && v.filters.map((t) => t.text + (t.on ? '●' : '')).join() === '全部●,胸,背,肩臂,腿,腹,全身,拉伸', '两种看法和类别筛选；现在的看法、筛选亮着');
+console.assert(v.tabs.every((t) => t.hot === false && t.off === !t.on) && v.done.hot === false && v.done.off === true && v.filters.every((t) => t.hot === false), '焦点在动作上：导航里没有亮框的');
+console.assert(v.rows.map((x) => x.icon === '\uE182' ? '勾' : x.icon === '\uE0B6' ? '杠铃' : x.icon).join() === '杠铃,勾,杠铃,杠铃,杠铃', '列表行的图标：已选进方案的打勾，没选的是杠铃（照原型）');
+console.assert(v.tabs[0].color === '#40FF5E' && v.tabs[0].bg === '#152D18' && v.tabs[0].edge === '#4F9459' && v.tabs[0].fw === 'bold' && v.tabs[1].color === '#8FC397' && v.tabs[1].bg === '#0A150C' && v.tabs[1].edge === '#26452B' && v.tabs[1].fw === 'normal' && v.tabs[1].ring === '#000000', '小标签：现在的看法是亮字、加粗、墨绿底、亮一点的边；不是的是灰字、更暗的底；没有焦点就不出亮框');
+const hv = pickerView(Object.assign(createPickerState(), { zone: 'nav', nav: 0 }), list, draft, true);
+console.assert(hv.tabs[0].hot === true && hv.tabs[0].on === true && hv.tabs[0].ring === '#40FF5E' && hv.tabs[0].off === false && hv.rows.every((x) => x.sel === false), '焦点去到导航上：那一个小标签外面出现亮框，它同时还是现在的看法；列表里没有选中的行');
+console.assert(v.rows.map((x) => x.text + '/' + x.meta + (x.sel ? '/▶' : '')).join() === '丙/中等/▶,甲/已选 · 入门 · 器械,己/入门,丁/进阶,乙/放松', '列表行：名字，右栏是档位（在方案里的写「已选」）: ' + v.rows.map((x) => x.meta).join());
+console.assert(v.count === '全部 5 个 · 已选 1 个' && v.pagePrev.dim === true && v.pagePrev.opacity === 0.35 && v.pageNext.dim === true && v.pagePrev.text === '上一页' && v.done.text === '完成', '底部：数量、已选几个；5 个正好一屏，上一页 / 下一页都灰掉');
+const pv = pickerView(Object.assign(createPickerState(), { part: '腿', focus: 2 }), list, { blocks: [] });   // 腿只有 3 个：一屏就放得下
+console.assert(pv.pagePrev.dim === true && pv.pageNext.dim === true && pv.rows.length === 3, '一屏放得下：两页都灰掉');
+console.assert(v.c1.name === '丙' && v.c1.cls === 'card sel' && v.c1.sel === true && v.c1.chosen === false && v.c2.name === '甲' && v.c2.chosen === true && v.c2.cls === 'card' && v.c2.edge === '#294F2E' && v.c2.bg === '#081609' && v.c2.color === '#ABDAB1' && v.c6.cls === 'card hidden' && v.c1.thumb === 'background-image:url(/assets/kf-c.png); background-size: 2304px 72px; background-position: 0 0' && v.c1.edge === '#40FF5E' && v.c1.bg === '#122718' && v.c1.color === '#40FF5E', '图墙的卡片：这一屏的动作，已选的带标记，没有动作的位置藏起来；缩略图是雪碧图的第一帧整张缩小到 72 高');
+const g = createPickerState();
+g.mode = 'grid'; g.zone = 'nav'; g.nav = 1;
+const gv = pickerView(g, list, draft, true);
+console.assert(gv.grid === true && gv.list === false && gv.tabs[1].on === true && gv.tabs[1].hot === true && gv.tabs[0].off === true, '视图看法：「视图」既是现在的看法、焦点又在它上面');
+console.assert(gv.c1.sel === false && gv.done.hot === false && pickerView(Object.assign(createPickerState(), { mode: 'grid' }), list, draft, true).c1.sel === true, '焦点回到动作上时第一张卡片选中');
+console.assert(pickerView(Object.assign(createPickerState(), { part: '腿' }), list, draft, true).count === '腿 3 个 · 已选 1 个' && pickerView(Object.assign(createPickerState(), { part: '腿' }), list, draft, true).c4.cls === 'card hidden', '筛了类别以后数量跟着变');
 
 console.done('library.test.js');

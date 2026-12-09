@@ -7,7 +7,7 @@
 const HELD = { part: '腿', level: '中等', minutes: 20 };          // 跟练页上正在练的那一套
 export const CTX = {
   home: { page: 'index' },
-  plan: { page: 'plan', draft: { part: '胸', level: '中等', minutes: 20, blocks: [{ slug: 'push-up', sets: 3, workSec: 40, restSec: 20 }] } },   // 自己排页，工作台上摆着一套
+  plan: { page: 'plan', draft: { part: '胸', level: '中等', minutes: 20, blocks: [{ slug: 'push-up', sets: 3, workSec: 40, restSec: 20 }] } },   // 排课页，工作台上摆着一套
   train: { page: 'train', plan: HELD, session: { paused: false, done: false, phase: 'work' } },
   rest: { page: 'train', plan: HELD, session: { paused: false, done: false, phase: 'rest' } },
   paused: { page: 'train', plan: HELD, session: { paused: true, done: false, phase: 'work' } },

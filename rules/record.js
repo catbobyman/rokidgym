@@ -36,12 +36,13 @@ export function focusOf(record) {
   return Object.keys(parts).filter((p) => parts[p] === most);
 }
 
-// 练完那一屏的三行小结。没有训练重点时第三行是空的，页面不显示它
+// 练完那一屏的小结：做满几组（full / total 是数，sets 是拼好的一句）、用时、训练重点。没有训练重点时第三句是空的，页面不显示它
 export function summary(record) {
   const { full, total } = countSets(record);
   const min = Math.floor(record.seconds / 60), sec = record.seconds % 60;
   const focus = focusOf(record);
-  return { sets: `做满 ${full} 组 / 共 ${total} 组`, time: min ? `用时 ${min} 分 ${sec} 秒` : `用时 ${sec} 秒`, focus: focus.length ? `训练重点：${focus.join('、')}` : '' };
+  return { full, total, sets: `做满 ${full} 组 / 共 ${total} 组`, time: min ? `用时 ${min} 分 ${sec} 秒` : `用时 ${sec} 秒`, clock: `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`,
+    focus: focus.length ? `训练重点：${focus.join('、')}` : '' };      // clock 是 mm:ss 的用时（练完那一屏照原型写「用时 00:30」）
 }
 
 // 把一条记录放进列表：同一个标识覆盖旧的，否则接在后面；只留最近 MAX_RECORDS 条。返回新列表

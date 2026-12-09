@@ -21,9 +21,9 @@ const NOT_DONE = { ok: false, say: '', effects: [] };
 
 // ---- plan_make：按条件排一套，放上工作台 ----
 // 用户这次说到的条件盖在默认条件上；没说到的由偏好记忆和训练记录补（rules/memory.js 的 defaults），排除表也从记忆里带上。
-// 手上已经有一套时（自己排页工作台上那套、跟练页正在练的那套），没说到的部位、档位、时长沿用那一套的：「太长了来个十分钟的」还是原来的部位。
+// 手上已经有一套时（排课页工作台上那套、跟练页正在练的那套），没说到的部位、档位、时长沿用那一套的：「太长了来个十分钟的」还是原来的部位。
 // change 是和手上这一套比：easier 降一档、harder 升一档，到头了就停在那一档。说了具体难度就听具体的。
-// 跟练中调用：效果一样是放上工作台、去自己排页；结束这一次、存训练记录由跟练页在离开时做（和手上退出是同一段）。
+// 跟练中调用：效果一样是放上工作台、去排课页；结束这一次、存训练记录由跟练页在离开时做（和手上退出是同一段）。
 // 档位要跟部位对得上：只说了场景（热身 / 放松 / 久坐），部位就是拉伸；说的档位和部位不是一类的，这次说的档位不算，退回默认的；还对不上就取这个部位的第一档。
 // 说了有没有器械，是用户在讲自己的情况，记进偏好记忆（策划案：说过一次就记）；难度是这一次想怎么练，不记。
 const clampMinutes = (n) => Math.max(5, Math.min(60, Math.round(n / 5) * 5));
@@ -73,14 +73,14 @@ function training(args, ctx) {
   if (!s) return NOT_DONE;
   let action = null;
   if (args.action === 'quit') action = 'exit';
-  else if (args.action === 'pause') action = !s.done && !s.paused ? 'toggle' : null;
+  else if (args.action === 'pause') action = !s.done && !s.paused && s.phase !== 'ready' ? 'toggle' : null;   // 开练前数 3、2、1 的时候暂停不了（会话不认）
   else if (args.action === 'resume') action = !s.done && s.paused ? 'toggle' : null;
-  else action = trainKey(s, KEY_OF[args.action]);
+  else action = s.done ? null : trainKey(s, KEY_OF[args.action]);   // 练完那一屏前后滑是在两行之间换，不是跳过、倒退
   return action ? { ok: true, say: '', effects: [{ type: 'session', action }] } : NOT_DONE;
 }
 
 // ---- plan_start：开练工作台上的那一套 ----
-// 和自己排页上点「开练」是同一件事，页面落地时走的也是同一段。工作台是空的（还没放动作）就不做，说一句为什么。
+// 和排课页上点「开练」是同一件事，页面落地时走的也是同一段。工作台是空的（还没放动作）就不做，说一句为什么。
 // 开练以后不回话：第一个动作是什么，会话自己会念
 function planStart(args, ctx) {
   const blocks = (ctx.draft && ctx.draft.blocks) || [];

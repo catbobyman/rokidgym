@@ -1,37 +1,58 @@
-// 首页的规则：一个四层的菜单，每一层都是「标题 + 几行」。
-//   Rokidgym → 预设方案 → 系统方案 → 全身 / 胸 / 背 / 肩臂 / 腿 / 腹 / 拉伸 → 入门 / 中等 / 进阶（拉伸是 热身 / 放松 / 久坐；单击开练）
-// 第一层另有「动作库」（去动作库页看每个动作的动画）和「AI 排课」（去排课页）。
-// 系统方案那一层有 7 行，超过一屏的 5 行：眼镜靠滑动，手机点右上角的 ‹ › 翻一屏（开关 prev / next 由 menuView 给）。
-// 菜单的机制（走到哪层、选中怎么移、按键）在 menu.js，这里只定每一层显示什么。不碰界面和平台。
-import { draftDuration, planMinutes } from './plan-edit.js';
-import { PARTS } from '../data/plans.js';
+// 首页的规则：一个菜单，每一层都是「顶栏一行 + 大标题 + 几行」。每一层的字、图标、右栏、提示都照 HTML 原型。
+//   今天练什么 → 开始跟练 → 自拟方案 / 系统方案 / AI 排课 → 选一套 → 确认方案 → 开始这套训练（去跟练页）
+//   今天练什么 → 方案与动作 → 自拟方案（打开一套：开始跟练 / 编辑方案；或「自己排」去排课页）/ 系统方案 / AI 排课 / 动作库
+//   今天练什么 → 训练记录（去训练记录页）
+// 自拟方案有两个来路（照 HTML 原型，小陈 2026-12-08 又强调「完全按原型」）：从「开始跟练」进来只列已有的方案，没有别的入口；
+// 从「方案与动作」进来最后一行是「自己排」（新建方案）。
+// 确认方案那一层：主操作在最上面（进这一层选中就在它上面，单击就能开练），下面是返回换方案；这套方案的每个动作是详情块（info），
+// 只给人看、不能选中（小陈 2026-12-08：字要小，是详情，别抢选项的注意力；原型里详情在选项上面，他定的是放在下面）。
+// 菜单的机制（走到哪层、选中怎么移、按键、每行多高多宽）在 menu.js，这里只定每一层显示什么。不碰界面和平台。
+import { mmss, planRows, planSeconds, planSummary } from './plan-edit.js';
 import { builtInPlans } from './builtin-plans.js';
 import { createMenu } from './menu.js';
 
-// path 是一路选中的行的 id：[] 是第一层，['preset', 'system', '肩臂'] 是「肩臂」那一层。
-// 返回 { title, rows }。一行是三选一：next 进下一层的 path；go 去别的页面（方案行去跟练页 train 并带着方案，「动作库」去动作库页，「AI 排课」去排课页）；
-// 都没有 = 占位行，点了没反应。
-export function menuLevel(path, mine = []) {
-  const [a, b, c] = path;
-  const folder = (id, name, base) => ({ id, name, next: [...base, id] });             // 下一层的 path = 这一路 + 它自己
-  const planRow = (plan, name = plan.name) => ({ id: plan.id, name, value: `${planMinutes(plan)} 分钟`, plan, go: 'train' });   // 系统方案里名字只写难度（部位在标题上）
-  const manual = { id: 'manual', name: '自己排', go: 'plan' };
-  if (a === undefined) return { title: 'Rokidgym', rows: [folder('preset', '预设方案', []), { id: 'library', name: '动作库', go: 'library' }, { id: 'ai', name: 'AI 排课', go: 'ai-plan' }, manual] };
-  if (a === 'preset' && b === undefined) return { title: '预设方案', rows: [folder('system', '系统方案', ['preset']), folder('mine', '我的方案', ['preset'])] };
-  if (b === 'system' && c === undefined) return { title: '系统方案', rows: PARTS.map((part) => folder(part, part, ['preset', 'system'])) };
-  if (b === 'system') {
-    const plans = builtInPlans().filter((p) => p.part === c);
-    const need = plans.some((p) => p.needsGear);                                   // 这一类里有要器械（哑铃 / 杠铃 / 健身房器械）的动作，标题上提醒
-    return { title: need ? `${c} · 要器械` : c, rows: plans.map((p) => planRow(p, p.level)) };
+// 第一层：大标题就是产品名（小陈 2026-12-09：不要「今天练什么」和下面那行说明，只展示 Rokidgym）
+const HOME = { home: true, big: true, tag: '训练 / 今天', title: 'Rokidgym', rows: [
+  { id: 'start', icon: 'play', name: '开始跟练', main: true, next: ['start'] },
+  { id: 'plans', icon: 'folders', name: '方案与动作', next: ['plans'] },
+  { id: 'history', icon: 'clock', name: '训练记录', go: 'history' },
+] };
+
+// path 是一路选中的行的 id：[] 是第一层，['start', 'presets', 'cell-全身-入门'] 是「全身入门」的确认方案那一层。
+// 返回 { tag, title, context, hint, rows, info }。一行是两种之一：next 进下一层；go 去别的页面（带方案的方案行去跟练页 train，
+// 「返回换方案」的 go 是 back = 回上一层）。path 对不上的（比如那套方案已经删了）回到它上面那一层。
+export function menuLevel(path, mine = [], presets = builtInPlans()) {
+  const [a, b, c, d] = path;
+  const folder = (id, icon, name, base, value) => ({ id, icon, name, next: base.concat([id]), value });
+  const goPage = (id, icon, name, page) => ({ id, icon, name, go: page });
+  const mineList = (picking) => {
+    const rows = mine.map((p) => folder(p.id, 'list-bullets', p.name, [a, 'personal'], planSummary(p)));
+    if (!picking) rows.push({ ...goPage('manual', 'pencil-simple', '自己排', 'plan'), value: '新建方案' });
+    return { tag: picking ? '跟练 / 选方案' : '训练 / 方案', title: '自拟方案', hint: '单击打开 · 双击返回', rows };
+  };
+  const presetsList = () => ({ tag: 'Rokidgym', title: '系统方案', context: `${presets.length} 套训练方案`, rows: presets.map((p) => folder(p.id, 'barbell', p.name, [a, 'presets'], mmss(planSeconds(p)) + (p.needsGear ? ' · 器械' : ''))) });
+  // 确认方案：开始这套训练在最上面，返回换方案在它下面；每个动作是下面的详情块
+  const confirm = (plan) => ({ tag: '跟练 / 确认方案', title: plan.name, context: planSummary(plan), rows: [
+    { id: 'begin', icon: 'play', name: '开始这套训练', main: true, go: 'train', plan }, { id: 'back', icon: 'arrow-left', name: '返回换方案', go: 'back' } ], info: planRows(plan) });
+  const preset = presets.filter((p) => p.id === c)[0];
+  const plan = mine.filter((p) => p.id === c)[0];
+
+  // 先看深的层，再看第一、二层（否则 ['start', 'presets'] 会被「start 那一层」接住）
+  if (b === 'presets') return c === undefined || !preset ? presetsList() : confirm(preset);
+  if (b === 'personal') {
+    if (c === undefined || !plan) return mineList(a === 'start');
+    if (a === 'start' || d === 'run') return confirm(plan);            // 从「开始跟练」选了一套，或者从方案详情点了「开始跟练」：先确认
+    return { tag: '自拟方案', title: plan.name, context: planSummary(plan), hint: '双击返回自拟方案', rows: [
+      { ...folder('run', 'play', '开始跟练', [a, 'personal', c]), main: true }, { id: 'edit', icon: 'pencil-simple', name: '编辑方案', go: 'plan', plan } ], info: planRows(plan) };
   }
-  if (c === undefined) return { title: '我的方案', rows: [
-    ...mine.map((p) => ({ ...folder(p.id, p.name, ['preset', 'mine']), value: draftDuration(p) })), manual,
-  ] };
-  const own = mine.find((p) => p.id === c);
-  return own ? { title: own.name, rows: [
-    { id: 'train', name: '开练', go: 'train', plan: own }, { id: 'edit', name: '编辑', go: 'plan', plan: own },
-  ] } : { title: '我的方案', rows: [manual] };
+  if (a === undefined) return HOME;
+  if (a === 'start') return { tag: '跟练 / 选方案', title: '选择训练方案', rows: [
+    folder('personal', 'folders', '自拟方案', ['start']), folder('presets', 'barbell', '系统方案', ['start']), goPage('ai', 'microphone', 'AI 排课', 'ai-plan') ] };
+  if (a === 'plans') return { tag: '训练 / 方案', title: '方案与动作', rows: [
+    folder('personal', 'list-bullets', '自拟方案', ['plans'], `${mine.length} 套`), folder('presets', 'barbell', '系统方案', ['plans']),
+    goPage('ai', 'microphone', 'AI 排课', 'ai-plan'), goPage('library', 'folders', '动作库', 'library') ] };
+  return HOME;
 }
 
 // 首页的菜单。自己排的方案每次问一遍（存完新的回来能看到）
-export const createHomeMenu = (getMine) => createMenu((path) => menuLevel(path, getMine()));
+export const createHomeMenu = (getMine, getPresets) => createMenu((path) => menuLevel(path, getMine(), getPresets && getPresets()));
