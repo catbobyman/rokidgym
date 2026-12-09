@@ -120,8 +120,8 @@ export function screenView(level, sel, showHint) {
       i, id: r.id, icon: iconOf(r.icon), text: r.name, meta: r.value || '', sel: on, off: !on, main, body: !main,
       h: rowHeight(r, level, isHome, metaW), mt: j === 0 ? 0 : (home && j === 1 ? 6 : 4),
       color: on ? (main && !isHome ? COLOR.dark : COLOR.signal) : (main ? COLOR.signal : COLOR.dim),
-      fs: isHome ? 20 : main ? 18 : small ? 14 : 16, is: isHome ? 20 : small ? 16 : 18, ms: r.hot ? 19 : 12,
-      lh: isHome ? 24 : main ? 21 : 18,                           // 行高要 ≥ 字号，不然 overflow: hidden 会把字裁掉
+      fs: small ? 14 : 16, is: small ? 16 : 18, ms: r.hot ? 19 : 12,   // 一页里所有选项一个字号（小陈 2026-12-09：主操作别再大一号）
+      lh: 18, mlh: r.hot ? 22 : 18,                               // 行高要 ≥ 字号，不然 overflow: hidden 会把字裁掉
       tw: PX.textW - mw, mw, hasMeta: !!r.value, mfw: r.hot ? 'bold' : 'normal',
       bandBody: on && !main, bandMain: main && !isHome, bar: on && (!main || isHome),
       hasBand: main ? !isHome : on,                                  // 主操作选没选中都有底（首页那一条是透明的，不算）；普通行选中才有底

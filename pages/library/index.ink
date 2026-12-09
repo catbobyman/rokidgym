@@ -150,7 +150,7 @@ export default {
           <view class="sp"></view>
           <text class="tx" style="font-size: {{item.fs}}px; line-height: {{item.lh}}px; width: {{item.tw}}px">{{item.text}}</text>
           <view class="mt" style="width: {{item.mw}}px" ink:if="{{item.hasMeta}}">
-            <text class="mx" style="font-size: {{item.ms}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
+            <text class="mx" style="font-size: {{item.ms}}px; line-height: {{item.mlh}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
           </view>
           <view class="pad"></view>
         </view>
@@ -248,7 +248,7 @@ export default {
           <view class="sp"></view>
           <text class="tx" style="font-size: {{item.fs}}px; line-height: {{item.lh}}px; width: {{item.tw}}px">{{item.text}}</text>
           <view class="mt" style="width: {{item.mw}}px" ink:if="{{item.hasMeta}}">
-            <text class="mx" style="font-size: {{item.ms}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
+            <text class="mx" style="font-size: {{item.ms}}px; line-height: {{item.mlh}}px; font-weight: {{item.mfw}}">{{item.meta}}</text>
           </view>
           <view class="pad"></view>
         </view>
@@ -294,7 +294,7 @@ export default {
 .ic { display: block; width: 22px; flex-shrink: 0; font-family: 'Rokidgym Icons'; line-height: 18px; text-align: center; }
 .tx { display: block; flex-shrink: 0; font-weight: bold; white-space: nowrap; overflow: hidden; }   /* 行高按字号内联给（小于字号会把字裁掉） */
 .mt { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; height: 100%; flex-shrink: 0; }
-.mx { display: block; width: 100%; line-height: 18px; text-align: right; }
+.mx { display: block; width: 100%; text-align: right; }   /* 行高按字号内联给 */
 /* 详情块（选项下面只给人看的每个动作）：一行名字 + 右栏，下面一根细线 */
 .info { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
 .fact { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
