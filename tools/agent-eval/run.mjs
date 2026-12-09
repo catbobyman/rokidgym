@@ -8,7 +8,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { instructions, toolSpecs, checkCall } from '../../rules/tools.js';
-import { CASES, CTX, passes } from './cases.js';
+import { CASES, CTX, REPLY, passes } from './cases.js';
 
 const MODEL = process.argv[2] || 'haiku';
 const ONLY = process.argv[3] || '';
@@ -21,7 +21,7 @@ const FORMAT = [
   '%TOOLS%',
   '',
   '输出格式：只输出一行 JSON，不要别的字、不要代码块。',
-  '调用工具写 {"name":"工具名","args":{…}}；不调用任何工具写 {"name":null}。',
+  '调用工具写 {"name":"工具名","args":{…}}；不调用工具、用文字回答写 {"name":null,"text":"你回的那句话"}。',
 ].join('\n');
 
 function ask(c) {
@@ -41,11 +41,11 @@ function parse(text) {
   if (!m) return { bad: true };
   try {
     const v = JSON.parse(m[0]);
-    return { call: v && typeof v.name === 'string' ? { name: v.name, args: v.args && typeof v.args === 'object' ? v.args : {} } : null };
+    return { call: v && typeof v.name === 'string' ? { name: v.name, args: v.args && typeof v.args === 'object' ? v.args : {} } : null, said: v && typeof v.text === 'string' ? v.text : '' };
   } catch (e) { return { bad: true }; }
 }
 
-const show = (call) => (call ? `${call.name}${JSON.stringify(call.args || {})}` : '不调用');
+const show = (call) => (call === REPLY ? '文字回答' : call ? `${call.name}${JSON.stringify(call.args || {})}` : '不调用');
 const wantText = (want) => (Array.isArray(want) ? want.map(show).join(' 或 ') : show(want));
 
 const todo = CASES.filter((c) => c.say.indexOf(ONLY) >= 0);
@@ -57,7 +57,7 @@ await Promise.all(Array.from({ length: PARALLEL }, async () => {
     const r = await ask(c), p = parse(r.text);
     // 两个都记：模型原样给的对不对（raw），过了软件的校验以后对不对（checked）。后一个才是用户实际碰到的
     const checked = p.bad ? null : checkCall(p.call, CTX[c.at]);
-    results[i] = { c, r, bad: !!p.bad, raw: p.bad ? null : p.call, checked, rawOk: !p.bad && passes(p.call, c.want), ok: !p.bad && passes(checked, c.want) };
+    results[i] = { c, r, bad: !!p.bad, raw: p.bad ? null : p.call, checked, said: p.said || '', rawOk: !p.bad && passes(p.call, c.want, p.said), ok: !p.bad && passes(checked, c.want, p.said) };
     process.stdout.write(results[i].ok ? '.' : 'x');
   }
 }));
@@ -67,16 +67,20 @@ const failed = results.filter((x) => !x.ok);
 for (const x of failed) {
   console.log(`✗ [${x.c.at}] 「${x.c.say}」`);
   console.log(`    期望 ${wantText(x.c.want)}`);
-  console.log(`    实际 ${x.bad ? '没写出 JSON：' + (x.r.text.slice(0, 120) || x.r.err) : show(x.raw)}${!x.bad && show(x.raw) !== show(x.checked) ? '  → 校验后 ' + show(x.checked) : ''}`);
+  console.log(`    实际 ${x.bad ? '没写出 JSON：' + (x.r.text.slice(0, 120) || x.r.err) : show(x.raw) + (x.said ? ' 回「' + x.said + '」' : '')}${!x.bad && show(x.raw) !== show(x.checked) ? '  → 校验后 ' + show(x.checked) : ''}`);
 }
 const saved = results.filter((x) => x.ok && !x.rawOk);
 for (const x of saved) console.log(`△ [${x.c.at}] 「${x.c.say}」 模型给的 ${show(x.raw)} 不对，被软件的校验纠成了 ${show(x.checked)}`);
 
 const group = (name, list) => `${name} ${list.filter((x) => x.ok).length}/${list.length}`;
 const ms = results.map((x) => x.r.ms).sort((a, b) => a - b);
-console.log(`\n模型 ${MODEL}：通过 ${results.length - failed.length}/${results.length}`);
-console.log([group('该调 plan_make', results.filter((x) => x.c.want && [].concat(x.c.want)[0].name === 'plan_make')),
-  group('该调 training', results.filter((x) => x.c.want && [].concat(x.c.want)[0].name === 'training')),
-  group('不该调', results.filter((x) => x.c.want === null))].join('，'));
+const first = (x) => [].concat(x.c.want)[0];
+const talk = results.filter((x) => !x.bad && !x.raw && x.said);
+console.log('\n文字回答的 ' + talk.length + ' 句：');
+for (const x of talk) console.log(`  [${x.c.at}] 「${x.c.say}」 → 「${x.said}」`);
+console.log(`模型 ${MODEL}：通过 ${results.length - failed.length}/${results.length}`);
+const named = (n) => results.filter((x) => first(x) && first(x) !== REPLY && first(x).name === n);
+console.log([group('该调 plan_make', named('plan_make')), group('该调 training', named('training')), group('该调 plan_start', named('plan_start')),
+  group('该用文字回答', results.filter((x) => first(x) === REPLY)), group('不办也不回', results.filter((x) => first(x) === null))].join('，'));
 console.log(`每句用时（含命令行启动，不代表眼镜上的速度）：中位数 ${ms[Math.floor(ms.length / 2)]} 毫秒`);
 process.exitCode = failed.length ? 1 : 0;

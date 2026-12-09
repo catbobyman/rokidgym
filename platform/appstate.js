@@ -8,3 +8,7 @@ export function setCurrentPlan(plan) { g().plan = plan; }
 // 排到一半的草稿
 export function currentDraft() { return g().draft || null; }
 export function setCurrentDraft(draft) { g().draft = draft; }
+
+// 上一页露面以后接着要去的页面（跟练页退回时留下的），取一次就清掉
+export function setNextPage(page) { g().next = page; }
+export function takeNextPage() { const page = g().next || null; g().next = null; return page; }

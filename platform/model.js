@@ -7,11 +7,12 @@ const TIMEOUT_MS = 8000;
 export const canAsk = () => typeof LanguageModel !== 'undefined';
 
 // system 系统提示；text 用户的话；tools 工具表（name / description / parameters）。
-// 返回 { call, err }：call 是模型挑的第一个调用 { name, args }，没挑就是 null；err 是出了什么事（没有模型、出错、超时），没事是空串
+// 返回 { call, text, err }：call 是模型挑的第一个调用 { name, args }，没挑就是 null；text 是它没调用工具时回的那句话（调了工具时是空的）；
+// err 是出了什么事（没有模型、出错、超时），没事是空串
 export async function pickCall(system, text, tools, timeoutMs = TIMEOUT_MS) {
   if (!canAsk()) return { call: null, err: '没有模型' };
   const calls = [];
-  let session = null, timer = null, err = '';
+  let session = null, timer = null, err = '', said = '';
   const work = (async () => {
     session = await LanguageModel.create({
       initialPrompts: [{ role: 'system', content: system }],
@@ -22,10 +23,11 @@ export async function pickCall(system, text, tools, timeoutMs = TIMEOUT_MS) {
       if (typeof args === 'string') { try { args = JSON.parse(args); } catch (e) { args = {}; } }
       calls.push({ name: event.functionName, args: args && typeof args === 'object' ? args : {} });
     });
-    await session.prompt(text);
+    said = await session.prompt(text);
   })().catch((e) => { err = String((e && e.message) || e); });
   await Promise.race([work, new Promise((resolve) => { timer = setTimeout(() => { err = err || '超时'; resolve(); }, timeoutMs); })]);
   clearTimeout(timer);
   try { if (session) session.destroy(); } catch (e) { /* 已经销毁过 */ }
-  return { call: err ? null : calls[0] || null, err };
+  const call = err ? null : calls[0] || null;
+  return { call, text: err || call || typeof said !== 'string' ? '' : said, err };
 }

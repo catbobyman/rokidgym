@@ -14,7 +14,7 @@ import { currentPlan } from '../../platform/appstate.js';
 import { loadMemory, saveMemory, saveRecord } from '../../platform/storage.js';
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
-import { hear } from '../../platform/agent.js';
+import { hear, leaveFor } from '../../platform/agent.js';
 
 // 跟练页：三个位置固定。第一行「现在的事  ▶暂停  ◀退出」，休息时在它下面多一行下一个动作的发力要点；
 // 中间是最大的倒计时（上方小字写明是训练还是休息）加右边的示范动画；最后一行是暗的进度，右边是「跳过」「倒退」。
@@ -106,9 +106,15 @@ export default {
     else if (a === 'exit') this.exit();
   },
 
-  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。跟练中只有暂停、继续、跳过、上一组、退出这几个指令，
-  // 做不做由 rules/commands.js 按会话现在的状态定，和镜腿是同一份规矩
-  onVoiceWakeup(event) { hear(event, () => ({ page: 'train', session: this.session.state }), (e) => { if (e.type === 'session') this.perform(e.action); }); },
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。
+  // 控制这一次跟练的，做不做由 rules/commands.js 按会话现在的状态定，和镜腿是同一份规矩。
+  // 要去别的页面的（说了想换一套练）：记下要去哪，然后走退出那一段，已经做的照样存进训练记录
+  onVoiceWakeup(event) {
+    hear(event, () => ({ page: 'train', session: this.session.state, plan: this.plan }), (e) => {
+      if (e.type === 'session') this.perform(e.action);
+      else if (e.type === 'goto') { leaveFor(e.page); this.exit(); }
+    });
+  },
 
   // 手机：点第一行的「▶暂停」「◀退出」，点最后一行的「跳过」「倒退」。点了做对应操作该做的事
   tapToggle() { this.act('Enter'); },

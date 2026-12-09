@@ -10,7 +10,7 @@ import { setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
 import { menuAction, menuView } from '../../rules/menu.js';
 import { createHomeMenu } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
-import { hear } from '../../platform/agent.js';
+import { arrive, hear } from '../../platform/agent.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index' };
@@ -25,7 +25,7 @@ export default {
 
   // 走到哪一层、选中第几行记在菜单里。从跟练页返回时页面还在，所以还停在刚才那一层
   onLoad() { this.menu = createHomeMenu(() => loadPlans()); },
-  onShow() { this.refresh(); },
+  onShow() { arrive('home', (page) => wx.navigateTo({ url: PAGES[page] })); this.refresh(); },   // 从跟练页退回来、还要接着去别的页面的（跟练中说了换一套），接着走
 
   // 这一层显示什么、每一行进去是哪，全在 rules/home.js 里定
   refresh() {

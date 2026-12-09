@@ -9,7 +9,7 @@ import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/ap
 import { loadPlans, savePlans } from '../../platform/storage.js';
 import { draftKey, draftMenu, draftSummary, editValue, fieldLabel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { menuView } from '../../rules/menu.js';
-import { hear } from '../../platform/agent.js';
+import { arrive, hear } from '../../platform/agent.js';
 
 export default {
   data: { title: '自己排', summary: '', rows: [], hint: '', pos: '', prev: false, next: false, editing: false, browsing: true, value: '' },
@@ -20,6 +20,7 @@ export default {
     this.menu = draftMenu(this.draft, loadPlans().some((p) => p.id === this.draft.id));
   },
   onShow() {
+    if (arrive('plan', () => {})) { this.reload(); return; }      // 从跟练页退回来，工作台上已经换了一套（跟练中说了换一套）：换上来
     if (this.fromPicker) {
       this.menu.select(this.menu.level().rows.findIndex((r) => r.id === 'add'));
       this.fromPicker = false;
@@ -59,11 +60,7 @@ export default {
       wx.navigateTo({ url: '/pages/library/index?pick=1' });
       return;
     }
-    if (res && res.go === 'train') {
-      setCurrentPlan(manualDraft(this.draft));
-      wx.navigateTo({ url: '/pages/train/index' });
-      return;
-    }
+    if (res && res.go === 'train') { this.start(); return; }
     if (res && res.go === 'back') { this.tapBack(); return; }
     if (res && res.go === 'save') {
       savePlans(persist(loadPlans(), this.draft));
@@ -73,8 +70,19 @@ export default {
     this.refresh();
   },
 
-  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。已经在工作台上了，新排的那份直接换上来，不用跳页
-  onVoiceWakeup(event) { hear(event, () => ({ page: 'plan' }), (e) => { if (e.type === 'goto') this.reload(); }); },
+  // 开练手上这一套。点「开练」和说「开始」走的都是这里
+  start() {
+    setCurrentPlan(manualDraft(this.draft));
+    wx.navigateTo({ url: '/pages/train/index' });
+  },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。已经在工作台上了，新排的那份直接换上来，不用跳页；说开始就开练
+  onVoiceWakeup(event) {
+    hear(event, () => ({ page: 'plan' }), (e) => {
+      if (e.type !== 'goto') return;
+      if (e.page === 'train') this.start(); else this.reload();
+    });
+  },
   reload() { this.pending = null; this.fromPicker = false; this.onLoad(); this.refresh(); },
 
   exit() { setCurrentDraft(null); wx.navigateBack(); },

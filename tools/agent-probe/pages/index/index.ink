@@ -6,7 +6,7 @@
 
 <script setup>
 import { instructions, toolSpecs, checkCall } from '../../rules/tools.js';
-import { CASES, CTX, passes } from '../../cases.js';
+import { CASES, CTX, REPLY, passes } from '../../cases.js';
 
 // 工具探测页：在 AIUI Studio 模拟器里，拿平台真的模型把评测句表（cases.js）逐句问一遍，看它挑的调用对不对。
 // 不上架，不在正式的 app.json 里。单独把 tools/agent-probe 这个文件夹导入 Studio。
@@ -16,14 +16,14 @@ import { CASES, CTX, passes } from '../../cases.js';
 const TIMEOUT_MS = 8000;
 const PAGE = 4;                                        // 一屏看几句失败的
 
-const show = (call) => (call ? call.name + JSON.stringify(call.args || {}) : '不调用');
+const show = (call) => (call === REPLY ? '文字回答' : call ? call.name + JSON.stringify(call.args || {}) : '不调用');
 const wantText = (want) => (Array.isArray(want) ? show(want[0]) : show(want));
 
-// 问一句。返回 { calls 这次请求发出的全部调用, ms 用了多久, err 出了什么事 }
+// 问一句。返回 { calls 这次请求发出的全部调用, text 没调用时它回的那句话, ms 用了多久, err 出了什么事 }
 async function ask(system, text, tools) {
   const started = Date.now();
   const calls = [];
-  let session = null, timer = null, err = '';
+  let session = null, timer = null, err = '', said = '';
   const work = (async () => {
     session = await LanguageModel.create({
       initialPrompts: [{ role: 'system', content: system }],
@@ -34,12 +34,12 @@ async function ask(system, text, tools) {
       if (typeof args === 'string') { try { args = JSON.parse(args); } catch (e) { args = {}; } }
       calls.push({ name: event.functionName, args: args && typeof args === 'object' ? args : {} });
     });
-    await session.prompt(text);
+    said = await session.prompt(text);
   })().catch((e) => { err = String((e && e.message) || e); });
   await Promise.race([work, new Promise((resolve) => { timer = setTimeout(() => { err = err || '超时'; resolve(); }, TIMEOUT_MS); })]);
   clearTimeout(timer);
   try { if (session) session.destroy(); } catch (e) { /* 已经销毁过 */ }
-  return { calls, ms: Date.now() - started, err };
+  return { calls, text: typeof said === 'string' ? said : '', ms: Date.now() - started, err };
 }
 
 export default {
@@ -64,12 +64,13 @@ export default {
       const r = await ask(instructions(ctx), c.say, toolSpecs(ctx));
       const raw = r.calls[0] || null;
       const checked = checkCall(raw, ctx);              // 过了软件的校验以后的样子：用户实际碰到的是这个
-      const ok = !r.err && passes(checked, c.want);
+      const said = raw ? '' : r.text;
+      const ok = !r.err && passes(checked, c.want, said);
       if (ok) pass++;
       if (r.calls.length > 1) multi++;
       if (r.err) errs++;
-      out.push({ say: c.say, at: c.at, ok, got: r.calls, ms: r.ms, err: r.err });
-      if (!ok) this.fails.push({ id: 'f' + i, a: `[${c.at}] ${c.say}`, b: r.err ? r.err : `要 ${wantText(c.want)} 得 ${show(raw)}` });
+      out.push({ say: c.say, at: c.at, ok, got: r.calls, text: r.text, ms: r.ms, err: r.err });
+      if (!ok) this.fails.push({ id: 'f' + i, a: `[${c.at}] ${c.say}`, b: r.err ? r.err : `要 ${wantText(c.want)} 得 ${raw ? show(raw) : said ? '回「' + said.slice(0, 20) + '」' : '不调用'}` });
       this.setData({ status: `${i + 1}/${CASES.length}　通过 ${pass}`, line1: c.say });
     }
     const ms = out.map((x) => x.ms).sort((a, b) => a - b);

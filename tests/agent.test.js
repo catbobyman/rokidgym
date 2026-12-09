@@ -6,7 +6,7 @@ require('./tap.js');
 // 模型听不听得懂是 tools/agent-eval 和 tools/agent-probe 的事，这里不测。
 const { loadPage } = require('./page.js');
 
-let heard = '', pick = null, modelErr = '', asked = null, recError = '';
+let heard = '', pick = null, modelErr = '', asked = null, recError = '', reply = '';
 const spoken = [], nav = [];
 global.SpeechRecognition = class {
   start() {
@@ -20,7 +20,7 @@ global.LanguageModel = {
     let on = null;
     return {
       addEventListener: (type, fn) => { on = fn; },
-      prompt: async (text) => { asked = { text, system: opt.initialPrompts[0].content, tools: opt.tools.map((t) => t.function.name) }; if (pick) on({ functionName: pick.name, arguments: JSON.stringify(pick.args) }); return ''; },
+      prompt: async (text) => { asked = { text, system: opt.initialPrompts[0].content, tools: opt.tools.map((t) => t.function.name) }; if (pick) on({ functionName: pick.name, arguments: JSON.stringify(pick.args) }); return pick ? '' : reply; },
       destroy() {},
     };
   },
@@ -58,7 +58,7 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   let e = await say(home, '来套二十分钟练胸的', { name: 'plan_make', args: { minutes: 20, part: '胸' } });
   console.assert(e.prevented, '叫醒事件被拦下：这句话是说给本智能体的');
   console.assert(asked && asked.text === '来套二十分钟练胸的', '模型拿到的就是听到的那句话: ' + JSON.stringify(asked));
-  console.assert(asked.tools.join() === 'plan_make', '首页只给模型 plan_make: ' + asked.tools);
+  console.assert(asked.tools.join() === 'plan_make,none', '首页给模型 plan_make 和 none: ' + asked.tools);
   console.assert(nav.pop() === '/pages/plan/index', '排完去自己排页');
   console.assert(app.globalData.draft && app.globalData.draft.blocks.length > 0, '排出来的方案在工作台上');
   console.assert(spoken.length === 1 && /^胸入门，\d+ 分钟，\d+ 个动作/.test(spoken[0]), '念的是软件的固定句式: ' + spoken);
@@ -74,6 +74,18 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   const before = JSON.stringify(app.globalData.draft);
   await say(home, '今天天气怎么样', null);
   console.assert(nav.length === 0 && JSON.stringify(app.globalData.draft) === before && spoken.join() === '没听懂，再说一遍。', '模型不调用：不跳页、不动草稿、说没听懂: ' + spoken);
+  // 闲聊：模型不调用工具、回一句话，软件念出来，不做事
+  reply = '你好，今天想练哪儿？';
+  await say(home, '你好', null);
+  console.assert(nav.length === 0 && JSON.stringify(app.globalData.draft) === before && spoken.join() === '你好，今天想练哪儿？', '闲聊：念模型回的那句，不跳页、不动草稿: ' + spoken);
+  reply = '  第一行。\n第二行不念  ';
+  await say(home, '你是谁', null);
+  console.assert(spoken.join() === '第一行。', '回得啰嗦：只念第一段: ' + spoken);
+  reply = '';
+  await say(home, '你好', { name: 'none', args: {} });
+  console.assert(nav.length === 0 && JSON.stringify(app.globalData.draft) === before && spoken.length === 0, '模型说这句话不用办：不做事，也不出声: ' + spoken);
+  await say(home, '开始', { name: 'plan_start', args: {} });
+  console.assert(nav.length === 0 && app.globalData.plan === null && spoken.join() === '没听懂，再说一遍。', '首页上来了开练：校验拦下: ' + spoken);
   await say(home, '暂停', { name: 'training', args: { action: 'pause' } });
   console.assert(nav.length === 0 && spoken.join() === '没听懂，再说一遍。', '首页上来了跟练的指令：校验拦下: ' + spoken);
 
@@ -101,6 +113,20 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   console.assert(nav.length === 0, '在自己排页上重排：不跳页');
   console.assert(plan.draft === app.globalData.draft && plan.draft.part === '拉伸', '页面手上换成了新排的那份: ' + plan.draft.part);
 
+  // 说开始：开练手上这一套，和点「开练」一样
+  await say(plan, '开始', { name: 'plan_start', args: {} });
+  console.assert(asked.tools.join() === 'plan_make,plan_start,none', '自己排页多给一个 plan_start: ' + asked.tools);
+  console.assert(/plan_start/.test(asked.system), '提示里告诉模型屏幕上摆着一套');
+  console.assert(nav.pop() === '/pages/train/index', '说开始：去跟练页');
+  console.assert(app.globalData.plan && app.globalData.plan.part === '拉伸' && app.globalData.plan.blocks.length === plan.draft.blocks.length, '练的就是工作台上那一套');
+  console.assert(spoken.length === 0, '开练不回话');
+  // 工作台是空的：不开练，说为什么
+  app.globalData.plan = null; app.globalData.draft = null;
+  const blank = await open('plan');
+  await say(blank, '开始', { name: 'plan_start', args: {} });
+  console.assert(nav.length === 0 && app.globalData.plan === null && spoken.join() === '方案里还没有动作。', '空的工作台说开始：不开练: ' + spoken);
+  await say(blank, '练腿', { name: 'plan_make', args: { part: '腿' } });
+
   // ---- AI 排课页、动作库页：一样去自己排页；动作库在挑动作的时候不接 ----
   const ai = await open('ai-plan');
   await say(ai, '练背', { name: 'plan_make', args: { part: '背' } });
@@ -117,7 +143,7 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   app.globalData.plan = null;
   const train = await open('train');
   await say(train, '等一下', { name: 'training', args: { action: 'pause' } });
-  console.assert(asked.tools.join() === 'training', '跟练页只给模型 training: ' + asked.tools);
+  console.assert(asked.tools.join() === 'plan_make,training,none', '跟练页给模型 plan_make、training 和 none: ' + asked.tools);
   console.assert(train.session.state.paused === true, '说暂停：暂停了');
   console.assert(spoken.indexOf('已暂停') >= 0 && spoken.indexOf('现在做不了。') < 0, '暂停由会话自己念，接线不再多说: ' + spoken);
   await say(train, '暂停', { name: 'training', args: { action: 'pause' } });
@@ -130,10 +156,40 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   await say(train, '这组不做了', { name: 'training', args: { action: 'skip' } });
   console.assert(JSON.stringify(train.session.snapshot()) !== JSON.stringify(at), '说跳过：会话往前走了');
   console.assert(global.wx.store.memory && Object.keys(global.wx.store.memory.likes || global.wx.store.memory).length > 0, '说话跳过一组也给动作扣分，和镜腿向前滑一样: ' + JSON.stringify(global.wx.store.memory));
-  await say(train, '来套二十分钟练胸的', { name: 'plan_make', args: { minutes: 20, part: '胸' } });
-  console.assert(nav.length === 0 && spoken.join() === '没听懂，再说一遍。', '跟练中上来了排课：校验拦下，跟练不受影响: ' + spoken);
+  const mid = JSON.stringify(train.session.snapshot());
+  await say(train, '这个动作好累啊', { name: 'none', args: {} });
+  console.assert(JSON.stringify(train.session.snapshot()) === mid && nav.length === 0 && spoken.length === 0, '跟练中说了句闲话：会话不动，不出声: ' + spoken);
+  await say(train, '打开动作库', { name: 'none', args: { reason: 'cannot' } });
+  console.assert(JSON.stringify(train.session.snapshot()) === mid && nav.length === 0 && spoken.join() === '现在做不了。', '跟练中要一件做不到的事：会话不动，回一句: ' + spoken);
   await say(train, '不练了', { name: 'training', args: { action: 'quit' } });
   console.assert(nav.pop() === '返回', '说退出：回上一页');
+  console.assert(home.onShow() === undefined && nav.length === 0, '平常退回首页：首页不接着去哪');
+
+  // ---- 跟练中说换一套：结束这一次、存记录，退回上一页，上一页接着去自己排页 ----
+  app.globalData.plan = { id: 'p', name: '腿中等', part: '腿', level: '中等', minutes: 20, blocks: train.plan.blocks };
+  delete global.wx.store.records;
+  const train2 = await open('train');
+  train2.session.skip(); train2.apply();                              // 跳过一组：有一组结束了，这一次就有训练记录
+  const kept2 = JSON.stringify(global.wx.store);
+  await say(train2, '等一下', { name: 'training', args: { action: 'pause' } });
+  await say(train2, '换一个轻松的', { name: 'plan_make', args: { change: 'easier' } });
+  console.assert(/腿中等，20 分钟/.test(asked.system), '提示里告诉模型正在练的是哪一套');
+  console.assert(nav.join() === '返回', '跟练页自己退回上一页，不是把新页面压在跟练页上面: ' + nav);
+  nav.length = 0;
+  console.assert(app.globalData.draft.part === '腿' && app.globalData.draft.level === '入门', '新排的是同一个部位降一档: ' + app.globalData.draft.part + app.globalData.draft.level);
+  console.assert(/^腿入门/.test(spoken[spoken.length - 1]), '念新这一套的摘要: ' + spoken);
+  console.assert(JSON.stringify(global.wx.store).length >= kept2.length && /results/.test(JSON.stringify(global.wx.store)), '没练完的这一次留在训练记录里');
+  home.onShow();
+  console.assert(nav.pop() === '/pages/plan/index', '上一页是首页：露面以后接着去自己排页');
+  home.onShow();
+  console.assert(nav.length === 0, '只接着走一次');
+  // 上一页就是自己排页：不跳，直接换上新的
+  const under = await open('plan');
+  const train3 = await open('train');
+  await say(train3, '我要练胸', { name: 'plan_make', args: { part: '胸' } });
+  console.assert(nav.pop() === '返回', '练着的时候说我要练胸：退回上一页');
+  under.onShow();
+  console.assert(nav.length === 0 && under.draft === app.globalData.draft && under.draft.part === '胸', '上一页是自己排页：换上新排的那套，不再跳页: ' + under.draft.part);
 
   global.setInterval = real.si; global.clearInterval = real.ci; console.log = real.log;
   console.done('agent.test.js');

@@ -1,7 +1,7 @@
 require('../tests/tap.js');
 // 执行的自检：node rules/commands.test.js
 // 一个调用进来，软件该做什么（效果）、该说什么。期望值来自策划案的算例和手上操作的现有规矩，不由代码重算。决定见 docs/adr/0006。
-const { run } = require('./commands.js');
+const { run, replyOf, REPLY_MAX } = require('./commands.js');
 const { emptyMemory, setLevel } = require('./memory.js');
 const { MOVES } = require('../data/moves.js');
 const { LUNGES } = require('./planner.js');
@@ -87,9 +87,63 @@ console.assert(act('pause').effects.length === 1 && act('pause').effects[0].type
 
 // ---- 不合法的调用什么都不做 ----
 const nothing = (res) => !res.ok && res.say === '' && res.effects.length === 0;
-console.assert(nothing(run({ name: 'plan_make', args: { part: '胸' } }, TRAIN())), '跟练中发来排课');
 console.assert(nothing(run({ name: 'training', args: { action: 'pause' } }, HOME())), '首页发来暂停');
 console.assert(nothing(run({ name: 'training', args: { action: 'pause' } }, { page: 'train' })), '跟练页但没有会话');
 console.assert(nothing(run(null, HOME())) && nothing(run({ name: 'nope' }, HOME())), '不是调用、表里没有');
+
+// ---- plan_start：开练工作台上那一套 ----
+const PLAN = (draft) => ({ page: 'plan', draft });
+r = run({ name: 'plan_start' }, PLAN(draftOf(make({ part: '胸' }))));
+console.assert(r.ok && r.effects.length === 1 && r.effects[0].type === 'goto' && r.effects[0].page === 'train', '工作台上有方案：一个效果，去跟练页');
+console.assert(r.say === '', '开练不回话：第一个动作由会话自己念');
+r = run({ name: 'plan_start' }, PLAN({ blocks: [] }));
+console.assert(!r.ok && r.effects.length === 0 && r.say === '方案里还没有动作。', '工作台是空的：不开练，说为什么: ' + r.say);
+console.assert(!run({ name: 'plan_start' }, PLAN(null)).ok, '没有草稿：不开练');
+console.assert(nothing(run({ name: 'plan_start' }, HOME({ draft: draftOf(make({})) }))), '不在自己排页：不开练，哪怕工作台上有方案');
+
+// ---- none：这句话不用办 ----
+r = run({ name: 'none' }, HOME());
+console.assert(r.ok && r.say === '' && r.effects.length === 0, 'none：算办了，不出声，没有效果');
+console.assert(run({ name: 'none' }, TRAIN()).ok, '跟练中也一样');
+r = run({ name: 'none', args: { reason: 'not_for_me' } }, HOME());
+console.assert(r.ok && r.say === '', '不是对软件说的：不出声');
+r = run({ name: 'none', args: { reason: 'cannot' } }, TRAIN());
+console.assert(!r.ok && r.say === '现在做不了。' && r.effects.length === 0, '要软件做但做不到：不做，回一句: ' + r.say);
+
+// ---- 模型自己回的那句话，念之前收拾一下 ----
+console.assert(replyOf('  加油，还剩两组。 ') === '加油，还剩两组。', '去掉首尾空白');
+console.assert(replyOf('第一段。\n\n第二段。') === '第一段。', '只留第一段');
+console.assert(replyOf('') === '' && replyOf(null) === '' && replyOf('  \n ') === '', '空的就是空的');
+const long = '练得不错。'.repeat(30);
+console.assert(replyOf(long).length <= REPLY_MAX && /。$/.test(replyOf(long)), '太长：截到最后一个句号，不超过上限: ' + replyOf(long).length);
+console.assert(replyOf('啊'.repeat(200)).length === REPLY_MAX, '没有句号可截：硬截到上限');
+
+// ---- 手上已经有一套时，没说到的条件沿用那一套的 ----
+const LEG = { part: '腿', level: '中等', minutes: 20, blocks: [{}] };
+r = make({ minutes: 10 }, { page: 'plan', draft: LEG, now: NOW });
+console.assert(draftOf(r).part === '腿' && draftOf(r).level === '中等' && draftOf(r).minutes >= 9 && draftOf(r).minutes <= 11, '自己排页上只说了十分钟：还是腿、还是中等: ' + r.say);
+r = make({ part: '胸' }, { page: 'plan', draft: LEG, now: NOW });
+console.assert(draftOf(r).part === '胸' && draftOf(r).level === '中等' && draftOf(r).minutes >= 19 && draftOf(r).minutes <= 21, '只说了换个部位：难度和时长沿用: ' + r.say);
+r = make({ minutes: 10 }, HOME({ draft: LEG }));
+console.assert(draftOf(r).part === '全身', '不在自己排页：不沿用，按默认条件');
+r = make({ minutes: 10 }, { page: 'plan', draft: { blocks: [{}] }, now: NOW });
+console.assert(draftOf(r).part === '全身', '手上那套是自己一个个挑的，没有部位：按默认条件');
+
+// 比手上这套轻松一点 / 难一点
+r = make({ change: 'easier' }, { page: 'plan', draft: LEG, now: NOW });
+console.assert(draftOf(r).part === '腿' && draftOf(r).level === '入门', '轻松一点：降一档，部位不变: ' + r.say);
+r = make({ change: 'harder' }, { page: 'plan', draft: LEG, now: NOW });
+console.assert(draftOf(r).level === '进阶', '难一点：升一档');
+r = make({ change: 'easier' }, { page: 'plan', draft: Object.assign({}, LEG, { level: '入门' }), now: NOW });
+console.assert(r.ok && draftOf(r).level === '入门', '已经是入门还要轻松：停在入门');
+r = make({ change: 'easier', level: '进阶' }, { page: 'plan', draft: LEG, now: NOW });
+console.assert(draftOf(r).level === '进阶', '说了具体难度：听具体的');
+
+// ---- 跟练中排一套：沿用正在练的那套，效果和别处一样（结束这一次、存记录是跟练页离开时做的） ----
+r = make({ change: 'easier' }, Object.assign(TRAIN({ paused: true }), { plan: LEG, now: NOW }));
+console.assert(r.ok && draftOf(r).part === '腿' && draftOf(r).level === '入门', '跟练中说换个轻松的：同一个部位降一档: ' + r.say);
+console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto' && effect(r, 'goto').page === 'plan', '放上工作台，去自己排页');
+r = make({ part: '胸' }, Object.assign(TRAIN(), { plan: LEG, now: NOW }));
+console.assert(r.ok && draftOf(r).part === '胸', '练着的时候说我要练胸：照排');
 
 console.done('commands.test.js');
