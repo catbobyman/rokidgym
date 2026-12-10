@@ -16,13 +16,18 @@ let busy = false;                                        // 一次只办一句�
 //   event  叫醒事件。拦下宿主的默认动作：这句话是说给本智能体的
 //   where  () => { page, session }：现在在哪一页；跟练页另给会话的状态。执行前会再问一次，因为等模型的那两秒里状态可能变了
 //   apply  (effect) => {}：页面落地 goto 和 session 这两种效果
-export function hear(event, where, apply) {
+//   listening  可选：跟练提示在收音开始和结束时让出声音
+export function hear(event, where, apply, listening) {
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
   if (busy) return;
   busy = true;
-  const done = (say) => { busy = false; if (say) speak(say); };
+  let muted = !!listening;
+  if (muted) listening(true);
+  const unmute = () => { if (muted) { muted = false; listening(false); } };
+  const done = (say) => { unmute(); busy = false; if (say) speak(say); };
   const ctx = () => Object.assign({ memory: loadMemory(), records: loadRecords(), now: Date.now(), draft: currentDraft() }, where());
   const started = listenOnce(async (text) => {
+    unmute();
     console.log('对话 听到：' + text);
     const asked = ctx();
     const { call, text: said, err } = await pickCall(instructions(asked), text, toolSpecs(asked));
@@ -41,5 +46,5 @@ export function hear(event, where, apply) {
     }
     done(res.ok ? res.say : res.say || SAY.cannot);
   }, (why) => { console.log('对话 没听到：' + why); done(''); });
-  if (!started) { console.log('对话 开不了语音识别'); busy = false; }
+  if (!started) { console.log('对话 开不了语音识别'); done(''); }
 }

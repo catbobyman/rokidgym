@@ -1,7 +1,8 @@
 // 跟练会话自检：node rules/session.test.js
 require('../tests/tap.js');
 const { createSession, trainKey } = require('./session.js');
-const MOVES = { a: { name: 'A', cue: 'a1' }, b: { name: 'B', cue: 'b1' } };
+const MOVES = { a: { name: 'A', cue: 'a1，后面的长要领不读' }, b: { name: 'B', cue: 'b1' } };
+const FINAL = '最后一组了，加油。';
 const plan = { blocks: [{ slug: 'a', sets: 2, workSec: 3, restSec: 2 }, { slug: 'b', sets: 1, workSec: 2, restSec: 1 }] };
 const s = createSession(plan, { moves: MOVES });
 const ev = [];
@@ -13,13 +14,12 @@ const snap = s.snapshot();
 console.assert(snap.done, '应在 40 秒内完成');
 console.assert(snap.total === 3, '共 3 组');
 const announces = ev.filter(e => e.type === 'announce').map(e => e.text);
-// 口令文案按票逐字对：一组开始「第 N 组，动作名，N 秒」，后面接要点
-console.assert(ev[0].text === '第1组，A，3秒。a1', '一组开始的口令: ' + ev[0].text);
-console.assert(announces.some(a => a.includes('第1组，A')), '应播报第1组A: ' + announces[0]);
-console.assert(announces.some(a => a.includes('第2组，A')), '应播报第2组A');
-console.assert(announces.some(a => a.includes('第1组，B')), '应播报第1组B');
+// 每组报动作名；首次才念短要领，整套最后一组才加油
+console.assert(ev[0].text === '第1组，A，3秒。a1', '首次只读短要领: ' + ev[0].text);
+console.assert(announces.includes('第2组，A，3秒。'), '第二组报动作名，不重复要领，也不是整套最后一组');
+console.assert(announces.filter(a => a.includes(FINAL)).length === 1 && announces.some(a => a.startsWith('第1组，B，2秒。') && a.includes('b1') && a.includes(FINAL)), '只在整套最后一组加油: ' + JSON.stringify(announces));
 console.assert(announces.some(a => a.includes('接下来是B')), '休息时应预告下一个');
-// 读数发生在 remain 减到 <=5 时: A组3秒→2,1  B组2秒→1  (开始那一秒不读)
+// 读数发生在 remain 减到 <=3 时: A组3秒→2,1  B组2秒→1  (开始那一秒不读)
 const counts = ev.filter(e => e.type === 'count').map(e => e.text);
 console.assert(counts.join(',') === '2,1,2,1,1', '读数序列: ' + counts.join(','));
 console.assert(announces.at(-1) === '训练完成，共3组。', '最后一条应是完成: ' + announces.at(-1));
@@ -38,10 +38,20 @@ const q = createSession(plan, { moves: MOVES }); q.start(); let t3 = Date.now();
 t3 += 100000; q.tick(t3);
 console.assert(q.snapshot().done, '长时间切走应判定完成: ' + JSON.stringify(q.snapshot()));
 
-// 补算多组时只保留最后一条 announce
+// 跨过多个状态补算到完成：不读旧读数，也不念已经做完的最后一组
 const z = createSession(plan, { moves: MOVES }); z.start(); let t4 = Date.now();
 t4 += 12000; const ez = z.tick(t4);
-console.assert(ez.filter(e => e.type === 'announce').length <= 1, '补算只播最后一条: ' + ez.filter(e => e.type === 'announce').length);
+console.assert(ez.length === 1 && ez[0].type === 'announce' && ez[0].text === '训练完成，共3组。', '补算到完成只播完成口令: ' + JSON.stringify(ez));
+
+// 工作最后三秒读数；休息到 15 秒才读最后三秒，不改变状态切换的时点
+for (const restSec of [14, 15]) {
+  const timer = createSession({ blocks: [{ slug: 'a', sets: 2, workSec: 6, restSec }] }, { moves: MOVES });
+  timer.start(); let time = Date.now();
+  const countAt = () => timer.tick(time += 1000).filter(e => e.type === 'count').map(e => e.text);
+  const work = Array.from({ length: 6 }, countAt).flat();
+  const rest = Array.from({ length: restSec }, countAt).flat();
+  console.assert(work.join() === '3,2,1' && rest.join() === (restSec === 15 ? '3,2,1' : '') && timer.snapshot().remain === 6, '工作和休息的读数不改变计时: ' + JSON.stringify({ work, rest }));
+}
 
 // ---- 跟练页的三个操作（页面和测试用同一份决策）：单击 = 暂停/继续，向前滑 = 跳过，向后滑 = 倒退，双击 = 退出 ----
 const W = { phase: 'work', paused: false }, R = { phase: 'rest', paused: false };
@@ -66,7 +76,7 @@ console.assert(k.snapshot().remain === 1, '休息过了 1 秒，还剩 1 秒');
 t5 += 30000;                                                    // 假设这 30 秒里定时器没跑（页面被切走），用户一回来就向前滑
 const ek = k.skip(t5);
 console.assert(k.snapshot().phase === 'work' && k.snapshot().remain === 3 && k.snapshot().set === 2, '休息时跳过：立刻开始下一组，计时回到 3 秒');
-console.assert(ek.length === 1 && ek[0].type === 'announce' && ek[0].text === '第2组，A，3秒。a1', '跳过时播下一组的开始口令: ' + JSON.stringify(ek));
+console.assert(ek.length === 1 && ek[0].type === 'announce' && ek[0].text === '第2组，A，3秒。', '跳过时播下一组的开始口令，不重复要领: ' + JSON.stringify(ek));
 t5 += 1000; k.tick(t5);
 console.assert(k.snapshot().remain === 2 && k.snapshot().set === 2, '跳过之后下一组每秒减 1；跳过之前积压的时间不会算到新的一组头上: ' + JSON.stringify(k.snapshot()));
 
@@ -97,7 +107,7 @@ console.assert(b1.snapshot().phase === 'rest' && b1.snapshot().doneSets === 1, '
 tb += 30000;                                                    // 假设这 30 秒里定时器没跑（页面被切走），用户一回来就向后滑
 const eb1 = b1.back(tb);
 console.assert(b1.snapshot().phase === 'work' && b1.snapshot().set === 1 && b1.snapshot().remain === 3 && b1.snapshot().doneSets === 0, '休息中向后滑：回到刚做完的那一组，从头做，进度退回去');
-console.assert(eb1.length === 1 && eb1[0].text === '第1组，A，3秒。a1', '倒退时播这一组的开始口令: ' + JSON.stringify(eb1));
+console.assert(eb1.length === 1 && eb1[0].text === '第1组，A，3秒。', '倒退时播这一组的开始口令，不重复要领: ' + JSON.stringify(eb1));
 tb += 1000; b1.tick(tb);
 console.assert(b1.snapshot().remain === 2, '倒退回来的这一组每秒减 1；倒退之前积压的时间不会算到它头上');
 // 训练中向后滑：回到上一组，从头做（跨动作也一样）
@@ -172,7 +182,7 @@ for (const e of sev) if (e.type === 'announce') said.push(e.text);
 console.assert(sev[0].text === '第1组，左边A，3秒。a1', '左边那一组的口令: ' + sev[0].text);
 console.assert(said.includes('休息2秒。接下来是下一组左边A'), '同一边的下一组，照旧预告: ' + JSON.stringify(said));
 console.assert(said.includes('休息2秒。换边，接下来是右边A'), '从左边换到右边：休息预告里说换边: ' + JSON.stringify(said));
-console.assert(said.includes('第1组，右边A，3秒。a1'), '右边那一组的口令: ' + JSON.stringify(said));
+console.assert(said.includes('第1组，右边A，3秒。'), '右边那一组要报侧别，不重复要领: ' + JSON.stringify(said));
 console.assert(said.includes('休息2秒。接下来是B') && !said.some((t) => t.includes('换边，接下来是B')), '右边做完换别的动作：不说换边: ' + JSON.stringify(said.slice(-3)));
 console.assert(sd.snapshot().total === 4 && said.at(-1) === '训练完成，共4组。', '组数把左右两边都算上（左 2 + 右 1 + B 1）: ' + said.at(-1));
 // 向后滑跨过换边：在做右边第 1 组时向后滑，回到左边最后一组
@@ -180,28 +190,68 @@ const sb = createSession(sidePlan, { moves: MOVES }); sb.start(); let tsb = Date
 for (let i = 0; i < 12 && sb.state.block === 0; i++) { tsb += 1000; sb.tick(tsb); }   // 左 3 + 休 2 + 左 3 + 休 2 + 2 秒：右边第 1 组做了 2 秒
 console.assert(sb.state.block === 1 && sb.state.phase === 'work', '正在做右边: ' + JSON.stringify([sb.state.block, sb.state.phase]));
 const esb = sb.back(tsb);
-console.assert(sb.state.block === 0 && sb.state.set === 2 && esb[0].text === '第2组，左边A，3秒。a1', '做右边时向后滑：回到左边的最后一组: ' + JSON.stringify(esb));
+console.assert(sb.state.block === 0 && sb.state.set === 2 && esb[0].text === '第2组，左边A，3秒。', '做右边时向后滑：回到左边的最后一组: ' + JSON.stringify(esb));
 
-// ---- 准备倒计时（开练前先数 3 秒，2026-12-08 照 HTML 原型加的）：这几秒不念口令、不算训练用时、不留记录；只认双击 = 取消开练 ----
+for (const [side, nextSide] of [[undefined, undefined], ['l', 'l'], [undefined, 'r'], ['r', 'l']]) {
+  const sides = createSession({ blocks: [side, nextSide].map(side => ({ slug: 'a', side, sets: 1, workSec: 6, restSec: 2 })) }, { moves: MOVES });
+  sides.start();
+  const text = sides.skip()[0].text;
+  console.assert(text.includes('换边') === (side === 'r'), '只有同动作在两个实际侧别间切换才说换边: ' + text);
+}
+
+// 补算跨入最后一组的倒计时：错过的开场不占用首次要领和最后一组加油
+const retry = createSession({ blocks: [{ slug: 'a', sets: 1, workSec: 6, restSec: 0 }, { slug: 'b', sets: 1, workSec: 6, restSec: 0 }] }, { moves: MOVES });
+retry.start(); const retryTime = Date.now();
+const lateFinal = retry.tick(retryTime + 10000);
+retry.back(retryTime + 10000);
+const heardFinal = retry.skip(retryTime + 10000)[0].text;
+retry.back(retryTime + 10000);
+const repeatedFinal = retry.skip(retryTime + 10000)[0].text;
+console.assert(lateFinal.length === 1 && lateFinal[0].type === 'count' && lateFinal[0].text === '2' && heardFinal.includes('b1') && heardFinal.includes(FINAL) && repeatedFinal === '第1组，B，6秒。', '丢掉的最后一组开场不占次数；实际返回口令后不再重复: ' + JSON.stringify({ lateFinal, heardFinal, repeatedFinal }));
+
+// ---- 准备倒计时：开练前读 3、2、1；不算训练用时、不留记录；只认双击 = 取消开练 ----
 const sr = createSession(plan, { moves: MOVES, readySec: 3 });
 console.assert(sr.state.phase === 'ready' && sr.snapshot().remain === 3, '给了 readySec：一开始在准备倒计时，从 3 开始');
-let er = sr.start();
+const er = sr.start();
 let tr = Date.now();
-console.assert(er.length === 0, '准备时不念口令');
 console.assert(trainKey(sr.state, 'Enter') === null && trainKey(sr.state, 'ArrowUp') === null && trainKey(sr.state, 'Backspace') === 'exit', '准备时只认双击 = 取消开练');
 console.assert(sr.pause().length === 0 && sr.skip(tr).length === 0 && sr.back(tr).length === 0 && sr.state.phase === 'ready', '准备时暂停、跳过、倒退都不起作用');
 tr += 1000; er.push(...sr.tick(tr));
-console.assert(sr.state.phase === 'ready' && sr.snapshot().remain === 2 && er.length === 0, '数到 2，还是没有口令');
-tr += 1000; sr.tick(tr);
+console.assert(sr.state.phase === 'ready' && sr.snapshot().remain === 2, '第一秒准备倒计时减到 2');
 tr += 1000; er.push(...sr.tick(tr));
-console.assert(sr.state.phase === 'work' && er.length === 1 && er[0].text === '第1组，A，3秒。a1' && sr.snapshot().remain === 3, '数完才开始第一组，这时候才念口令: ' + er.map((e) => e.text).join());
+tr += 1000; er.push(...sr.tick(tr));
+console.assert(sr.state.phase === 'work' && sr.snapshot().remain === 3 && er.map(e => `${e.type}:${e.text}`).join() === 'count:3,count:2,count:1,start:开始,announce:第1组，A，3秒。a1', '准备读 3、2、1，第一组另播「开始」再念口令: ' + JSON.stringify(er));
 console.assert(sr.outcome().seconds === 0 && sr.outcome().any === false, '准备的 3 秒不算训练用时，也没有记录');
 tr += 5000; sr.tick(tr);                                               // 第一组 3 秒做完 + 休息 2 秒 → 第 2 组刚开始（正在做的那一组在结局里记成未做满）
 console.assert(sr.state.phase === 'work' && sr.state.set === 2 && sr.outcome().seconds === 5 && sr.outcome().results[0] === 'fp', '数完以后时间照常算，准备那 3 秒没算进去');
-// 准备时被切走，回来一次把欠的时间结清：准备数完直接接着做第一组
+// 准备时被切走：只读当前数字；数完直接接着做第一组，不补播过时的开始信号
 const sc = createSession(plan, { moves: MOVES, readySec: 3 });
-sc.start(); let tc = Date.now(); tc += 4000; const ec = sc.tick(tc);
-console.assert(sc.state.phase === 'work' && sc.snapshot().remain === 2 && sc.outcome().seconds === 1 && ec.filter((e) => e.type === 'announce').length === 1, '切走 4 秒回来：准备 3 秒数完，第一组已经做了 1 秒，口令只留最后一条');
+sc.start(); let tc = Date.now();
+const pc = sc.tick(tc + 2000);
+console.assert(pc.length === 1 && pc[0].type === 'count' && pc[0].text === '1', '准备时补算只读当前这一个数字: ' + JSON.stringify(pc));
+const ec = sc.tick(tc + 5000);
+console.assert(sc.state.phase === 'work' && sc.snapshot().remain === 1 && sc.outcome().seconds === 2 && ec.length === 1 && ec[0].type === 'count' && ec[0].text === '1', '补算进最后三秒时只播当前读数: ' + JSON.stringify(ec));
+
+// ---- 组内教练提示：只在足够长的常见动作中点，每个动作一次，并留全套的间隔 ----
+const coachMoves = { ...MOVES, plank: { name: '平板支撑', cue: '夹臀收腹，不塌腰' }, 'push-up': { name: '俯卧撑', cue: '手在肩下，身体直线' }, 'bodyweight-squat': { name: '徒手深蹲', cue: '膝与脚尖同向，蹲至大腿平行' } };
+const coachBlock = (slug, sets = 1, workSec = 30) => ({ slug, sets, workSec, restSec: 0 });
+const coaching = createSession({ blocks: [coachBlock('plank'), coachBlock('push-up'), coachBlock('bodyweight-squat'), coachBlock('plank'), coachBlock('a')] }, { moves: coachMoves });
+coaching.start(); const coachTime = Date.now();
+const coachedAt = [];
+for (let i = 1; i <= 150; i++) {
+  for (const e of coaching.tick(coachTime + i * 1000)) if (e.type === 'coach') coachedAt.push([i, e.text]);
+}
+console.assert(coachedAt.map(([i]) => i).join() === '15,75' && coachedAt.every(([, text]) => text.length > 0 && text.length <= 12), '中点短提示不重复、不太密、不读陌生动作: ' + JSON.stringify(coachedAt));
+
+const missedCoach = createSession({ blocks: [coachBlock('plank', 2)] }, { moves: coachMoves });
+missedCoach.start(); const missedTime = Date.now();
+console.assert(!missedCoach.tick(missedTime + 16000).some(e => e.type === 'coach') && missedCoach.tick(missedTime + 45000).some(e => e.type === 'coach'), '错过中点不补读，也不消耗本动作的提示次数');
+for (const [id, workSec] of [['personal', 29], ['course-hiit', 30]]) {
+  const quiet = createSession({ id, blocks: [coachBlock('plank', 1, workSec)] }, { moves: coachMoves });
+  const spoken = quiet.start(); const quietTime = Date.now();
+  for (let i = 1; i <= workSec; i++) spoken.push(...quiet.tick(quietTime + i * 1000));
+  console.assert(!spoken.some(e => e.type === 'coach') && (id !== 'course-hiit' || !spoken[0].text.includes('夹臀收腹')), '短组没有中点提示，HIIT 也不读长要领: ' + JSON.stringify(spoken));
+}
 
 // 放最后：中途打印「全过」的话，后面再有断言失败就自相矛盾
 console.done('session.test.js');

@@ -9,7 +9,7 @@ import { defaultPlan } from '../../rules/builtin-plans.js';
 import { MOVES } from '../../data/moves.js';
 import { createSession, trainKey } from '../../rules/session.js';
 import { trainView } from '../../rules/train-view.js';
-import { speak, stop } from '../../platform/speech.js';
+import { createTrainingSpeech } from '../../platform/speech.js';
 import { currentPlan, setCurrentPlan, currentDraft, setCurrentDraft } from '../../platform/appstate.js';
 import { manualDraft } from '../../rules/plan-edit.js';
 import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/storage.js';
@@ -40,6 +40,8 @@ export default {
 
   onLoad() {
     this.hidden = false;
+    this.listening = false;
+    this.trainingSpeech = createTrainingSpeech();
     this.begin(currentPlan() || defaultPlan());      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身有氧基础」
     this.startTimer();
   },
@@ -61,7 +63,7 @@ export default {
     const draft = currentDraft();
     if (!draft) return;
     this.keep(true);
-    stop();                                                           // 上一套还没念完的口令不念了
+    this.trainingSpeech.stop();
     setCurrentDraft(null);                                            // 工作台上那份已经拿去练了，不留着
     const plan = manualDraft(draft);
     setCurrentPlan(plan);
@@ -77,21 +79,17 @@ export default {
   },
 
   // 切走：只停语音。定时器照跑——文档说页面不可见时 setData 无效，跑了也没副作用；会话按真实时间补算，回来倒计时会追上
-  onHide() { this.hidden = true; stop(); },
+  onHide() { this.hidden = true; this.trainingSpeech.stop(); },
   // 回来：恢复语音
   onShow() { this.hidden = false; },
   // 首次显示完会触发一次（平台文档：onLoad → onShow → onReady）。万一 onShow 被意外抢在前面，这里兜底把语音恢复
   onReady() { this.hidden = false; },
-  onUnload() { this.keep(true); if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; stop(); },
+  onUnload() { this.keep(true); if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; this.trainingSpeech.stop(); },
 
   // 会话给的事件 → 语音 + 刷新屏幕
   say(events) {
-    for (const e of events) {
-      if (this.hidden) break;                                   // 看不见的时候不播，免得回来积压一堆语音
-      if (e.type === 'count') speak(e.text, true);              // 读数：插到队首先播
-      else if (e.type === 'announce') speak(e.text);             // 预告：排队
-      else if (e.type === 'pause') { stop(); speak('已暂停', true); }
-      else if (e.type === 'resume') speak('继续', true);
+    if (!this.hidden && !this.listening && events.length) {
+      this.trainingSpeech.play(events.map(e => e.type === 'pause' ? { text: '已暂停' } : e.type === 'resume' ? { text: '继续' } : e));
     }
     this.apply();
   },
@@ -116,7 +114,7 @@ export default {
   toggle() { this.say(this.session.state.paused ? this.session.resume() : this.session.pause()); },   // 单击：暂停 / 继续
   skip() { this.say(this.session.skip()); },                                                          // 向前滑：跳过这一组，或结束休息
   back() { this.say(this.session.back()); },                                                          // 向后滑：回到上一组重做，休息里是重做刚做完的那组
-  exit() { this.keep(true); wx.navigateBack(); },                                                     // 双击，或练完后的「完成」。走之前把训练记录存最后一次
+  exit() { this.hidden = true; this.trainingSpeech.stop(); this.keep(true); wx.navigateBack(); },                                                     // 双击，或练完后的「完成」。走之前把训练记录存最后一次
 
   act(code) {
     const a = trainKey(this.session.state, code, this.doneSel);
@@ -143,6 +141,9 @@ export default {
     hear(event, () => ({ page: 'train', session: this.session.state, plan: this.plan }), (e) => {
       if (e.type === 'session') this.perform(e.action);
       else if (e.type === 'goto' && e.page === 'train') this.swap();
+    }, (active) => {
+      this.listening = active;
+      if (active) this.trainingSpeech.stop();
     });
   },
 
