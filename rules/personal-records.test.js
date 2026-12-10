@@ -1,0 +1,44 @@
+require('../tests/tap.js');
+const { executeRecordAction, queryRecords } = require('./personal-records.js');
+const { run } = require('./commands.js');
+const { checkCall, toolsAt } = require('./tools.js');
+const now = new Date(2026, 11, 10, 12).getTime();
+const stamp = (day, hour = 0) => new Date(2026, 11, day, hour).getTime();
+const record = (at, results = 'ffp', extra = {}) => ({ at, seconds: 90, finished: false, plan: { id: 'p', name: '胸部训练', blocks: [{ name: '俯卧撑', part: '胸', sets: 3 }] }, results: [results], ...extra });
+const records = [record(stamp(6, 23)), record(stamp(7)), record(stamp(10, 1), 'fff', { finished: true, kcal: 8 }), record(stamp(11), 'fff')];
+const ctx = { records, now };
+const query = (input) => executeRecordAction('records_query', input, ctx);
+console.assert(query({ scope: 'today' }).data.count === 1, '今天按本地日历，未来记录不统计');
+console.assert(query({ scope: 'week' }).data.count === 2, '本周包含周一零点，排除周日和未来');
+console.assert(query({}).data.records[0].at === stamp(10, 1), '默认最近一次有效记录');
+console.assert(query({ scope: 'week' }).data.parts['胸'] === 5 && query({ scope: 'week' }).data.seconds === 180, '做满组数和实际用时独立累计');
+console.assert(query({ scope: 'week' }).data.kcal === 8 && query({ scope: 'week' }).data.kcalKnownCount === 1, '旧记录缺热量时只统计有值部分并给出覆盖数');
+const review = executeRecordAction('record_review', {}, ctx);
+console.assert(review.data.sets.full === 3 && review.data.comparison.fullSetsDelta === 1 && review.data.comparison.previousAt === stamp(7), '单次复盘与同方案上一次比较');
+const partial = executeRecordAction('record_review', {}, { records: [record(stamp(10), 'fpn')], now });
+console.assert(partial.data.incomplete[0] === '俯卧撑' && partial.data.notDone[0] === '俯卧撑' && partial.data.kcal === null && partial.data.comparison === null, '未做满、未做和缺少热量分别呈现');
+console.assert(executeRecordAction('record_review', { at: stamp(6, 23) }, ctx).data.at === stamp(6, 23), '可以复盘指定记录');
+console.assert(executeRecordAction('record_review', { at: 1 }, ctx).status === 'unavailable', '指定记录不存在不偷换成最近一次');
+console.assert(query({ scope: 'month' }).status === 'error' && query(null).status === 'error', '拒绝无效参数');
+console.assert(executeRecordAction('record_review', { at: -1 }, ctx).status === 'error', '拒绝无效记录标识');
+console.assert(executeRecordAction('records_query', {}, { records: [record(now, 'xxxx'), null], now }).status === 'unavailable', '损坏记录被忽略');
+console.assert(executeRecordAction('record_review', {}, { records: [], now }).status === 'unavailable', '没有记录时不编造');
+const original = JSON.stringify(records);
+const result = query({}); result.data.records[0].plan.name = '改过的名字';
+console.assert(JSON.stringify(records) === original, '返回记录副本，查询不修改来源');
+for (const page of ['home', 'index', 'plan', 'train', 'library', 'ai-plan', 'history']) {
+  const names = toolsAt({ page }).map((t) => t.name);
+  console.assert(names.includes('records_query') && names.includes('record_review'), page + ' 的历史能力相同');
+  const res = run({ name: 'records_query', args: { scope: 'week' } }, { ...ctx, page });
+  console.assert(res.ok && res.data.count === 2 && res.effects.length === 0 && res.say.includes('2次'), page + ' 查询无写入或跳转效果');
+}
+const reviewed = run({ name: 'record_review', args: {} }, ctx);
+console.assert(reviewed.ok && reviewed.say.includes('多做满1组') && reviewed.effects.length === 0, '复盘播报包含比较，查询不打断会话');
+console.assert(checkCall({ name: 'records_query', args: { scope: 'month' } }, {}) === null, '模型给错范围不能退回最近一次');
+console.assert([[], null, true, ' ', 1.2, -1].every((at) => checkCall({ name: 'record_review', args: { at } }, {}) === null), '模型给错记录时间不能偷换成最新记录');
+// 跨夏令时的一周也按当地日历起点计算。
+const oldTZ = process.env.TZ; process.env.TZ = 'America/New_York';
+const dstMonday = new Date(2026, 2, 2).getTime(), dstSunday = new Date(2026, 2, 8, 12).getTime();
+console.assert(queryRecords([record(dstMonday), record(dstMonday - 1)], 'week', dstSunday).length === 1, '夏令时周不偏移周一起点');
+if (oldTZ === undefined) delete process.env.TZ; else process.env.TZ = oldTZ;
+console.done('personal-records.test.js');

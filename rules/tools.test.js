@@ -8,10 +8,10 @@ const names = (ctx) => toolsAt(ctx).map((t) => t.name).join();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ---- 给哪些工具：不按页面锁死，只有根本没东西可操作的才不给 ----
-console.assert(names(HOME) === 'plan_make,none', '首页能排课，不能控制跟练: ' + names(HOME));
-console.assert(['library', 'ai-plan'].every((page) => names({ page }) === 'plan_make,none'), '动作库页、AI 排课页和首页一样');
-console.assert(names({ page: 'plan' }) === 'plan_make,plan_start,none', '排课页多一个开练: ' + names({ page: 'plan' }));
-console.assert(names(TRAIN) === 'plan_make,training,none', '跟练中也能排一套（换一套练），多一个控制跟练: ' + names(TRAIN));
+console.assert(names(HOME) === 'records_query,record_review,plan_make,none', '首页能查询历史和排课: ' + names(HOME));
+console.assert(['library', 'ai-plan', 'history'].every((page) => names({ page }) === 'records_query,record_review,plan_make,none'), '历史工具在各页面可用');
+console.assert(names({ page: 'plan' }) === 'records_query,record_review,plan_make,plan_start,none', '排课页多一个开练: ' + names({ page: 'plan' }));
+console.assert(names(TRAIN) === 'records_query,record_review,plan_make,training,none', '跟练中可查历史并控制跟练: ' + names(TRAIN));
 console.assert(['index', 'library', 'ai-plan', 'plan', 'train'].every((page) => names({ page }).split(',').pop() === 'none'), '哪一页都有 none：模型总有「这句话不用办」可选');
 
 // ---- 交给模型的那一份：名字、说明、参数，都是纯数据 ----

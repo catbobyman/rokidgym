@@ -16,6 +16,7 @@ import { makePlan } from './planner.js';
 import { manualDraft } from './plan-edit.js';
 import { defaults, likesOf, setGear } from './memory.js';
 import { trainKey } from './session.js';
+import { executeRecordAction } from './personal-records.js';
 
 const NOT_DONE = { ok: false, say: '', effects: [] };
 
@@ -95,7 +96,26 @@ function planStart(args, ctx) {
 //   是让软件做事但做不到（reason 是 cannot）：也不做，但要回一句，不然用户以为没听见
 const none = (args) => (args.reason === 'cannot' ? { ok: false, say: SAY.cannot, effects: [] } : { ok: true, say: '', effects: [] });
 
-const RUN = { plan_make: planMake, training, plan_start: planStart, none };
+const duration = (seconds) => `${Math.floor(seconds / 60)}分${seconds % 60}秒`;
+function recordsQuery(args, ctx) {
+  const result = executeRecordAction('records_query', args, ctx);
+  if (result.status !== 'success') return { ok: false, say: result.message, effects: [] };
+  const stats = result.data, scope = stats.scope;
+  const full = Object.values(stats.parts).reduce((a, b) => a + b, 0);
+  if (scope === 'last') {
+    const r = stats.records[0];
+    return { ok: true, data: stats, say: `最近一次是${r.plan.name}，用时${duration(r.seconds)}，做满${full}组。`, effects: [] };
+  }
+  return { ok: true, data: stats, say: `${scope === 'today' ? '今天' : '本周'}练了${stats.count}次，用时${duration(stats.seconds)}，做满${full}组。`, effects: [] };
+}
+function recordReview(args, ctx) {
+  const result = executeRecordAction('record_review', args, ctx);
+  if (result.status !== 'success') return { ok: false, say: result.message, effects: [] };
+  const r = result.data, delta = r.comparison && r.comparison.fullSetsDelta;
+  const comparison = delta === null ? '' : delta === 0 ? '，做满组数与上次同方案相同' : `，比上次同方案${delta > 0 ? '多' : '少'}做满${Math.abs(delta)}组`;
+  return { ok: true, data: r, say: `${r.planName}，做满${r.sets.full}组，共${r.sets.total}组，用时${duration(r.seconds)}${r.kcal === null ? '' : `，约${r.kcal}千卡`}${comparison}。`, effects: [] };
+}
+const RUN = { plan_make: planMake, training, plan_start: planStart, records_query: recordsQuery, record_review: recordReview, none };
 
 // 没做成时软件说的话（句式固定）。接线的那一层按情况挑：unheard 没听到，或者模型没挑出能用的调用；cannot 听懂了但现在不能做；offline 模型用不了
 // empty 是工作台上没有动作时说开练

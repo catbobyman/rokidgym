@@ -20,6 +20,16 @@ const tr = (action) => ({ name: 'training', args: { action } });
 const start = { name: 'plan_start', args: {} };
 
 export const CASES = [
+  // 历史数据：查事实和排未来方案要分清，闲聊不触发查询。
+  { say: '上次练了什么', at: 'home', want: { name: 'records_query', args: { scope: 'last' } } },
+  { say: '今天练了几次', at: 'home', want: { name: 'records_query', args: { scope: 'today' } } },
+  { say: '本周累计练了多久', at: 'train', want: { name: 'records_query', args: { scope: 'week' } } },
+  { say: '复盘上次训练', at: 'home', want: { name: 'record_review', args: {} } },
+  { say: '回顾最近一次训练', at: 'paused', want: { name: 'record_review', args: {} } },
+  { say: '上次练得怎么样', at: 'plan', want: { name: 'record_review', args: {} } },
+  { say: '今天给我排一套腿的', at: 'home', want: make({ part: '腿' }) },
+  { say: '你觉得训练复盘有用吗', at: 'home', want: REPLY },
+  { say: '我今天心情不错', at: 'home', want: REPLY },
   // ---- plan_make：说了什么填什么 ----
   { say: '来套二十分钟练胸的', at: 'home', want: make({ minutes: 20, part: '胸' }) },
   { say: '练半小时腿', at: 'home', want: make({ minutes: 30, part: '腿' }) },

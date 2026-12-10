@@ -14,6 +14,18 @@ import { PARTS, LEVELS, SCENES } from '../data/plans.js';
 
 export const TOOLS = [
   {
+    name: 'records_query',
+    description: '查询真实训练历史。用户问上次练了什么、今天练了几次、本周练了多久或训练记录时调用；不要自己编数字。',
+    when: () => true,
+    parameters: { type: 'object', properties: { scope: { type: 'string', enum: ['last', 'today', 'week'], description: 'last 最近一次；today 今天；week 本周。用户没指定范围时填 last。' } } },
+  },
+  {
+    name: 'record_review',
+    description: '复盘一次真实训练。用户说复盘、回顾上次训练、上次练得怎么样时调用；不填时间表示最近一次。',
+    when: () => true,
+    parameters: { type: 'object', properties: { at: { type: 'integer', description: '训练记录的开练时间，Unix 毫秒。用户没有明确选中某条记录时不要填。' } } },
+  },
+  {
     name: 'plan_make',
     description: '按用户说的条件排一套跟练方案，放到屏幕上给他看。没在跟练时不会自己开练。用户说想练什么、练多久、想拉伸或热身、随便来一套、想换一套时调用。用户没说到的条件不要填：手上已经有一套时软件沿用那一套的，没有就按他的习惯补。跟练中也能调用：软件会结束现在这一次、把已经做的记进训练记录，排出新的直接接着练。',
     when: () => true,
@@ -70,20 +82,21 @@ export const TOOLS = [
 // 早先跟练中只给 training，理由是怕旁边的人一句话把页面带走；但每句话都要先叫醒才会听，这条理由站不住，反而让「暂停了说我要练腿」没反应。
 // none 什么时候都在：给模型一个「这句话不用办」的出口，不然它会挑一个最接近的工具凑数（模拟器实测）。
 // 用户只是跟它说话时，它不调用工具、直接用文字回答，那句回答由软件念出来（长度由 rules/commands.js 的 replyOf 管）
-export const toolsAt = (ctx) => TOOLS.filter((t) => t.when(ctx || {}));
+export const toolsAt = (ctx) => TOOLS.filter((t) => t.when(ctx || {}) && (!(ctx && ctx.recordOnly) || ['records_query', 'record_review', 'none'].includes(t.name)));
 
 // 交给模型的那一份：只有名字、说明、参数（when 是软件自己用的）
 export const toolSpecs = (ctx) => toolsAt(ctx).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
 
 // 发给模型的系统提示：它是谁、软件现在什么状态、什么时候不该调用
 const planName = (p) => (p && p.part ? `${p.part}${p.level || ''}${p.minutes ? `，${p.minutes} 分钟` : ''}` : '');
-const PAGE_NAME = { home: '首页', index: '首页', library: '动作库页', 'ai-plan': 'AI 排课页', plan: '排课页', train: '跟练页' };
+const PAGE_NAME = { home: '首页', index: '首页', library: '动作库页', 'ai-plan': 'AI 排课页', plan: '排课页', train: '跟练页', history: '训练记录页' };
 export function instructions(ctx) {
   const c = ctx || {};
   const common = [
     '你是 Rokidgym 的健身教练，运行在 AI 眼镜上。用户对你说了一句话，你替他操作这个健身软件：他要软件做事，就从给你的工具里挑一个调用，这时不用文字回答。',
-    '他只是在跟你说话（打招呼、闲聊、喊累、问问题），不要调用任何工具，直接用一句话回答他：口语、简短、不超过三十个字，像教练。和健身无关的事（天气、外卖、新闻）不要编答案，说一句你只管训练就行。他说哪里疼，让他先停下、别硬撑、严重就去看医生，不给医疗建议。你看不到进度和数据：还剩几组、练了多久、消耗多少这类数字不要编，让他看屏幕。你没调用工具就是什么都没做：回答里不要说已经暂停了、已经开始了、已经换好了这类话。',
+    '他只是在跟你说话（打招呼、闲聊、喊累、问问题），不要调用任何工具，直接用一句话回答他：口语、简短、不超过三十个字，像教练。和健身无关的事（天气、外卖、新闻）不要编答案，说一句你只管训练就行。他说哪里疼，让他先停下、别硬撑、严重就去看医生，不给医疗建议。当前跟练进度看不到，不能编；训练历史要调用工具。你没调用工具就是什么都没做：回答里不要说已经暂停了、已经开始了、已经换好了这类话。',
     '这句话来自语音识别，可能有同音错字，按健身语境理解。',
+    '历史记录、今天或本周练了多少请调用 records_query；复盘上次训练请调用 record_review。历史数字只从工具结果读取，不要编。',
     '参数只填用户这句话里说到的，没说到的不要填，不要猜。',
   ];
   if (c.page === 'train') {
@@ -134,6 +147,8 @@ export function checkCall(raw, ctx) {
   if (!tool) return null;
   const from = raw.args && typeof raw.args === 'object' && !Array.isArray(raw.args) ? raw.args : {};
   const props = tool.parameters.properties, args = {};
+  if (tool.name === 'records_query' && from.scope !== undefined && !['last', 'today', 'week'].includes(from.scope)) return null;
+  if (tool.name === 'record_review' && from.at !== undefined && (!['number', 'string'].includes(typeof from.at) || String(from.at).trim() === '' || !Number.isSafeInteger(Number(from.at)) || Number(from.at) < 0)) return null;
   for (const k of Object.keys(props)) {
     const v = valueOf(props[k], from[k]);
     if (v !== undefined) args[k] = v;

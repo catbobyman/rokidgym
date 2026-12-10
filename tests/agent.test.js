@@ -60,7 +60,7 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   let e = await say(home, '来套二十分钟练胸的', { name: 'plan_make', args: { minutes: 20, part: '胸' } });
   console.assert(e.prevented, '叫醒事件被拦下：这句话是说给本智能体的');
   console.assert(asked && asked.text === '来套二十分钟练胸的', '模型拿到的就是听到的那句话: ' + JSON.stringify(asked));
-  console.assert(asked.tools.join() === 'plan_make,none', '首页给模型 plan_make 和 none: ' + asked.tools);
+  console.assert(asked.tools.join() === 'records_query,record_review,plan_make,none', '首页给模型历史查询、复盘、排课和 none: ' + asked.tools);
   console.assert(nav.pop() === '/pages/plan/index', '排完去排课页');
   console.assert(app.globalData.draft && app.globalData.draft.blocks.length > 0, '排出来的方案在工作台上');
   console.assert(spoken.length === 1 && /^胸入门，\d+ 分钟，\d+ 个动作/.test(spoken[0]), '念的是软件的固定句式: ' + spoken);
@@ -117,7 +117,7 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
 
   // 说开始：开练手上这一套，和点「开练」一样
   await say(plan, '开始', { name: 'plan_start', args: {} });
-  console.assert(asked.tools.join() === 'plan_make,plan_start,none', '排课页多给一个 plan_start: ' + asked.tools);
+  console.assert(asked.tools.join() === 'records_query,record_review,plan_make,plan_start,none', '排课页多给一个 plan_start: ' + asked.tools);
   console.assert(/plan_start/.test(asked.system), '提示里告诉模型屏幕上摆着一套');
   console.assert(nav.pop() === '/pages/train/index', '说开始：去跟练页');
   console.assert(app.globalData.plan && app.globalData.plan.part === '拉伸' && app.globalData.plan.blocks.length === plan.draft.blocks.length, '练的就是工作台上那一套');
@@ -139,13 +139,13 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   const picker = await open('library', { pick: '1' });
   const kept = app.globalData.draft;
   await say(picker, '练胸', { name: 'plan_make', args: { part: '胸' } });
-  console.assert(asked === null && app.globalData.draft === kept && nav.length === 0, '挑动作的时候不接对话，手上的草稿不被换掉');
+  console.assert(asked.tools.join() === 'records_query,record_review,none' && app.globalData.draft === kept && nav.length === 0, '挑动作时只给只读历史工具，手上的草稿不被换掉');
 
   // ---- 跟练页：只给 training；做不做按会话的状态，和镜腿一样 ----
   app.globalData.plan = null;
   const train = begin(await open('train'));
   await say(train, '等一下', { name: 'training', args: { action: 'pause' } });
-  console.assert(asked.tools.join() === 'plan_make,training,none', '跟练页给模型 plan_make、training 和 none: ' + asked.tools);
+  console.assert(asked.tools.join() === 'records_query,record_review,plan_make,training,none', '跟练页给模型历史工具、排课、跟练和 none: ' + asked.tools);
   console.assert(train.session.state.paused === true, '说暂停：暂停了');
   console.assert(spoken.indexOf('已暂停') >= 0 && spoken.indexOf('现在做不了。') < 0, '暂停由会话自己念，接线不再多说: ' + spoken);
   await say(train, '暂停', { name: 'training', args: { action: 'pause' } });
@@ -190,6 +190,27 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   console.assert(train2.plan.part === '胸' && nav.length === 0, '接着再换一套也行: ' + train2.plan.part);
   await say(train2, '不练了', { name: 'training', args: { action: 'quit' } });
   console.assert(nav.pop() === '返回', '换过以后说退出：照常回上一页');
+
+  // 完成过的真实会话记录，从每个页面的唤醒入口走到历史查询和固定播报。
+  const history = await open('history');
+  const beforeQuery = JSON.stringify(global.wx.store), heldDraft = app.globalData.draft;
+  const beforeSession = JSON.stringify(train2.session.snapshot());
+  let historyReply = '';
+  for (const p of [home, ai, lib, plan, train2, history, picker]) {
+    const event = await say(p, '上次练了什么', { name: 'records_query', args: { scope: 'last' } });
+    console.assert(event.prevented && asked.tools.includes('records_query') && asked.tools.includes('record_review'), '各页面唤醒都提供历史工具');
+    console.assert(spoken.length === 1 && spoken[0].startsWith('最近一次是'), '本机真实跟练记录经统一链路播报: ' + spoken);
+    if (!historyReply) historyReply = spoken[0];
+    console.assert(spoken[0] === historyReply && nav.length === 0, '同一历史问题跨页面结果一致、不跳页');
+  }
+  await say(history, '复盘上次训练', { name: 'record_review', args: {} });
+  console.assert(spoken.length === 1 && spoken[0].includes('共') && spoken[0].includes('用时'), '历史页复盘走真实存储与播报');
+  console.assert(JSON.stringify(global.wx.store) === beforeQuery && app.globalData.draft === heldDraft && JSON.stringify(train2.session.snapshot()) === beforeSession, '历史功能不写数据、不换草稿、不操作训练会话');
+  const savedRecords = global.wx.store.records;
+  delete global.wx.store.records;
+  await say(home, '今天练了几次', { name: 'records_query', args: { scope: 'today' } });
+  console.assert(spoken.join() === '这段时间还没有训练记录。', '无记录时说明没有数据');
+  global.wx.store.records = savedRecords;
 
   global.setInterval = real.si; global.clearInterval = real.ci; console.log = real.log;
   console.done('agent.test.js');

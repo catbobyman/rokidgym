@@ -155,3 +155,7 @@ python -I -X utf8 tools/subset_font.py <仓库根目录> <原始字体.ttf> asse
 - 本地导入：导入整个项目文件夹即可，根目录的 `.aixignore` 会让打包跳过 `.git`、`tests`、`tools`、`docs`（不带 `.git` 的话导入和打包都快很多）
 - GitHub 导入：`kissie-77/rokid-fitcoach` 或团队的 `catbobyman/rokidgym`（公开），导入会限流，优先用本地导入
 - 眼镜是单色绿（480×352）还是全彩（Rokid Color，内容区宽 448）都能跑同一套页面：颜色只用 `#40FF5E` 的亮度阶梯加纯黑底，横向尺寸用 rpx，全彩上自动缩到 93%
+
+## 个人训练记录接口
+
+历史查询、单次复盘的调用合同和模拟器验收步骤见 [个人训练记录接口文档](docs/personal-records-api.md)。

@@ -10,9 +10,10 @@ import { loadRecords } from '../../platform/storage.js';
 import { menuAction, screenView } from '../../rules/menu.js';
 import { createHistoryMenu } from '../../rules/history.js';
 import { playablePlans } from '../../rules/plan-edit.js';
+import { hear } from '../../platform/agent.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
-const PAGES = { train: '/pages/train/index' };
+const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
 
 // 训练记录页：一次跟练一条，新的在最上面；单击看一条，只有一行「再练一次」（照 HTML 原型）。
 // 样子和首页是同一套（模板和样式以首页那份为母版）。
@@ -42,6 +43,8 @@ export default {
   tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
   tapNext() { this.menu.page(1); this.refresh(); },
   tapPrev() { this.menu.page(-1); this.refresh(); },
+
+  onVoiceWakeup(event) { hear(event, () => ({ page: 'history' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: PAGES[e.page] }); }); },
 
   onKeyUp(event) {
     const act = menuAction(event.code, this.menu.path());

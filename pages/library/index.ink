@@ -38,8 +38,8 @@ export default {
   onShow() { this.draw(); },
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改。
-  // 从排课页进来挑动作的时候不接：手上正改着一份草稿，这时换一份会把两页弄乱
-  onVoiceWakeup(event) { if (!this.picking) hear(event, () => ({ page: 'library' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: '/pages/plan/index' }); }); },
+  // 挑动作时只开放只读的历史查询，不让语音换掉正在编辑的草稿。
+  onVoiceWakeup(event) { hear(event, () => ({ page: 'library', recordOnly: this.picking }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: '/pages/plan/index' }); }); },
 
   inDetail() { return this.demo !== undefined; },
   count() { return pickerMoves(this.p, this.list).length; },
