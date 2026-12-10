@@ -53,7 +53,8 @@ export function trainView(s, plan, sum, outcome, doneSel = 0) {
   if (s.done) {
     const v = screenView({ ...DONE, context: planTag }, doneSel, true);
     return { ...BLANK, ...v, ...OFF, phase: 'done', padCls: 'root', barCls: 'bar', barTag: v.tag, barRight: v.pos, planTag, doneCls: 'finish', showDone: true,
-      bigText: sum ? `${sum.full} / ${sum.total} 组` : '', timeText: sum ? `用时 ${sum.clock}` : '' };
+      bigText: sum ? `${sum.full} / ${sum.total} 组` : '',
+      timeText: sum ? `用时 ${sum.clock}${sum.kcal === undefined ? '' : ` · 约 ${sum.kcal} 千卡`}` : '' };   // 热量按 MET × 体重 × 时间估算（rules/energy.js）
   }
   const rest = s.phase === 'rest';
   const side = sideOf(s.blockData);              // 现在这一段是哪一边

@@ -30,10 +30,22 @@ console.assert(ids({ exclude: ['b', 'zzz'] }) === 'a,c,d', '排除不做的动�
 console.assert(ids({ parts: ['背'] }) === '', '没有这个部位就一个都没有');
 console.assert(ids({ parts: [] }) === '', '部位给了空列表就是空');
 
-// ---- 真实的动作库：94 个，字段齐全，标签对得上 ----
+// ---- 真实的动作库：102 个，字段齐全，标签对得上 ----
 const all = Object.keys(MOVES);
 const GEARS = ['dumbbell', 'barbell', 'machine'];
-console.assert(all.length === 94, '一共 94 个动作: ' + all.length);
+console.assert(all.length === 102, '一共 102 个动作: ' + all.length);
+const approvedCycles = {
+  'walking-jack': 2400, 'knee-march': 2200, 'squat-tiptoe': 2480, 'arm-circles': 1280,
+  'bare-lateral-raise': 2240, 'hip-circle': 2080, 'prone-w': 2240, 'bent-side-plank': 1600,
+};
+console.assert(all.filter((slug) => MOVES[slug].presetOnly).sort().join() === Object.keys(approvedCycles).sort().join(), '只有确认的 8 个新动作标为系统方案专用（不进 AI 排课）');
+const realList = catalog();
+console.assert(new Set(realList.map((m) => m.id)).size === realList.length, '动作库中的动作标识不重复，单侧示范也各有标识');
+const realPickerMoves = pickerMoves(createPickerState(), realList);
+console.assert(Object.entries(approvedCycles).every(([slug, cycle]) => {
+  const items = realPickerMoves.filter((m) => m.slug === slug);
+  return items.length === 1 && items[0].cycleMs === cycle;
+}), '新增动作仍能在手动排课选择，每个动作只出现一次，动画周期与确认试片一致');
 console.assert(['skull-crusher', 'jog-in-place', 'shadow-boxing', 'side-step-touch'].every((slug) => !MOVES[slug]), '移除的动作不在动作库里');
 console.assert(MOVES['overhead-triceps-extension'].name === '哑铃过头臂屈伸' && MOVES['overhead-triceps-extension'].gear === 'dumbbell' && MOVES['overhead-triceps-extension'].sprite === 'kf-overhead-triceps-extension', '哑铃过头臂屈伸保留原来的动作标识和图名');
 console.assert(MOVES['barbell-overhead-press'].name === '站姿哑铃推举' && MOVES['barbell-overhead-press'].gear === 'dumbbell' && MOVES['barbell-overhead-press'].sprite === 'kf-barbell-overhead-press', '站姿哑铃推举保留原来的动作标识和图名');
@@ -45,13 +57,13 @@ console.assert(all.every((k) => {
 }), '每个动作都有名字、部位、档位、发力要点，器械标签只能是徒手 / 哑铃 / 杠铃 / 健身房器械，带跳跃是 true 或 false，有动画的有图名和周期');
 console.assert(all.every((k) => (MOVES[k].part === '拉伸') === (SCENES.indexOf(MOVES[k].level) >= 0)), '只有拉伸按场景分档，别的部位都是难度');
 const countGear = (g) => all.filter((k) => MOVES[k].gear === g).length;
-console.assert(countGear(null) === 50 && countGear('dumbbell') === 13 && countGear('barbell') === 5 && countGear('machine') === 26, '徒手 50、哑铃 13、杠铃 5、健身房器械 26');
+console.assert(countGear(null) === 58 && countGear('dumbbell') === 13 && countGear('barbell') === 5 && countGear('machine') === 26, '徒手 58、哑铃 13、杠铃 5、健身房器械 26');
 console.assert(findMoves({ gear: true }).length === 44, '要器械的 44 个');
 const jumps = findMoves({ noJump: false }).filter((k) => MOVES[k].jump);
 console.assert(jumps.join() === 'jumping-jack,burpee,box-jump,cardio-seal-jacks,high-knees,jump-rope,jump-squats', '带跳跃的 7 个: ' + jumps.join());
 console.assert(findMoves({ parts: ['胸'], levels: ['中等'] }).length === 5, '胸的中等动作 5 个');
 console.assert(findMoves({ parts: ['胸'], levels: ['中等'], noJump: true, gear: false }).length === 0, '胸的中等动作里没有徒手的');
-console.assert(findMoves({ parts: ['全身'], levels: ['入门'], noJump: true, gear: false }).join() === 'march-in-place', '全身入门里徒手又不带跳跃的只有原地踏步');
+console.assert(findMoves({ parts: ['全身'], levels: ['入门'], noJump: true, gear: false }).join() === 'march-in-place,walking-jack,knee-march', '动作库筛选含原地踏步和两个新动作，仍按清单顺序');
 console.assert(findMoves({ parts: ['拉伸'], levels: ['放松'] }).length === 15 && findMoves({ parts: ['拉伸'], levels: ['放松'], gear: false }).length === 15, '拉伸放松 15 个，全是徒手');
 
 // ---- ② 动作库就是「名称 / 视图」双视图（小陈 2026-12-09 定的）；从排课页「选动作」进来多一份草稿 ----
@@ -89,16 +101,17 @@ p.zone = 'nav'; p.nav = 2;
 console.assert(pickerKey(p, 3, 'Enter') === 'moved' && p.part === '全部', '再单击「全部」：不筛了');
 // 翻一屏（手机）：名称一屏 5 个、图墙一屏 6 个，到头就停
 const pp = createPickerState();
-pickerPage(pp, 94, 1);
+const realCount = realPickerMoves.length;
+pickerPage(pp, realCount, 1);
 console.assert(pp.focus === 5 && pp.zone === 'moves', '名称看法往后翻一屏：到第 6 个');
-for (let i = 0; i < 30; i++) pickerPage(pp, 94, 1);
-console.assert(pp.focus === 90, '一直往后翻：停在最后一屏（第 91 个）');
-pickerPage(pp, 94, -1); pickerPage(pp, 94, -1);
-console.assert(pp.focus === 80, '往前翻一屏');
+for (let i = 0; i < 30; i++) pickerPage(pp, realCount, 1);
+console.assert(pp.focus === 100, '一直往后翻：停在最后一屏（第 101 个）');
+pickerPage(pp, realCount, -1); pickerPage(pp, realCount, -1);
+console.assert(pp.focus === 90, '往前翻两屏');
 pp.mode = 'grid'; pp.focus = 0;
-pickerPage(pp, 94, 1);
+pickerPage(pp, realCount, 1);
 console.assert(pp.focus === 6, '图墙往后翻一屏：跳 6 个');
-pickerPage(pp, 94, -1);
+pickerPage(pp, realCount, -1);
 console.assert(pp.focus === 0, '图墙往前翻：到头停在第一个');
 
 // 要显示什么

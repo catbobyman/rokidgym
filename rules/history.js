@@ -14,7 +14,7 @@ export function historyLevel(path, records = []) {
   const rec = records.filter((r) => String(r.at) === at)[0];
   if (!rec) return historyLevel([], records);
   const { full, total } = countSets(rec);
-  return { tag: '训练记录', title: rec.plan.name, context: `${full} / ${total} 组 · 用时 ${mmss(rec.seconds)}`, rows: [{ id: 'again', icon: 'play', name: '再练一次', main: true, go: 'train', plan: rec.plan }] };
+  return { tag: '训练记录', title: rec.plan.name, ...(rec.plan.equipment ? { hint: `需准备：${rec.plan.equipment}` } : {}), context: `${full} / ${total} 组 · 用时 ${mmss(rec.seconds)}${rec.kcal === undefined ? '' : ` · 约 ${rec.kcal} 千卡`}`, rows: [{ id: 'again', icon: 'play', name: '再练一次', main: true, go: 'train', plan: rec.plan }] };
 }
 
 export const createHistoryMenu = (getRecords) => createMenu((path) => historyLevel(path, getRecords()));

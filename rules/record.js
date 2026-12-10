@@ -2,15 +2,20 @@
 // 一条记录：{ at 开练时刻（也当标识）, seconds 用了多久, finished 是否走到最后一组, plan 方案当时的样子, results 每一组的结果 }
 // results 每个动作一串，每组一个字：f 做满，p 未做满，n 没做。
 // 它是事实，偏好记忆里的常用时长、练过什么从它数出来（rules/memory.js）。为什么这样分见 docs/adr/0005。
+// 热量（2026-12-09 加）：按 rules/energy.js 的 MET × 自己的静息代谢在这次练完时算好存进来（kcal），同时存当时的个人资料
+// （体重 / 身高 / 年龄 / 性别）和每个动作的 MET，以后调 MET 表也不会把老记录改掉。老记录没有这几个字段，显示时按没有处理。
+import { moveMet, energyOf, normalizeProfile } from './energy.js';
 
 export const MAX_RECORDS = 50;                     // 本机只留最近这么多条
 
 // 由开练时刻、方案、动作库、会话的结局（session.outcome()）拼一条记录。一组都没结束过就没有记录，返回 null。
 // 方案的样子在这里抄一份，连动作的名称和部位（单侧动作的那一段还带着 side：左边 'l'、右边 'r'）：之后原方案改了、删了，动作库换了，这条记录都不受影响
-export function makeRecord(at, plan, moves, outcome) {
+export function makeRecord(at, plan, moves, outcome, profile) {
   if (!outcome.any) return null;
-  const blocks = plan.blocks.map((b) => ({ slug: b.slug, ...(b.side ? { side: b.side } : {}), name: moves[b.slug].name, part: moves[b.slug].part, sets: b.sets, workSec: b.workSec, restSec: b.restSec }));
-  return { at, seconds: outcome.seconds, finished: outcome.finished, plan: { id: plan.id, name: plan.name, blocks }, results: outcome.results.slice() };
+  const prof = typeof profile === 'number' ? { weight: profile } : normalizeProfile(profile);   // 也接体重数字（老调用）
+  const blocks = plan.blocks.map((b) => ({ slug: b.slug, ...(b.side ? { side: b.side } : {}), name: moves[b.slug].name, part: moves[b.slug].part, sets: b.sets, workSec: b.workSec, restSec: b.restSec, met: moveMet(moves[b.slug]) }));
+  return { at, seconds: outcome.seconds, finished: outcome.finished, profile: prof, kcal: energyOf(plan, outcome.results, outcome.seconds, moves, prof).kcal,
+    plan: { id: plan.id, name: plan.name, ...(plan.equipment ? { equipment: plan.equipment } : {}), blocks }, results: outcome.results.slice() };
 }
 
 // 每个部位做满了几组：每个做满的组算到它那个动作的部位上，不看方案叫什么
@@ -42,6 +47,7 @@ export function summary(record) {
   const min = Math.floor(record.seconds / 60), sec = record.seconds % 60;
   const focus = focusOf(record);
   return { full, total, sets: `做满 ${full} 组 / 共 ${total} 组`, time: min ? `用时 ${min} 分 ${sec} 秒` : `用时 ${sec} 秒`, clock: `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`,
+    kcal: record.kcal,       // 老记录没有这个字段（undefined），页面按没有处理
     focus: focus.length ? `训练重点：${focus.join('、')}` : '' };      // clock 是 mm:ss 的用时（练完那一屏照原型写「用时 00:30」）
 }
 

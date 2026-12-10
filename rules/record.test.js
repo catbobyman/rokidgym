@@ -13,9 +13,9 @@ const rec = (results, extra) => makeRecord(AT, plan, MOVES, Object.assign({ resu
 const r = rec(['ffp', 'nn']);
 console.assert(r.at === AT && r.seconds === 412 && r.finished === false && r.results.join(' ') === 'ffp nn', '时刻、用时、未完成、每组的结果: ' + JSON.stringify(r));
 console.assert(JSON.stringify(r.plan) === JSON.stringify({ id: 'p1', name: '腿和胸', blocks: [
-  { slug: 'squat', name: '徒手深蹲', part: '腿', sets: 3, workSec: 30, restSec: 15 },
-  { slug: 'push', name: '俯卧撑', part: '胸', sets: 2, workSec: 30, restSec: 15 }] }), '方案的样子：标识、名字，每个动作带名称、部位和三个数: ' + JSON.stringify(r.plan));
-console.assert(Object.keys(r).sort().join() === 'at,finished,plan,results,seconds', '记录里只有这五样: ' + Object.keys(r));
+  { slug: 'squat', name: '徒手深蹲', part: '腿', sets: 3, workSec: 30, restSec: 15, met: 3 },
+  { slug: 'push', name: '俯卧撑', part: '胸', sets: 2, workSec: 30, restSec: 15, met: 3 }] }), '方案的样子：标识、名字，每个动作带名称、部位、三个数和 MET: ' + JSON.stringify(r.plan));
+console.assert(Object.keys(r).sort().join() === 'at,finished,kcal,plan,profile,results,seconds' && r.profile.weight === 65 && r.profile.height === 170 && r.profile.age === 30 && r.profile.sex === 'male' && r.kcal > 0, '记录里有 at / seconds / finished / profile（当时的个人资料）/ kcal / plan / results: ' + Object.keys(r) + ' kcal=' + r.kcal);
 plan.blocks[0].sets = 9; plan.name = '改过了';
 console.assert(r.plan.blocks[0].sets === 3 && r.plan.name === '腿和胸', '原方案之后改了，不影响这条记录');
 plan.blocks[0].sets = 3; plan.name = '腿和胸';
@@ -32,7 +32,9 @@ const old = rec(['fff', 'ff']); old.plan.blocks[0].slug = 'gone';
 console.assert(focusOf(old).join() === '腿' && countSets(old).full === 5, '记录自带部位，不靠动作标识回查');
 
 // ---- 小结：做满几组（数和拼好的一句）、用时、训练重点。练完那屏的大数字用 full / total ----
-console.assert(JSON.stringify(summary(rec(['ffp', 'nn']))) === JSON.stringify({ full: 2, total: 5, sets: '做满 2 组 / 共 5 组', time: '用时 6 分 52 秒', clock: '06:52', focus: '训练重点：腿' }), '小结: ' + JSON.stringify(summary(rec(['ffp', 'nn']))));
+console.assert(JSON.stringify(summary(rec(['ffp', 'nn']))) === JSON.stringify({ full: 2, total: 5, sets: '做满 2 组 / 共 5 组', time: '用时 6 分 52 秒', clock: '06:52', kcal: 13, focus: '训练重点：腿' }), '小结（带热量）: ' + JSON.stringify(summary(rec(['ffp', 'nn']))));
+// 体重大的算得多：换成 80 公斤，热量跟着变
+console.assert(makeRecord(AT, plan, MOVES, { results: ['ff', 'ff'], seconds: 145, finished: true, any: true }, 80).kcal > makeRecord(AT, plan, MOVES, { results: ['ff', 'ff'], seconds: 145, finished: true, any: true }, 50).kcal, '80 公斤算出来的热量比 50 公斤多');
 console.assert(summary(rec(['ffn', 'ff'], { seconds: 45 })).time === '用时 45 秒' && summary(rec(['ffn', 'ff'])).focus === '训练重点：腿、胸', '不到一分钟只说秒；并列的重点都写上');
 console.assert(summary(rec(['fff', 'ff'], { seconds: 120 })).time === '用时 2 分 0 秒', '整分钟');
 console.assert(summary(rec(['ppp', 'pp'])).sets === '做满 0 组 / 共 5 组' && summary(rec(['ppp', 'pp'])).focus === '', '一组都没做满：没有训练重点这一行');

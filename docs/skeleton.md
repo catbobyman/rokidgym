@@ -37,12 +37,13 @@ rules/                 规则：产品自己的规矩。不碰设备，都能在
   plan-edit.js            自己排：草稿、默认名（方案一、方案二……）、数值边界、整套节奏、每一层显示什么（draftLevel）、保存删除；排课页「操作 → 动作」；方案的概要和每段的行
   navigation.js           浏览动作库：到边换难度，到头换部位
   library.js              按部位、档位、器械、跳跃、排除项筛动作；动作库页浏览的每一层、详情、选动作的状态 / 按键 / 显示
-  builtin-plans.js        内置方案：按「部位 × 档位」从动作库派生（拉伸的档位是场景），组数和时长按档位定
+  builtin-plans.js        内置方案：逐套编排并按轮展开；共享档位节奏用于 AI 排课和手排
   planner.js              排课器：排课条件 → 一套方案，只按规则算
   menu.js                 通用菜单机制：走到哪层、选中怎么移、按键、开窗（一屏 5 行，层上可以另写）、手机翻页；screenView 把一层翻译成列表页要显示的字段（首页、训练记录、排课页、动作库、AI 排课页共用）：每行的图标字符、颜色、字号、行高、左竖条和底色的开关，三个留白的高度；层上带 `info` 时按一屏剩下的高度输出详情块（放不下的并成「…还有 N 段」）
-  home.js                 首页的四层菜单：每一层显示什么、每一行通向哪
+  home.js                 首页的菜单：每一层显示什么、每一行通向哪（第一层三行：开始跟练 / 方案与动作 / 个人资料；个人资料里是个人信息（体重 / 身高 / 性别 / 年龄）和训练记录）
   ai-plan.js              AI 排课页的三层：每一层显示什么、选了值怎样
-  record.js               训练记录（票 24）：由方案和每组的结果拼成一条记录；小结、训练重点、做满几组
+  record.js               训练记录（票 24）：由方案和每组的结果拼成一条记录；小结、训练重点、做满几组；练完时把当时的个人资料、热量和每个动作的 MET 一起存进记录
+  energy.js               热量估算（2026-12-09）：每个动作的 MET（2024 成人运动能耗汇编）+ 消耗 = MET × RMR ÷ 24 × 小时；RMR 用 Mifflin-St Jeor（体重 / 身高 / 年龄 / 性别）；组间休息 1.5 MET；缺省 65 公斤 / 170 厘米 / 30 岁 / 男
   memory.js               偏好记忆：六项规则（常用时长、练过什么、等级、器械、排除表、动作好感度），只存规则和计数；常用时长、练过什么从训练记录里数（票 24）
   input.js                输入约定：单击、双击、前后滑各是什么意思
   *.test.js               规则的测试，放在被测的规则旁边
@@ -53,7 +54,7 @@ platform/              平台接口：全项目只有这里调用平台的功能
   appstate.js             页面之间传：当前要练的方案、排到一半的草稿、让首页下次显示时直接打开哪一层
 data/                  数据：内容，不是逻辑
   moves.js                动作库，脚本生成（tools/gen_moves.py 读 tools/moves-final.json），不手改
-  plans.js                部位、难度、场景的名单（内置方案不手写，由 rules/builtin-plans.js 派生）
+  plans.js                动作库与 AI 排课使用的部位、难度和拉伸场景名单
   icons.js                图标名 -> 字符（脚本生成：tools/gen_fonts.py，配 assets/fonts/rokidgym-icons.ttf）
 tests/                 跨页面、查结构、查页面本身的测试
   pages-structure.test.js 查每个页面的结构合不合法，查三条禁令
@@ -149,7 +150,7 @@ data：rules 和 pages 都可以读
 
 | 票 | 加什么 | 放哪 |
 |---|---|---|
-| 04 | 首页的四层菜单「点哪行去哪」的规则；内置方案怎么从动作库派生 | `rules/home.js`、`rules/builtin-plans.js` |
+| 04 | 首页的四层菜单「点哪行去哪」的规则；内置方案怎么按轮展开 | `rules/home.js`、`rules/builtin-plans.js` |
 | 08 | 排课器，和 AI 排课这一屏 | `rules/planner.js`、`rules/ai-plan.js`、`pages/ai-plan/` |
 | 09 | 偏好记忆（规则在这里；默认值和好感度接在 `rules/planner.js`、`rules/ai-plan.js`，三个时机接在跟练页） | `rules/memory.js` |
 | 24 | 训练记录：会话给出每组的结果，拼成记录，偏好记忆改成从记录里数，结束屏显示小结 | `rules/record.js`，改 `rules/session.js`、`rules/memory.js`、`platform/storage.js`、`pages/train/` |

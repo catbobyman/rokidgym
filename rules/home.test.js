@@ -14,10 +14,10 @@ const none = [];                                                      // 还没�
 
 // ---- 每一层显示什么。path 是一路选中的行的 id ----
 const root = menuLevel([], none);
-console.assert(root.title === 'Rokidgym' && root.tag === '训练 / 今天' && root.context === undefined && names(root) === '开始跟练,方案与动作,训练记录', '第一层：大标题就是产品名，没有说明那行（2026-12-09 小陈定的），三行: ' + names(root));
+console.assert(root.title === 'Rokidgym' && root.tag === '训练 / 今天' && root.context === undefined && names(root) === '开始跟练,方案与动作,个人资料', '第一层：大标题就是产品名，没有说明那行（2026-12-09 小陈定的），第三行是个人资料（训练记录收在里面）: ' + names(root));
 console.assert(root.big === true && root.rows[0].main === true && root.rows[0].next.join() === 'start', '「开始跟练」是主操作（字更大、不选中也不变暗），进「选择训练方案」');
 console.assert(root.rows[1].next.join() === 'plans' && root.rows[1].main === undefined, '「方案与动作」进下一层');
-console.assert(root.rows[2].go === 'history' && root.rows[2].next === undefined, '「训练记录」通向训练记录页');
+console.assert(root.rows[2].next.join() === 'profile' && root.rows[2].go === undefined, '第三行「个人资料」进下一层（训练记录收在里面）');
 
 const choose = menuLevel(['start'], none);
 console.assert(choose.title === '选择训练方案' && names(choose) === '自拟方案,系统方案,AI 排课', '开始跟练 → 选择训练方案，三类: ' + names(choose));
@@ -25,23 +25,34 @@ console.assert(choose.rows[2].go === 'ai-plan' && choose.rows[0].next.join() ===
 
 const plans = menuLevel(['plans'], none);
 console.assert(plans.title === '方案与动作' && names(plans) === '自拟方案,系统方案,AI 排课,动作库' && plans.rows[0].value === '0 套', '方案与动作：四行，自拟方案右边写有几套: ' + names(plans));
+// 个人资料（首页第三行）：体重（单击开始调）+ 训练记录（去记录页）；存过多少显示多少
+const prof = menuLevel(['profile'], none, undefined, { weight: 72, height: 178, age: 33, sex: 'female' });
+console.assert(prof.title === '个人资料' && prof.tag === '训练 / 资料' && prof.rows.map((r) => r.name).join() === '个人信息,训练记录' && prof.rows[0].next.join() === 'profile,info' && prof.rows[0].value === undefined && prof.rows[1].go === 'history' && prof.hint === '单击进入 · 双击返回', '个人资料只有两行：个人信息（四项在内层）+ 训练记录');
+const info = menuLevel(['profile', 'info'], none, undefined, { weight: 72, height: 178, age: 33, sex: 'female' });
+console.assert(info.title === '个人信息' && info.fields === true && info.adjusting === false && info.rows.map((r) => r.name).join() === '体重,身高,性别,年龄' && info.rows[0].value === '72 公斤' && info.rows[1].value === '178 厘米' && info.rows[2].value === '女' && info.rows[3].value === '33 岁' && info.hint === '单击一项调数值 · 双击返回', '个人信息：体重 / 身高 / 性别 / 年龄');
+const info0 = menuLevel(['profile', 'info'], none, undefined, null);
+console.assert(info0.rows[0].value === '65 公斤' && info0.rows[1].value === '170 厘米' && info0.rows[2].value === '男' && info0.rows[3].value === '30 岁', '没设过：按 65 公斤 / 170 厘米 / 男 / 30 岁显示');
+const adj = menuLevel(['profile', 'info'], none, undefined, { weight: 72 }, { field: 'weight', value: 74 });
+console.assert(adj.adjusting === true && adj.rows[0].value === '‹ 74 公斤 ›' && adj.rows[0].hot === true && adj.hint === '前后滑加减 · 单击确认 · 双击取消', '正在调体重：右栏写「‹ 74 公斤 ›」，这一行全亮，提示换成加减');
+const adjSex = menuLevel(['profile', 'info'], none, undefined, {}, { field: 'sex', value: 'male' });
+console.assert(adjSex.rows[2].value === '‹ 男 / 女 ›' && adjSex.rows[2].hot === true, '正在调性别：右栏写「‹ 男 / 女 ›」');
 console.assert(plans.rows[3].go === 'library' && plans.rows[2].go === 'ai-plan', '动作库、AI 排课通向各自的页面');
 
 // 系统方案：两个入口进来看到的是同一张单子
 for (const base of [['start'], ['plans']]) {
   const sys = menuLevel(base.concat(['presets']), none);
   console.assert(sys.title === '系统方案' && sys.context === '21 套训练方案' && sys.rows.length === 21, '系统方案：21 套: ' + sys.rows.length);
-  console.assert(sys.rows[0].name === '全身入门' && sys.rows[0].value === '04:15' && sys.rows[0].next.join() === base.concat(['presets', 'cell-全身-入门']).join(), '每个方案一行，右边是练下来的时长；单击进确认方案: ' + sys.rows[0].value);
-  console.assert(sys.rows[1].value === '12:10 · 器械' && sys.rows[0].value.indexOf('器械') < 0, '要器械的方案在时长后面注明（全身中等 5 个动作 × 3 组 × 50 秒 = 750 秒）: ' + sys.rows[1].value);
+  console.assert(sys.rows[0].name === '全身有氧基础' && sys.rows[0].value === '08:45' && sys.rows[0].next.join() === base.concat(['presets', 'course-aerobic-base']).join(), '每个方案一行，右边是练下来的时长；单击进确认方案: ' + sys.rows[0].value);
+  console.assert(sys.rows[1].value === '17:40 · 器械' && sys.rows[0].value.indexOf('器械') < 0, '要器械的方案在时长后面注明: ' + sys.rows[1].value);
 }
 
 // 确认方案：开始这套训练在最上面，返回换方案在它下面，再往下是每个动作
-const confirm = menuLevel(['start', 'presets', 'cell-全身-入门'], none);
-console.assert(confirm.title === '全身入门' && confirm.tag === '跟练 / 确认方案' && confirm.context === '3 个动作 · 6 组 · 04:15', '确认方案：方案名加「几个动作 · 几组 · 多久」: ' + confirm.context);
-console.assert(confirm.rows[0].name === '开始这套训练' && confirm.rows[0].main === true && confirm.rows[0].go === 'train' && confirm.rows[0].plan.id === 'cell-全身-入门', '第一行：开始这套训练，带着方案去跟练页');
+const confirm = menuLevel(['start', 'presets', 'course-aerobic-base'], none);
+console.assert(confirm.title === '全身有氧基础' && confirm.tag === '跟练 / 确认方案' && confirm.context === '6 个动作 · 12 组 · 08:45', '确认方案：方案名加「几个动作 · 几组 · 多久」: ' + confirm.context);
+console.assert(confirm.rows[0].name === '开始这套训练' && confirm.rows[0].main === true && confirm.rows[0].go === 'train' && confirm.rows[0].plan.id === 'course-aerobic-base', '第一行：开始这套训练，带着方案去跟练页');
 console.assert(confirm.rows[1].name === '返回换方案' && confirm.rows[1].go === 'back', '第二行：返回换方案');
 console.assert(names(confirm) === '开始这套训练,返回换方案' && confirm.rows.length === 2, '只有两行是选项');
-console.assert(confirm.info.map((r) => r.name).join() === '开合跳,海豹式开合跳,原地踏步' && confirm.info[0].value === '2组 · 30秒 / 休 15秒' && confirm.info[0].next === undefined && confirm.info[0].go === undefined, '下面是每个动作的详情块，只给人看、不能选中');
+console.assert(confirm.info.slice(0,3).map((r) => r.name).join() === '原地踏步,走步开合,踏步抬膝' && confirm.info[0].value === '1组 · 30秒 / 休 15秒' && confirm.info[0].next === undefined && confirm.info[0].go === undefined, '下面是每个动作的详情块，只给人看、不能选中');
 
 // ---- 自拟方案 ----
 const pickEmpty = menuLevel(['start', 'personal'], none);
@@ -74,7 +85,7 @@ console.assert(menu.enter() === 'down' && menu.level().title === '系统方案',
 menu.select(20);
 console.assert(menu.enter() === 'down' && menu.level().tag === '跟练 / 确认方案' && menu.sel() === 0, '选一套 → 确认方案，一进来选中就在「开始这套训练」上');
 const res = menu.enter();
-console.assert(res && res.go === 'train' && res.plan.id === 'cell-拉伸-久坐' && menu.path().length === 3, '选一套 → 确认方案（开始这套训练就在选中上）→ 单击带着这套去跟练页: ' + (res && res.plan && res.plan.id));
+console.assert(res && res.go === 'train' && res.plan.id === 'course-desk-release' && menu.path().length === 3, '选一套 → 确认方案（开始这套训练就在选中上）→ 单击带着这套去跟练页: ' + (res && res.plan && res.plan.id));
 console.assert(menu.back() === true && menu.level().title === '系统方案' && menu.sel() === 20, '双击回到系统方案，选中还是那一套');
 console.assert(menu.back() === true && menu.back() === true && menu.path().length === 0 && menu.sel() === 0 && menu.level().title === 'Rokidgym', '一路双击回第一层，选中还原成「开始跟练」');
 console.assert(menu.back() === false, '第一层没有上一层');
@@ -105,19 +116,19 @@ console.assert(menu4.path().join() === 'plans,personal' && menu4.sel() === 0, '�
 const view = screenView(root, 0, true);
 console.assert(view.tag === '训练 / 今天' && view.name === 'Rokidgym' && view.nameSize === 35 && view.hasContext === false && view.context === '', '顶栏、大标题（第一层 35 号，就是产品名）、没有说明那行');
 console.assert(view.pos === '1 / 3' && view.rows[0].sel === true && view.rows[0].main === true && view.rows[0].body === false && view.rows[0].bar === true && view.rows[0].hasBand === false, '选中的「开始跟练」带左竖条、透明底（照原型）；主操作行 main');
-console.assert(view.rows.map((r) => r.icon).join() === '\uE3D0,\uE260,\uE19A' && view.rows.map((r) => r.text).join() === '开始跟练,方案与动作,训练记录', '图标照原型：播放 / 文件夹 / 时钟');
+console.assert(view.rows.map((r) => r.icon).join() === '\uE3D0,\uE260,\uE3B4' && view.rows.map((r) => r.text).join() === '开始跟练,方案与动作,个人资料', '图标：播放 / 文件夹 / 铅笔（个人资料）');
 console.assert(view.rows[1].off === true && view.rows[1].body === true && view.rows[1].main === false && view.rows[1].bar === false && view.rows[1].hasBand === false, '其余行未选中：没有竖条也没有底');
 console.assert(view.showHint === true && view.hint === '前后滑选中 · 单击确认' && view.prev === false && view.next === false, '提示原样带过去；3 行不用翻页');
 const sysView = screenView(menuLevel(['plans', 'presets'], none), 1, false);
-console.assert(sysView.pos === '2 / 21' && sysView.rows.length === 5 && sysView.rows[1].sel === true && sysView.rows[1].text === '全身中等' && sysView.prev === true && sysView.next === true && sysView.nameSize === 23 && sysView.rows[1].icon === '\uE0B6', '21 行只显示 5 行，选中的始终在屏里；系统方案每行是杠铃图标: ' + sysView.rows.map((r) => r.text).join());
+console.assert(sysView.pos === '2 / 21' && sysView.rows.length === 5 && sysView.rows[1].sel === true && sysView.rows[1].text === 'HIIT 间歇' && sysView.prev === true && sysView.next === true && sysView.nameSize === 23 && sysView.rows[1].icon === '\uE0B6', '21 行只显示 5 行，选中的始终在屏里；系统方案每行是杠铃图标: ' + sysView.rows.map((r) => r.text).join());
 const lastView = screenView(menuLevel(['plans', 'presets'], none), 20, false);
-console.assert(lastView.pos === '21 / 21' && lastView.next === false && lastView.prev === true && lastView.rows[4].sel === true && lastView.rows[4].text === '拉伸久坐', '选中最后一行时窗口挪到最后 5 行');
+console.assert(lastView.pos === '21 / 21' && lastView.next === false && lastView.prev === true && lastView.rows[4].sel === true && lastView.rows[4].text === '久坐肩颈放松', '选中最后一行时窗口挪到最后 5 行');
 const cv = screenView(confirm, 0, false);
-console.assert(cv.pos === '1 / 2' && cv.rows.length === 2 && cv.info.map((r) => r.text + '/' + r.meta).join() === '开合跳/2组 · 30秒 / 休 15秒,海豹式开合跳/2组 · 30秒 / 休 15秒,原地踏步/2组 · 30秒 / 休 15秒', '确认方案：位置指示只算两个选项；每个动作在详情块里');
+console.assert(cv.pos === '1 / 2' && cv.rows.length === 2 && cv.info.map((r) => r.text + '/' + r.meta).join() === '原地踏步/1组 · 30秒 / 休 15秒,走步开合/1组 · 30秒 / 休 15秒,…还有 10 段/', '确认方案：位置指示只算两个选项；每个动作在详情块里');
 console.assert(screenView(menuLevel(['start'], none), 2, false).hint === '前后滑选中 · 单击确认', '位置指示 = 选中第几行 / 共几行');
-const longPlan = menuLevel(['plans', 'presets', 'cell-拉伸-放松'], none);
+const longPlan = menuLevel(['plans', 'presets', 'course-cool-down'], none);
 const lv = screenView(longPlan, 0, false);
-console.assert(longPlan.info.length === 22 && lv.info.length === 3 && lv.info.slice(0, 2).every((r, i) => r.text === longPlan.info[i].name) && lv.info[2].text === '…还有 20 段' && lv.info[2].meta === '', '放不下的动作并成最后一行「…还有 N 段」（确认方案这一屏：两个选项加 3 行详情）: ' + lv.info.map((r) => r.text).join());
+console.assert(longPlan.info.length === 13 && lv.info.length === 3 && lv.info.slice(0, 2).every((r, i) => r.text === longPlan.info[i].name) && lv.info[2].text === '…还有 11 段' && lv.info[2].meta === '', '放不下的动作并成最后一行「…还有 N 段」（确认方案这一屏：两个选项加 3 行详情）: ' + lv.info.map((r) => r.text).join());
 // 每一层的图标、提示都照 HTML 原型
 const iconsOf = (level, sel = 0) => screenView(level, sel, true).rows.map((r) => r.text + '=' + r.icon).join(' ');
 console.assert(iconsOf(menuLevel(['start'], none)) === '自拟方案=\uE260 系统方案=\uE0B6 AI 排课=\uE326', '选择训练方案：文件夹 / 杠铃 / 麦克风');

@@ -3,7 +3,7 @@ require('./tap.js');
 // 规则在 rules/session.js 和 rules/train-view.js 里测；这里测的是页面本身接得对不对：
 // 开练前先数 3 秒、定时器只起一个、按键分发给会话、退出；训练记录什么时候存（一组结束、练完、退出、卸载）；训练中跳过给动作扣分。
 // 页面放到假的平台（wx / getApp）、假的时钟和假的定时器上真跑。界面长什么样只能在模拟器里看。
-// 分三段：先用出厂方案「全身入门」（3 个有氧动作都有动画）走完一遍；
+// 先用一套小课验证暂停、跳过和记录；最后另验新的出厂方案。
 // 再用一套带臀桥（有动画）和一个没有动画的测试动作（临时加进动作库的，出多少张图都不会有动画）的方案验示范小人的接线；
 // 最后用一套单侧动作验左右。
 const { loadPage } = require('./page.js');
@@ -35,7 +35,8 @@ global.getApp = () => app;
   const mem = () => global.wx.store.memory;
   const recs = () => global.wx.store.records || [];
   const key = (code) => ({ code, prevented: false, preventDefault() { this.prevented = true; } });
-  const page = await open();                                       // 没带方案进来：用出厂的「全身入门」（3 个动作 × 2 组，约 5 分钟）
+  app.globalData.plan = { id: 'cell-全身-入门', name: '全身入门', blocks: ['jumping-jack', 'cardio-seal-jacks', 'march-in-place'].map(slug => ({ slug, sets: 2, workSec: 30, restSec: 15 })) };
+  const page = await open();
   const AT = now;                                                    // 这一次的开练时刻
 
   // ---- 打开：先数 3 秒，屏幕正中只有数字。这时没有口令、没有记录，按键也没反应 ----
@@ -95,7 +96,7 @@ global.getApp = () => app;
   timer();                                                         // 定时器到点：把欠的时间一次结清，一直走到练完
   console.assert(recs().length === 1 && recs()[0].finished === true && recs()[0].results.join(' ') === 'pf ff ff' && recs()[0].seconds === 210, '练完：还是那一条，走到了最后，补算走完的都是做满，用了 210 秒（做了 5 组各 30 秒，中间休息 4 次各 15 秒）: ' + JSON.stringify(recs()[0]));
   console.assert(page.data.showDone === true && page.data.doneCls === 'finish' && page.data.runCls === 'run hidden' && page.data.showRun === false && page.data.showReady === false, '换成练完的画面');
-  console.assert(page.data.name === '练完了' && page.data.barTag === '训练小结' && page.data.planTag === '全身入门' && page.data.context === '全身入门' && page.data.bigText === '5 / 6 组' && page.data.timeText === '用时 03:30' && page.data.rows.map((r) => r.text).join() === '完成,查看记录' && page.data.rows[0].hasBand === true && page.data.pos === '1 / 2', '练完（照原型：做满几组 + 用时 + 完成 / 查看记录两行）: ' + [page.data.name, page.data.bigText, page.data.sumTime, page.data.sumFocus].join(' '));
+  console.assert(page.data.name === '练完了' && page.data.barTag === '训练小结' && page.data.planTag === '全身入门' && page.data.context === '全身入门' && page.data.bigText === '5 / 6 组' && page.data.timeText === '用时 03:30 · 约 19 千卡' && page.data.rows.map((r) => r.text).join() === '完成,查看记录' && page.data.rows[0].hasBand === true && page.data.pos === '1 / 2', '练完（照原型：做满几组 + 用时 + 完成 / 查看记录两行）: ' + [page.data.name, page.data.bigText, page.data.sumTime, page.data.sumFocus].join(' '));
   console.assert(page.data.spriteCls === 'sprite hidden' && page.data.timerText === '', '做完没有小人、没有倒计时');
   const stored = JSON.stringify(recs());
   tick(2);
@@ -170,6 +171,19 @@ global.getApp = () => app;
   console.assert(uni.data.showDone === true && uni.data.name === '练完了' && uni.data.bigText === '0 / 2 组' && uni.data.timeText.indexOf('用时') === 0, '两边各一组，共 2 组；都是跳过的，没有做满的组: ' + uni.data.bigText);
   console.assert(recs().at(-1).plan.blocks.map((b) => b.side).join() === 'l,r' && recs().at(-1).results.join(' ') === 'p p', '训练记录里左边、右边各是一段，记着是哪一边');
   console.assert(mem().signals.length === 6 && mem().signals.slice(-2).every((g) => g.slug === 'neck-side-stretch' && g.delta === -1), '两边各跳了一组：各扣一分，记在同一个动作上');
+
+  // 不带方案打开：走完新的默认课，检查热身、两轮、放松都计入记录。
+  now += 1000;
+  app.globalData.plan = null;
+  global.wx.store.profile = { weight: 65, height: 155, age: 50, sex: 'female' };
+  const fallback = await open();
+  tick(3);
+  console.assert(fallback.data.planTag === '全身有氧基础' && fallback.data.name === '原地踏步' && fallback.data.timerText === '00:30' && fallback.data.spriteCls === 'sprite sprite-m-1400', '出厂是全身有氧基础，从原地踏步开始');
+  now += 900000;
+  timer();
+  const last = recs().at(-1);
+  console.assert(fallback.data.bigText === '12 / 12 组' && last.finished && last.seconds === 525 && last.plan.id === 'course-aerobic-base' && last.kcal > 0 && last.profile.height === 155 && last.profile.age === 50 && last.profile.sex === 'female', '默认课实际走完 12 段、8:45，存入记录和热量');
+  fallback.onUnload();
 
   Date.now = real.now; global.setInterval = real.si; global.clearInterval = real.ci;
   console.done('train-page.test.js');

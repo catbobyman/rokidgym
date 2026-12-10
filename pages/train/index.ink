@@ -11,7 +11,7 @@ import { createSession, trainKey } from '../../rules/session.js';
 import { trainView } from '../../rules/train-view.js';
 import { speak, stop } from '../../platform/speech.js';
 import { currentPlan } from '../../platform/appstate.js';
-import { loadMemory, saveMemory, saveRecord } from '../../platform/storage.js';
+import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/storage.js';
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
 
@@ -37,7 +37,7 @@ export default {
     tag: '', nameSize: 23, nameH: 27, hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, blockGap: 10, prev: false, next: false },
 
   onLoad() {
-    this.plan = currentPlan() || defaultPlan();      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身入门」
+    this.plan = currentPlan() || defaultPlan();      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身有氧入门」
     this.session = createSession(this.plan, { moves: MOVES, readySec: READY_SEC });
     this.at = Date.now();                                             // 开练时刻，也是这次训练记录的标识
     this.kept = '';                                                   // 上一次存下的记录是什么样，没变就不重复存
@@ -84,7 +84,7 @@ export default {
 
   // 训练记录：每组的结果变了就存一次；last 是退出或卸载时的最后一次，用时变了也存。一组都没结束过时没有记录，什么都不存
   keep(last) {
-    this.record = makeRecord(this.at, this.plan, MOVES, this.session.outcome());
+    this.record = makeRecord(this.at, this.plan, MOVES, this.session.outcome(), loadProfile());
     if (!this.record) return;
     const mark = this.record.results.join() + this.record.finished + (last ? this.record.seconds : '');
     if (mark === this.kept) return;
@@ -323,6 +323,10 @@ export default {
 @keyframes play-800 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
 .sprite-m-800 { animation: play-m-800 800ms steps(32) infinite; }
 @keyframes play-m-800 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
+.sprite-1280 { width: 200px; height: 200px; animation: play-1280 1280ms steps(32) infinite; }
+@keyframes play-1280 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-1280 { animation: play-m-1280 1280ms steps(32) infinite; }
+@keyframes play-m-1280 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 .sprite-1300 { width: 200px; height: 200px; animation: play-1300 1300ms steps(32) infinite; }
 @keyframes play-1300 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
 .sprite-m-1300 { animation: play-m-1300 1300ms steps(32) infinite; }
@@ -339,6 +343,18 @@ export default {
 @keyframes play-2000 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
 .sprite-m-2000 { animation: play-m-2000 2000ms steps(32) infinite; }
 @keyframes play-m-2000 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
+.sprite-2080 { width: 200px; height: 200px; animation: play-2080 2080ms steps(32) infinite; }
+@keyframes play-2080 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-2080 { animation: play-m-2080 2080ms steps(32) infinite; }
+@keyframes play-m-2080 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
+.sprite-2200 { width: 200px; height: 200px; animation: play-2200 2200ms steps(32) infinite; }
+@keyframes play-2200 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-2200 { animation: play-m-2200 2200ms steps(32) infinite; }
+@keyframes play-m-2200 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
+.sprite-2240 { width: 200px; height: 200px; animation: play-2240 2240ms steps(32) infinite; }
+@keyframes play-2240 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-2240 { animation: play-m-2240 2240ms steps(32) infinite; }
+@keyframes play-m-2240 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 .sprite-2267 { width: 200px; height: 200px; animation: play-2267 2267ms steps(32) infinite; }
 @keyframes play-2267 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
 .sprite-m-2267 { animation: play-m-2267 2267ms steps(32) infinite; }
@@ -347,5 +363,9 @@ export default {
 @keyframes play-2400 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
 .sprite-m-2400 { animation: play-m-2400 2400ms steps(32) infinite; }
 @keyframes play-m-2400 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
+.sprite-2480 { width: 200px; height: 200px; animation: play-2480 2480ms steps(32) infinite; }
+@keyframes play-2480 { from { background-position: 0 0; } to { background-position: -6400px 0; } }
+.sprite-m-2480 { animation: play-m-2480 2480ms steps(32) infinite; }
+@keyframes play-m-2480 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 /* SPRITE-CSS-END */
 </style>

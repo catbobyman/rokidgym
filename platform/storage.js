@@ -11,6 +11,10 @@ export function savePlans(plans) { wx.setStorageSync('myPlans', plans); }
 export function loadMemory() { return wx.getStorageSync('memory') || null; }
 export function saveMemory(mem) { wx.setStorageSync('memory', mem); }
 
+// 个人资料：现在只有体重（算热量要）。没设过返回 null，规则层按 65 公斤算（rules/energy.js 的 DEFAULT_WEIGHT）
+export function loadProfile() { return wx.getStorageSync('profile') || null; }
+export function saveProfile(profile) { wx.setStorageSync('profile', profile); }
+
 // 训练记录：一张列表，新的在后（一条的形状见 rules/record.js）。没存过返回空列表
 // 存一条：同一个开练时刻的覆盖旧的（一次跟练会存好几次），只留最近 50 条，留几条由 rules/record.js 定
 export function loadRecords() { return wx.getStorageSync('records') || []; }

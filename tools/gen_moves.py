@@ -8,6 +8,7 @@ moves-final.json 是动作清单（7 类：胸、背、肩臂、腿、腹、全�
   cycleMs  动画一轮多长      unilateral 是不是单侧
   gear     要什么器械：dumbbell / barbell / machine；没有就是徒手
   jump     带不带跳跃
+  presetOnly  不进入 AI 排课候选；动作库和手动排课仍可用
 生成之前核对：带 sprite 的动作图都在、都是 32 帧单行 6400×200。核对不过直接报错，不生成。
 """
 import json, os, struct
@@ -63,6 +64,10 @@ for m in moves:
     else:
         fields.append("hasSprite: false")
     fields.append("gear: %s, jump: %s" % (q(m.get("gear")), "true" if m["jump"] else "false"))
+    if m.get("explicitSides"):
+        fields.append("explicitSides: true")
+    if m.get("presetOnly"):
+        fields.append("presetOnly: true")
     L.append("  %s: { %s }," % (q(m["slug"]), ", ".join(fields)))
 L.append("};")
 with open(os.path.join(root, "data", "moves.js"), "w", encoding="utf-8", newline="\n") as f:

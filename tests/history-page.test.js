@@ -47,7 +47,7 @@ global.getApp = () => app;
 
   // ---- 进一条：最上面是再练一次，下面是当时的动作 ----
   e = key('Enter'); page.onKeyUp(e);
-  console.assert(e.prevented && page.data.name === '全身入门' && page.data.tag === '训练记录' && page.data.context === '2 / 2 组 · 用时 01:15' && names(page) === '再练一次' && page.data.hasInfo === false && page.data.info.length === 0, '进一条记录（照原型只有一行，不列动作）: ' + page.data.context);
+  console.assert(e.prevented && page.data.name === '全身入门' && page.data.tag === '训练记录' && page.data.context === '2 / 2 组 · 用时 01:15 · 约 4 千卡' && names(page) === '再练一次' && page.data.hasInfo === false && page.data.info.length === 0, '进一条记录（照原型只有一行，不列动作）: ' + page.data.context);
   console.assert(page.data.rows[0].main === true && page.data.rows[0].sel === true && page.data.rows[0].hasBand === true && page.data.rows[0].bandColor === '#40FF5E' && page.data.rows[0].icon === '\uE3D0' && page.data.showHint === true, '选中在再练一次上（亮绿底的主操作，播放图标），提示照样显示');
   page.onKeyUp(key('Enter'));
   console.assert(global.wx.navigated.join() === '/pages/train/index' && app.globalData.plan.id === 'p2' && app.globalData.plan.blocks[0].sets === 2, '单击再练一次：带着记录里的方案去跟练页');
@@ -58,7 +58,7 @@ global.getApp = () => app;
 
   // ---- 手机：点哪行进哪行 ----
   page.tapRow(tap(1));
-  console.assert(page.data.name === '周日胸肩' && page.data.context === '1 / 2 组 · 用时 00:40', '点第二条进它的详情');
+  console.assert(page.data.name === '周日胸肩' && page.data.context === '1 / 2 组 · 用时 00:40 · 约 2 千卡', '点第二条进它的详情');
   page.tapRow(tap(0));
   console.assert(global.wx.navigated.length === 2 && app.globalData.plan.id === 'p1', '点再练一次');
 

@@ -5,7 +5,8 @@
 </script>
 
 <script setup>
-import { loadPlans } from '../../platform/storage.js';
+import { loadPlans, loadProfile, saveProfile } from '../../platform/storage.js';
+import { normalizeProfile, stepProfile } from '../../rules/energy.js';
 import { setCurrentDraft, setCurrentPlan, takeOpenPath } from '../../platform/appstate.js';
 import { menuAction, screenView } from '../../rules/menu.js';
 import { createHomeMenu } from '../../rules/home.js';
@@ -15,9 +16,10 @@ import { manualDraft } from '../../rules/plan-edit.js';
 const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index', history: '/pages/history/index' };
 
 // 首页是一个菜单，每一层都是「顶栏一行 + 大标题 + 几行」，一屏放得下，不用滚动（一屏 5 行，更长的开一个小窗）：
-//   今天练什么（开始跟练 / 方案与动作 / 训练记录）
+//   Rokidgym（开始跟练 / 方案与动作 / 个人资料（体重、训练记录））
 //   开始跟练 → 自拟方案 / 系统方案 / AI 排课 → 选一套 → 确认方案（开始这套训练 / 返回换方案，下面是每个动作的详情块）
 //   方案与动作 → 自拟方案（打开一套：开始跟练 / 编辑方案；最后一行「自己排」去排课页）/ 系统方案 / AI 排课 / 动作库
+//   个人资料 → 个人信息（体重 / 身高 / 性别 / 年龄，单击调）/ 训练记录
 //   两个来路里的自拟方案不一样（照 HTML 原型）：从「开始跟练」进来只列已有的方案；从「方案与动作」进来才有「自己排」。
 // 每一层显示什么、每一行进去是哪，全在 rules/home.js 里定；每一行多高、留白多少，在 rules/menu.js 的 screenView 里算。
 // 样子照 HTML 原型（2026-12-09 在 480 × 352 上量的）：顶栏小字；大标题；列表每行「图标 + 名字 + 右栏」，
@@ -27,7 +29,10 @@ const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', 
 export default {
   data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], info: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
 
-  onLoad() { this.menu = createHomeMenu(() => loadPlans()); },
+  onLoad() {
+    this.adjust = null;                                           // 个人资料里正在调的那一项 { field, value }（null = 没在调）
+    this.menu = createHomeMenu(() => loadPlans(), undefined, () => loadProfile(), () => this.adjust);
+  },
   onShow() {
     const pending = takeOpenPath();                        // 别的页面让首页直接打开某一层（AI 排课的结果加入自拟方案以后）
     if (pending) this.menu.open(pending);
@@ -42,6 +47,21 @@ export default {
 
   // 进入选中的那一行：去别的页面、进下一层、回上一层，或者什么也不发生
   enter() {
+    const menu = this.menu;
+    if (menu.level().fields) {                                        // 个人信息：单击一项 = 开始调 / 确认；性别单击直接换
+      const row = menu.row();
+      const cur = normalizeProfile(loadProfile());
+      if (this.adjust !== null) {                                     // 正在调：单击 = 确认
+        saveProfile(Object.assign({}, cur, { [this.adjust.field]: this.adjust.value }));
+        this.adjust = null;
+      } else if (row.id === 'sex') {                                  // 性别：单击直接男 / 女切换并存下
+        saveProfile(Object.assign({}, cur, { sex: cur.sex === 'female' ? 'male' : 'female' }));
+      } else {
+        this.adjust = { field: row.id, value: cur[row.id] };
+      }
+      this.refresh();
+      return;
+    }
     const res = this.menu.enter();
     if (res && res.go === 'back') { this.menu.back(); this.refresh(); return; }      // 「返回换方案」：回上一层，选中还原
     if (res && res.go) {                            // 方案行带着方案去跟练页；「编辑方案」带着方案去排课页；「AI 排课」去排课页，「动作库」去动作库页
@@ -54,6 +74,8 @@ export default {
   },
 
   tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
+  // 个人资料里正在调那一项：前后滑加减一档，单击确认存下来，双击取消
+  weigh(d) { this.adjust = { field: this.adjust.field, value: stepProfile(this.adjust.field, this.adjust.value, d) }; this.refresh(); },
   tapNext() { this.menu.page(1); this.refresh(); },
   tapPrev() { this.menu.page(-1); this.refresh(); },
 
@@ -63,6 +85,11 @@ export default {
     if (!act) return;                               // 不处理的键（第一层的双击）不拦，交给系统
     event.preventDefault();
     if (act === 'enter') { this.enter(); return; }
+    if (this.adjust !== null) {                                       // 正在调体重：前后滑加减、双击取消
+      if (act === 'back') { this.adjust = null; this.refresh(); return; }
+      this.weigh(act === 'next' ? 1 : -1);
+      return;
+    }
     if (act === 'back') menu.back();
     else menu.move(act === 'next' ? 1 : -1);
     this.refresh();

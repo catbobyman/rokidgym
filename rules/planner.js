@@ -26,6 +26,7 @@ function candidates(cond, moves, likes) {
   const { part, level } = cond;
   const skip = (cond.exclude || []).concat(cond.noLunge ? LUNGES : []);
   const take = (p, lv, note) => findMoves({ parts: [p], levels: [lv], gear: cond.gear ? undefined : false, noJump: cond.noJump, exclude: skip }, moves)   // 有器械 = 不限；没有 = 只要徒手的
+    .filter((slug) => !moves[slug].presetOnly)
     .map((slug) => ({ slug, note }));
   const levels = [level].concat(NEXT_LEVELS[level]);
   const other = (p, lv) => (part === '全身' ? `加入了${lv}动作` : `加入了${p}${lv}动作`);
@@ -82,7 +83,7 @@ export function makePlan(cond, moves = MOVES, likes = {}) {
     part: cond.part,
     level: cond.level,
     needsGear: picked.some((p) => moves[p.slug].gear),               // 选了「有器械」才可能出现要器械的动作
-    blocks: picked.reduce((all, p, i) => all.concat(blocksOf(p.slug, setsOf[i], workSec, restSec, moves)), []),   // 单侧的动作在这里拆成左右两段
+    blocks: picked.reduce((all, p, i) => all.concat(blocksOf(p.slug, setsOf[i], workSec, restSec, moves)), []),
   };
   plan.minutes = planMinutes(plan);
   plan.notes = [];

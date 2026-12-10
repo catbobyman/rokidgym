@@ -115,7 +115,8 @@ console.assert(names(noBell) === '俯卧撑×4、上斜俯卧撑×4、跪姿俯�
 // ---- 「膝盖不舒服」：不出跳跃和弓步类 ----
 console.assert(LUNGES.map((s) => MOVES[s].name).join('、') === '箭步蹲、弓步压腿', '弓步类按名字算（库里没有这个标签）: ' + LUNGES.map((s) => MOVES[s].name).join('、'));
 console.assert(LUNGES.indexOf('bulgarian-split-squat') < 0, '保加利亚分腿蹲不算弓步类（小陈定的）');
-console.assert(makePlan(cond(15, '腿', '中等')).blocks.some((b) => LUNGES.indexOf(b.slug) >= 0), '没说不舒服时，弓步类会出现（否则下面这条检查是空的）');
+const lunge = makePlan(cond(15, '腿', '中等')).blocks.filter((b) => b.slug === 'walking-lunge');
+console.assert(lunge.length === 1 && !lunge[0].side && lunge[0].sets === 5, 'AI 排课的箭步蹲沿用单段 5 组，新增镜像不改变原方案');
 for (const minutes of MINUTES) for (const part of PARTS) for (const level of levelsOf(part)) {
   const plan = makePlan(cond(minutes, part, level, { noJump: true, noLunge: true }));
   console.assert(plan.blocks.every((b) => !MOVES[b.slug].jump && LUNGES.indexOf(b.slug) < 0), `${minutes} 分钟 ${part} ${level}: 膝盖不舒服时不出现跳跃和弓步类`);
@@ -129,6 +130,13 @@ console.assert(names(kneeMid) === '相扑深蹲×5、臀桥×5、站姿提踵×4
 // ---- 不做的动作 ----
 console.assert(makePlan(cond(15, '腹', '入门', { exclude: ['crunches'] })).blocks.every((b) => b.slug !== 'crunches'), '点名不做的动作不出现');
 console.assert(makePlan(cond(15, '腹', '入门')).blocks.some((b) => b.slug === 'crunches'), '没点名时卷腹在（否则上面那条检查是空的）');
+const presetMoves = {
+  a: { name: '甲', part: '腿', level: '入门', gear: null, presetOnly: true },
+  b: { name: '乙', part: '腿', level: '入门', gear: null },
+};
+const withoutPreset = makePlan(cond(30, '腿', '入门'), presetMoves, { a: 9 });
+console.assert(withoutPreset.blocks.map((b) => b.slug).join() === 'b' && withoutPreset.minutes === 4,
+  '系统方案专用的动作即使有好感度、排不满也不进入 AI 排课；其他动作照常排');
 
 // ---- 方案自带的名字和时长 ----
 console.assert(chest.name === '胸20分钟' && chest.part === '胸' && chest.level === '中等' && chest.minutes === 20, '名字 = 部位加时长（留存时用），带着条件和时长');
