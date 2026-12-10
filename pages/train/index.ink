@@ -10,10 +10,12 @@ import { MOVES } from '../../data/moves.js';
 import { createSession, trainKey } from '../../rules/session.js';
 import { trainView } from '../../rules/train-view.js';
 import { speak, stop } from '../../platform/speech.js';
-import { currentPlan } from '../../platform/appstate.js';
+import { currentPlan, setCurrentPlan, currentDraft, setCurrentDraft } from '../../platform/appstate.js';
+import { manualDraft } from '../../rules/plan-edit.js';
 import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/storage.js';
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
+import { hear } from '../../platform/agent.js';
 
 const READY_SEC = 3;                               // 开练前先数这么多秒（屏幕正中只有数字）
 // 行上的 go 写的是页面名，地址只在这里写
@@ -37,15 +39,33 @@ export default {
     tag: '', nameSize: 23, nameH: 27, hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, blockGap: 10, prev: false, next: false },
 
   onLoad() {
-    this.plan = currentPlan() || defaultPlan();      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身有氧入门」
-    this.session = createSession(this.plan, { moves: MOVES, readySec: READY_SEC });
+    this.hidden = false;
+    this.begin(currentPlan() || defaultPlan());      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身有氧基础」
+    this.startTimer();
+  },
+
+  // 开练一套：从准备倒计时开始。进这一页时用，跟练中换一套时也用
+  begin(plan) {
+    this.plan = plan;
+    this.session = createSession(plan, { moves: MOVES, readySec: READY_SEC });
     this.at = Date.now();                                             // 开练时刻，也是这次训练记录的标识
     this.kept = '';                                                   // 上一次存下的记录是什么样，没变就不重复存
     this.doneSel = 0;                                                 // 练完那一屏选中的是第几行（0 完成，1 查看记录）
-    this.hidden = false;
     this.apply();
     this.say(this.session.start());
-    this.startTimer();
+  },
+
+  // 跟练中换一套（说了想换一套练，新排的那套在工作台上）：手上这一次到此为止，已经做的照样存进训练记录，然后就在这一页开练新的。
+  // 不退回上一页再进来：这一页可能就是最底下那一页，退不动；定时器也一直是同一个，接着用
+  swap() {
+    const draft = currentDraft();
+    if (!draft) return;
+    this.keep(true);
+    stop();                                                           // 上一套还没念完的口令不念了
+    setCurrentDraft(null);                                            // 工作台上那份已经拿去练了，不留着
+    const plan = manualDraft(draft);
+    setCurrentPlan(plan);
+    this.begin(plan);
   },
 
   // 定时器只启动一次，之后一直跑到页面卸载。2026-12-02 模拟器实测：这个写法倒计时正常。
@@ -100,6 +120,12 @@ export default {
 
   act(code) {
     const a = trainKey(this.session.state, code, this.doneSel);
+    this.perform(a);
+    return a;
+  },
+
+  // 做一个操作：'toggle' | 'skip' | 'back' | 'exit'。镜腿、手机点按、说话，最后都走到这里
+  perform(a) {
     if (a === 'skip') {                                               // 偏好记忆：训练中跳过一组，这个动作扣一分（跳过休息不算）
       const slug = skipSignal(this.session.snapshot());
       if (slug) saveMemory(bump(loadMemory(), slug, -1, Date.now()));
@@ -108,7 +134,16 @@ export default {
     else if (a === 'skip') this.skip();
     else if (a === 'back') this.back();
     else if (a === 'exit') this.exit();
-    return a;
+  },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。
+  // 控制这一次跟练的，做不做由 rules/commands.js 按会话现在的状态定，和镜腿是同一份规矩。
+  // 说了想换一套练的：新排的那套直接在这一页开练（swap）
+  onVoiceWakeup(event) {
+    hear(event, () => ({ page: 'train', session: this.session.state, plan: this.plan }), (e) => {
+      if (e.type === 'session') this.perform(e.action);
+      else if (e.type === 'goto' && e.page === 'train') this.swap();
+    });
   },
 
   // 手机：点那一排操作。点了做对应操作该做的事

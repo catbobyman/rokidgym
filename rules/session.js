@@ -26,6 +26,7 @@ export function trainKey(s, code, doneSel = 0) {
     return null;
   }
   if (s.phase === 'ready') return code === 'Backspace' ? 'exit' : null;
+  if (s.paused) return code === 'Enter' ? 'toggle' : null;       // 暂停中只认单击（继续）。休息里用手暂停不了，但说话可以（「等一下」），所以要放在休息那一条前面，不然暂停着的休息用手解不开
   if (s.phase === 'rest') return (code === 'Enter' || code === 'ArrowUp') ? 'skip' : code === 'ArrowDown' ? 'back' : code === 'Backspace' ? 'exit' : null;
   if (code === 'Enter') return 'toggle';
   if (s.paused) return null;

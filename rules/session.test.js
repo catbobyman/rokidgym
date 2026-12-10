@@ -51,6 +51,7 @@ console.assert(trainKey(W, 'ArrowUp') === 'skip' && trainKey(R, 'ArrowUp') === '
 console.assert(trainKey(W, 'ArrowDown') === 'back' && trainKey(R, 'ArrowDown') === 'back', '向后滑 = 倒退');
 console.assert(trainKey(W, 'Backspace') === 'exit' && trainKey(R, 'Backspace') === 'exit', '双击 = 退出');
 console.assert(trainKey({ phase: 'work', paused: true }, 'ArrowUp') === null && trainKey({ phase: 'work', paused: true }, 'ArrowDown') === null && trainKey({ phase: 'work', paused: true }, 'Backspace') === null, '暂停中只认单击，滑动和双击都不响应');
+console.assert(trainKey({ phase: 'rest', paused: true }, 'Enter') === 'toggle' && trainKey({ phase: 'rest', paused: true }, 'ArrowUp') === null, '休息里暂停着（说话暂停的）：单击 = 继续，不是结束休息');
 const D = { phase: 'done', done: true, paused: false };
 console.assert(trainKey(D, 'Enter') === 'exit' && trainKey(D, 'Enter', 1) === 'history', '练完：单击进选中的那行（完成 / 查看记录）');
 console.assert(trainKey(D, 'ArrowUp') === 'next' && trainKey(D, 'ArrowDown') === 'prev' && trainKey(D, 'Backspace') === 'exit', '练完：前后滑在两行之间换，双击 = 完成');

@@ -5,10 +5,11 @@
 </script>
 
 <script setup>
-import { currentDraft, setCurrentDraft } from '../../platform/appstate.js';
+import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
 import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
+import { hear } from '../../platform/agent.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { library: '/pages/library/index?pick=1' };
@@ -74,6 +75,21 @@ export default {
     if (this.menu.back()) this.refresh();
     else this.exit();
   },
+
+  // 开练手上这一套（说「开始」）。这一页上没有对应的行：用手开练是回首页「开始跟练」里选
+  start() {
+    setCurrentPlan(manualDraft(this.draft));
+    wx.navigateTo({ url: '/pages/train/index' });
+  },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。已经在工作台上了，新排的那份直接换上来，不用跳页；说开始就开练
+  onVoiceWakeup(event) {
+    hear(event, () => ({ page: 'plan' }), (e) => {
+      if (e.type !== 'goto') return;
+      if (e.page === 'train') this.start(); else { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); }
+    });
+  },
+  reload() { this.fromPicker = false; this.onLoad(); },            // 工作台上换了一套：从头来（选中回第一行，不在调数值）
   toEdit() { while (this.menu.back()); this.refresh(); },           // 回到「编辑方案」那一层
   exit() { setCurrentDraft(null); wx.navigateBack(); },
 

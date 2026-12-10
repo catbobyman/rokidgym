@@ -11,9 +11,10 @@ import { menuAction, screenView } from '../../rules/menu.js';
 import { createAiMenu } from '../../rules/ai-plan.js';
 import { defaults, likesOf, notePick } from '../../rules/memory.js';
 import { manualDraft, persist } from '../../rules/plan-edit.js';
+import { hear } from '../../platform/agent.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
-const PAGES = { train: '/pages/train/index' };
+const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
 
 // AI 排课页，一页三层，样子和首页是同一套（照 HTML 原型在 480 × 352 上量的尺寸；模板和样式以首页那份为母版，tmp 之外别各页自己改）：
 //   条件层：时长 / 部位 / 难度 / 器械 四行，最下面一行是主操作「排课」。一进来选中在第一行，不默认停在「排课」上。
@@ -45,6 +46,9 @@ export default {
     menu.select(menu.sel());                                        // 行变少时，把选中拉回范围内
     this.setData(screenView(menu.level(), menu.sel(), true));
   },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改
+  onVoiceWakeup(event) { hear(event, () => ({ page: 'ai-plan' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: PAGES[e.page] }); }); },
 
   // 进入选中的那一行：选了一个值（菜单自己会回到条件层）、进了下一层、去跟练页、加入自拟方案，或者什么也不发生
   enter() {

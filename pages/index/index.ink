@@ -11,6 +11,7 @@ import { setCurrentDraft, setCurrentPlan, takeOpenPath } from '../../platform/ap
 import { menuAction, screenView } from '../../rules/menu.js';
 import { createHomeMenu } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
+import { hear } from '../../platform/agent.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index', history: '/pages/history/index' };
@@ -78,6 +79,9 @@ export default {
   weigh(d) { this.adjust = { field: this.adjust.field, value: stepProfile(this.adjust.field, this.adjust.value, d) }; this.refresh(); },
   tapNext() { this.menu.page(1); this.refresh(); },
   tapPrev() { this.menu.page(-1); this.refresh(); },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。说了要练什么，排出来的方案放上工作台，去排课页看和改
+  onVoiceWakeup(event) { hear(event, () => ({ page: 'home' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: PAGES[e.page] }); }); },
 
   onKeyUp(event) {
     const menu = this.menu;

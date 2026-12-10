@@ -10,6 +10,7 @@ import { MOVES } from '../../data/moves.js';
 import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
+import { hear } from '../../platform/agent.js';
 
 // 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
 // 不用先进入分类；名称是一屏 5 行的列表，视图是一屏 3 × 2 张的图墙；最下面是数量和 上一页 / 下一页 / 完成。
@@ -35,6 +36,10 @@ export default {
     this.right = false;                                              // 详情里看的是不是另一边的示范
   },
   onShow() { this.draw(); },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改。
+  // 从排课页进来挑动作的时候不接：手上正改着一份草稿，这时换一份会把两页弄乱
+  onVoiceWakeup(event) { if (!this.picking) hear(event, () => ({ page: 'library' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: '/pages/plan/index' }); }); },
 
   inDetail() { return this.demo !== undefined; },
   count() { return pickerMoves(this.p, this.list).length; },
