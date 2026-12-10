@@ -1,5 +1,6 @@
 // 首页的规则：一个菜单，每一层都是「顶栏一行 + 大标题 + 几行」。每一层的字、图标、右栏、提示都照 HTML 原型。
 //   今天练什么 → 开始跟练 → 自拟方案 / 系统方案 / AI 排课 → 选一套 → 确认方案 → 开始这套训练（去跟练页）
+//     系统方案：顶上一排分类标签（全身 / 上肢 / 胸部 / 背部 / 下肢 / 核心 / 拉伸），下面只列当前这一类
 //   今天练什么 → 方案与动作 → 自拟方案（打开一套：开始跟练 / 编辑方案；或「自己排」去排课页）/ 系统方案 / AI 排课 / 动作库
 //   今天练什么 → 训练记录（去训练记录页）
 // 自拟方案有两个来路（照 HTML 原型，小陈 2026-12-08 又强调「完全按原型」）：从「开始跟练」进来只列已有的方案，没有别的入口；
@@ -11,6 +12,7 @@ import { mmss, planRows, planSeconds, planSummary } from './plan-edit.js';
 import { normalizeProfile, DEFAULT_PROFILE, FIELDS } from './energy.js';
 import { builtInPlans } from './builtin-plans.js';
 import { createMenu } from './menu.js';
+import { chip } from './library.js';
 
 // 第一层：大标题就是产品名（小陈 2026-12-09：不要「今天练什么」和下面那行说明，只展示 Rokidgym）。
 // 第三行是个人资料（小陈 2026-12-09 晚定的：训练记录收进个人资料里，不再单独占首页一行）。
@@ -20,11 +22,16 @@ const HOME = { home: true, big: true, tag: '训练 / 今天', title: 'Rokidgym',
   { id: 'profile', icon: 'pencil-simple', name: '个人资料', next: ['profile'] },
 ] };
 
-// path 是一路选中的行的 id：[] 是第一层，['start', 'presets', 'course-aerobic-入门'] 是「全身有氧入门」的确认方案那一层。
+// 系统方案顶上是一排分类标签，下面只列当前这一类（小陈 2026-12-10：要分类导航，不是 21 套排成一整列）。
+// 标签的顺序和字在这里定：前一个是方案上的部位，后一个是标签上的字。
+const PRESET_TABS = [['全身', '全身'], ['肩臂', '上肢'], ['胸', '胸部'], ['背', '背部'], ['腿', '下肢'], ['腹', '核心'], ['拉伸', '拉伸']];
+
+// path 是一路选中的行的 id：[] 是第一层，['start', 'presets', 'course-aerobic-base'] 是「全身有氧基础」的确认方案那一层。
 // 返回 { tag, title, context, hint, rows, info }。一行是两种之一：next 进下一层；go 去别的页面（带方案的方案行去跟练页 train，
 // 「返回换方案」的 go 是 back = 回上一层）。path 对不上的（比如那套方案已经删了）回到它上面那一层。
 // adjust：个人资料里正在调的那一项 { field, value }（null = 没在调）。调的时候那一行右栏写「‹ 66 公斤 ›」，提示也跟着换
-export function menuLevel(path, mine = [], presets = builtInPlans(), profile = null, adjust = null) {
+// view：菜单的状态，系统方案用来看焦点在行上还是在分类标签上（zone）、在第几个分类（tab）、亮框在第几个标签（nav）
+export function menuLevel(path, mine = [], presets = builtInPlans(), profile = null, adjust = null, view = { zone: 'rows', tab: 0, nav: 0 }) {
   const prof = normalizeProfile(profile);
   const label = { weight: '体重', height: '身高', age: '年龄', sex: '性别' };
   const unit = { weight: '公斤', height: '厘米', age: '岁', sex: '' };
@@ -37,10 +44,20 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
     if (!picking) rows.push({ ...goPage('manual', 'pencil-simple', '自己排', 'plan'), value: '新建方案' });
     return { tag: picking ? '跟练 / 选方案' : '训练 / 方案', title: '自拟方案', hint: '单击打开 · 双击返回', rows };
   };
-  const presetsList = () => ({ tag: 'Rokidgym', title: '系统方案', context: `${presets.length} 套训练方案`, rows: presets.map((p) => folder(p.id, 'barbell', p.name, [a, 'presets'], mmss(planSeconds(p)) + (p.needsGear ? ' · 器械' : ''))) });
+  // 系统方案：顶上一排分类标签，下面只列当前这一类。标签的样子和动作库的小标签一样：当前分类亮字加粗，焦点在它上面时外面一圈亮框
+  const presetsList = () => {
+    const tabs = PRESET_TABS.filter(([part]) => presets.some((p) => p.part === part));
+    if (!tabs.length) return { tag: 'Rokidgym', title: '系统方案', context: '暂无方案', rows: [] };
+    const at = Math.max(0, Math.min(view.tab || 0, tabs.length - 1));
+    const shown = presets.filter((p) => p.part === tabs[at][0]);
+    return { tag: 'Rokidgym', title: '系统方案', context: `${tabs[at][1]} · ${shown.length} 套方案`,
+      hint: view.zone === 'tabs' ? '前后滑换分类 · 单击确认' : '前后滑选方案 · 滑到头选分类 · 单击确认',
+      tabs: tabs.map(([part, text], i) => chip(text, i, i === at, view.zone === 'tabs' && view.nav === i)),
+      rows: shown.map((p) => folder(p.id, 'barbell', p.name, [a, 'presets'], mmss(planSeconds(p)) + (p.needsGear ? ' · 器械' : ''))) };
+  };
   // 确认方案：开始这套训练在最上面，返回换方案在它下面；每个动作是下面的详情块
   const confirm = (plan) => ({ tag: '跟练 / 确认方案', title: plan.name, context: planSummary(plan), ...(plan.equipment ? { hint: `需准备：${plan.equipment}` } : {}), rows: [
-    { id: 'begin', icon: 'play', name: '开始这套训练', main: true, go: 'train', plan }, { id: 'back', icon: 'arrow-left', name: '返回换方案', go: 'back' } ], info: planRows(plan) });
+    { id: 'begin', icon: 'play', name: '开始这套训练', main: true, go: 'train', plan }, { id: 'back', icon: 'arrow-left', name: '返回换方案', go: 'back' } ], info: planRows(plan), expandInfo: true });
   const preset = presets.filter((p) => p.id === c)[0];
   const plan = mine.filter((p) => p.id === c)[0];
 
@@ -50,7 +67,7 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
     if (c === undefined || !plan) return mineList(a === 'start');
     if (a === 'start' || d === 'run') return confirm(plan);            // 从「开始跟练」选了一套，或者从方案详情点了「开始跟练」：先确认
     return { tag: '自拟方案', title: plan.name, context: planSummary(plan), hint: '双击返回自拟方案', rows: [
-      { ...folder('run', 'play', '开始跟练', [a, 'personal', c]), main: true }, { id: 'edit', icon: 'pencil-simple', name: '编辑方案', go: 'plan', plan } ], info: planRows(plan) };
+      { ...folder('run', 'play', '开始跟练', [a, 'personal', c]), main: true }, { id: 'edit', icon: 'pencil-simple', name: '编辑方案', go: 'plan', plan } ], info: planRows(plan), expandInfo: true };
   }
   if (a === undefined) return HOME;
   if (a === 'start') return { tag: '跟练 / 选方案', title: '选择训练方案', rows: [
@@ -69,4 +86,4 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
 }
 
 // 首页的菜单。自己排的方案每次问一遍（存完新的回来能看到）
-export const createHomeMenu = (getMine, getPresets, getProfile, getAdjust) => createMenu((path) => menuLevel(path, getMine(), getPresets && getPresets(), getProfile && getProfile(), getAdjust ? getAdjust() : null));
+export const createHomeMenu = (getMine, getPresets, getProfile, getAdjust) => createMenu((path, view) => menuLevel(path, getMine(), getPresets && getPresets(), getProfile && getProfile(), getAdjust ? getAdjust() : null, view));

@@ -79,19 +79,17 @@ const list = catalog(fakeMoves);
 console.assert(list.map((m) => m.id).join() === 's3,s1,s6,s4,s2,s2:r', '浏览顺序没变：按类别、按档位，单侧的右边跟在左边后面，没动画的不算: ' + list.map((m) => m.id).join());
 
 // ---- ③ 选动作 ----
-console.assert(pickerNavigation().join() === 'name,grid,全部,胸,背,肩臂,腿,腹,全身,拉伸,done', '顶部导航：两种看法、各个类别、完成');
+console.assert(pickerNavigation().join() === 'name,grid,全部,胸,背,肩臂,腿,腹,全身,拉伸,prev,next,done', '导航：两种看法、各个类别、翻页、完成');
 const p = createPickerState();
 console.assert(p.mode === 'name' && p.part === '全部' && p.focus === 0 && p.zone === 'moves', '一开始：名称看法、全部、焦点在第一个动作上');
 console.assert(pickerMoves(p, list).map((m) => m.id).join() === 's3,s1,s6,s4,s2', '「全部」= 每个动作一次（单侧的右边不单列）');
 let r = pickerKey(p, 5, 'Enter');
 console.assert(r.move === 0 && p.focus === 0, '单击 = 看选中那个动作的详情: ' + JSON.stringify(r));
 console.assert(pickerKey(p, 5, 'ArrowUp') === 'moved' && p.focus === 1 && pickerKey(p, 5, 'ArrowDown') === 'moved' && p.focus === 0, '前后滑移动选中');
-console.assert(pickerKey(p, 5, 'ArrowDown') === 'moved' && p.zone === 'nav' && p.nav === 0, '第一个动作再向后滑：焦点去导航的「名称」');
-console.assert(pickerKey(p, 5, 'ArrowUp') === 'moved' && p.nav === 1, '导航里向前滑到「视图」');
+console.assert(pickerKey(p, 5, 'ArrowDown') === 'moved' && p.zone === 'nav' && pickerNavigation()[p.nav] === '拉伸', '第一个动作往回滑：紧接上一排的最后一个分类');
+console.assert(pickerKey(p, 5, 'ArrowUp') === 'moved' && p.zone === 'moves' && p.focus === 0, '反向滑回到第一个动作');
+p.zone = 'nav'; p.nav = 1;
 console.assert(pickerKey(p, 5, 'Enter') === 'moved' && p.mode === 'grid' && p.zone === 'moves', '单击「视图」：换成图墙，焦点回到动作上');
-console.assert(pickerKey(p, 5, 'ArrowDown') === 'moved' && p.zone === 'nav' && p.nav === 1, '图墙里第一个再向后滑：焦点去导航的「视图」');
-for (let i = 0; i < 9; i++) pickerKey(p, 5, 'ArrowUp');
-console.assert(p.nav === pickerNavigation().length - 1 && pickerKey(p, 5, 'Enter') === 'done', '导航里一路滑到「完成」，单击 = 选完了');
 p.zone = 'moves'; p.focus = 4;
 console.assert(pickerKey(p, 5, 'ArrowUp') === 'moved' && p.zone === 'nav' && p.nav === pickerNavigation().length - 1, '最后一个动作再向前滑：焦点直接去「完成」');
 console.assert(pickerKey(p, 5, 'Backspace') === 'back' && pickerKey(p, 5, 'KeyX') === null, '双击 = 离开；别的键不认识');

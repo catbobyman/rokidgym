@@ -8,7 +8,7 @@
 import { loadPlans, loadProfile, saveProfile } from '../../platform/storage.js';
 import { normalizeProfile, stepProfile } from '../../rules/energy.js';
 import { setCurrentDraft, setCurrentPlan, takeOpenPath } from '../../platform/appstate.js';
-import { menuAction, screenView } from '../../rules/menu.js';
+import { menuAction } from '../../rules/menu.js';
 import { createHomeMenu } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
 import { hear } from '../../platform/agent.js';
@@ -19,6 +19,7 @@ const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', 
 // 首页是一个菜单，每一层都是「顶栏一行 + 大标题 + 几行」，一屏放得下，不用滚动（一屏 5 行，更长的开一个小窗）：
 //   Rokidgym（开始跟练 / 方案与动作 / 个人资料（体重、训练记录））
 //   开始跟练 → 自拟方案 / 系统方案 / AI 排课 → 选一套 → 确认方案（开始这套训练 / 返回换方案，下面是每个动作的详情块）
+//     系统方案：顶上一排分类标签，下面只列当前这一类（2026-12-10 小陈定的：要分类导航，不是一整列）
 //   方案与动作 → 自拟方案（打开一套：开始跟练 / 编辑方案；最后一行「自己排」去排课页）/ 系统方案 / AI 排课 / 动作库
 //   个人资料 → 个人信息（体重 / 身高 / 性别 / 年龄，单击调）/ 训练记录
 //   两个来路里的自拟方案不一样（照 HTML 原型）：从「开始跟练」进来只列已有的方案；从「方案与动作」进来才有「自己排」。
@@ -26,9 +27,10 @@ const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', 
 // 样子照 HTML 原型（2026-12-09 在 480 × 352 上量的）：顶栏小字；大标题；列表每行「图标 + 名字 + 右栏」，
 // 选中的行左边一根亮竖条、整行墨绿底、字变亮；主操作平时墨绿底亮字，选中时亮绿底深字；首页的「开始跟练」透明底、更大。
 // 眼镜：向前滑下一行、向后滑上一行、单击进入、双击回上一层；第一层双击不拦，就是退出智能体。
+//   带分类标签的那一层，在三套之间滑，滑到头再滑焦点去顶部的标签上：前后滑换分类，单击切过去（和动作库选动作一样）。
 // 手机：点哪行进哪行；右上角的 ‹ › 翻一屏（和别的列表页一样）。
 export default {
-  data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], info: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
+  data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], info: [], tabs: [], hasTabs: false, gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
 
   onLoad() {
     this.adjust = null;                                           // 个人资料里正在调的那一项 { field, value }（null = 没在调）
@@ -42,8 +44,8 @@ export default {
 
   refresh() {
     const menu = this.menu;
-    menu.select(menu.sel());                        // 行变少时，把选中拉回范围内
-    this.setData(screenView(menu.level(), menu.sel(), true));
+    if (menu.zone() === 'rows') menu.select(menu.sel());          // 行变少时，把选中拉回范围内（焦点在分类标签上时不动它）
+    this.setData(menu.draw());
   },
 
   // 进入选中的那一行：去别的页面、进下一层、回上一层，或者什么也不发生
@@ -79,6 +81,8 @@ export default {
   weigh(d) { this.adjust = { field: this.adjust.field, value: stepProfile(this.adjust.field, this.adjust.value, d) }; this.refresh(); },
   tapNext() { this.menu.page(1); this.refresh(); },
   tapPrev() { this.menu.page(-1); this.refresh(); },
+  tapTab(e) { this.menu.pickTab(Number(e.currentTarget.dataset.i)); this.refresh(); },      // 手机点顶部的分类标签
+  tapMore() { this.menu.more(); this.refresh(); },
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。说了要练什么，排出来的方案放上工作台，去排课页看和改
   onVoiceWakeup(event) { hear(event, () => ({ page: 'home' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: PAGES[e.page] }); }); },
@@ -122,6 +126,16 @@ export default {
     </view>
 
     <view class="gap" style="height: {{blockGap}}px"></view>
+
+    <!-- 顶部的分类标签（系统方案）：点一个只看这一类；眼镜滑到头再滑，焦点来到这里 -->
+    <view class="chips" ink:if="{{hasTabs}}">
+      <view class="chipbox" ink:for="{{tabs}}" ink:key="i" data-i="{{item.i}}" bindtap="tapTab">
+        <view class="ring" style="border-color: {{item.ring}}">
+          <text class="chip" style="color: {{item.color}}; background-color: {{item.bg}}; border: 1px solid {{item.edge}}; font-weight: {{item.fw}}; opacity: {{item.opacity}}">{{item.text}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="gap" style="height: {{blockGap}}px" ink:if="{{hasTabs}}"></view>
     <view class="gap" style="height: {{gapB}}px"></view>
 <!--BODY-->
     <view class="list">
@@ -142,13 +156,18 @@ export default {
       </view>
     </view>
 
-    <!-- 详情块：这一层下面的每个动作，只给人看、不能选中（小陈 2026-12-08：字要小，是详情，别抢上面选项的注意力） -->
+    <!-- 动作明细只读，只有超出一屏的展开入口可选。 -->
 <!--INFO-->
     <view class="gap" style="height: {{blockGap}}px" ink:if="{{hasInfo}}"></view>
     <view class="gap" style="height: 4px" ink:if="{{hasInfo}}"></view>
     <view class="info" ink:if="{{hasInfo}}">
       <view ink:for="{{info}}" ink:key="i" class="fact">
-        <view class="fact-row">
+        <view class="fact-row" ink:if="{{item.more}}" bindtap="tapMore">
+          <view class="more-band" ink:if="{{moreHot}}"></view>
+          <text class="fact-open">{{item.text}}</text>
+          <text class="fact-open">查看明细 ›</text>
+        </view>
+        <view class="fact-row" ink:else>
           <text class="fact-t">{{item.text}}</text>
           <text class="fact-m">{{item.meta}}</text>
         </view>
@@ -183,6 +202,11 @@ export default {
 .hero { display: flex; flex-direction: column; align-items: flex-start; width: 100%; flex-shrink: 0; }
 .name { display: block; width: 100%; font-weight: bold; color: #40FF5E; }
 .context { display: block; width: 100%; font-size: 13px; line-height: 20px; color: #8FC397; }
+/* 顶部的分类标签，和动作库的小标签同一种：当前分类亮字加粗、墨绿底；焦点在它上面时外面一圈亮框。标签外面留着 2 像素给亮框，这一行算 30 高 */
+.chips { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 30px; flex-shrink: 0; }
+.chipbox { flex-shrink: 0; padding: 2px; }
+.ring { display: flex; flex-direction: row; align-items: center; padding: 1px; border: 1px solid #000; border-radius: 6px; }
+.chip { display: block; padding: 3px 7px; font-size: 12px; line-height: 18px; border-radius: 4px; text-align: center; }
 .list { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
 .cell { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
 /* 一行：左边 2（选中的亮竖条）+ 留白 7 + 图标 22 + 间隔 9 + 名字 + 右栏 + 留白 7 = 442，正好是去掉左右留白的宽度 */
@@ -199,7 +223,9 @@ export default {
 /* 详情块（选项下面只给人看的每个动作）：一行名字 + 右栏，下面一根细线 */
 .info { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
 .fact { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
-.fact-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.fact-row { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.more-band { position: absolute; left: 0; top: 0; width: 100%; height: 28px; background-color: #112514; }
+.fact-open { display: block; font-size: 13px; line-height: 28px; color: #40FF5E; }
 .fact-t, .fact-m { display: block; font-size: 13px; line-height: 28px; color: #8FC397; flex-shrink: 0; }
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }

@@ -106,31 +106,25 @@ global.getApp = () => app;
   console.assert(draft.blocks.length === 1 && draft.blocks[0].slug === 'machine-chest-press' && texts(pick) === '移出方案,返回动作列表' && metas(pick) === '已选,', '单击加入方案：草稿多了这个动作，那一行变成移出方案');
   e = key('Backspace'); pick.onKeyUp(e);
   console.assert(e.prevented && pick.data.detailCls === 'detail hidden' && pick.data.pickerCls === 'picker' && metas(pick).indexOf('已选 · 入门 · 器械') === 0 && pick.data.count === '全部 102 个 · 已选 1 个', '双击回列表：这一行写着已选，顶栏清掉');
-  // 前后滑：翻到第二屏；第一个再向后滑，焦点去导航
-  for (let i = 0; i < 5; i++) pick.onKeyUp(key('ArrowUp'));
-  console.assert(sel(pick) === '墙壁俯卧撑' && texts(pick) === '墙壁俯卧撑,上斜推胸,绳索夹胸,杠铃卧推,哑铃卧推' && pick.data.pagePrev.dim === false, '向前滑 5 次到第二屏的第一个');
-  for (let i = 0; i < 5; i++) pick.onKeyUp(key('ArrowDown'));
-  pick.onKeyUp(key('ArrowDown'));
-  console.assert(pick.data.tabs[0].hot === true && pick.data.tabs[0].on === true && pick.data.tabs[1].hot === false, '第一个动作再向后滑：焦点去导航的「名称」（亮底）');
-  pick.onKeyUp(key('ArrowUp'));
-  console.assert(pick.data.tabs[1].hot === true && pick.data.tabs[1].on === false, '导航里向前滑到「视图」');
+  // 镜腿按画面顺序走；反向原路返回，灰掉的翻页键跳过。
+  const focus = () => [...pick.data.tabs, ...pick.data.filters, pick.data.pagePrev, pick.data.pageNext, pick.data.done].find((t) => t.hot)?.text || sel(pick) || Array.from({ length: 6 }, (_, i) => pick.data[`c${i + 1}`]).find((c) => c.sel)?.name;
+  const slide = (code, expected) => { for (const name of expected) { pick.onKeyUp(key(code)); assert.equal(focus(), name); } };
+  slide('ArrowDown', ['拉伸', '全身', '腹', '腿', '肩臂', '背', '胸', '全部', '视图']);
   pick.onKeyUp(key('Enter'));
-  console.assert(pick.data.gridCls === 'grid' && pick.data.plistCls === 'plist hidden' && pick.data.tabs[1].on === true && pick.data.tabs[1].hot === false && pick.data.c1.name === '坐姿推胸' && pick.data.c1.sel === true && pick.data.c1.chosen === true && pick.data.c6.name === '墙壁俯卧撑', '单击「视图」：换成 3 × 2 的图墙，焦点回到第一张卡片，已选的带标记');
-  console.assert(pick.data.c1.thumb === url('kf-seated-chest-press') + '; background-size: 2304px 72px; background-position: 0 0' && pick.data.c2.thumb.indexOf('/assets/kf-machine-chest-fly.png') > 0, '卡片里的缩略图（雪碧图第一帧，整张缩小到 72 高）');
-  for (let i = 0; i < 6; i++) pick.onKeyUp(key('ArrowUp'));
-  console.assert(pick.data.c1.name === '上斜推胸' && pick.data.c1.sel === true && pick.data.c1.i === 6 && pick.data.c2.name === '绳索夹胸', '图墙里向前滑到第 7 个：翻到第二屏');
-  for (let i = 0; i < done.length - 7; i++) pick.onKeyUp(key('ArrowUp'));
-  console.assert(pick.data.pageNext.dim === true && pick.data.c6.name === '双手过头合十' && pick.data.c6.sel === true, '全库的最后一屏有 6 个动作，最后一个是双手过头合十');
-  pick.onKeyUp(key('ArrowUp'));
-  console.assert(pick.data.done.hot === true, '滑到最后一个再向前滑：焦点去「完成」');
-  pick.onKeyUp(key('ArrowDown'));
-  console.assert(pick.data.done.hot === false && pick.data.filters[7].hot === true && pick.data.c6.name === '双手过头合十', '再向后滑：导航里走到「拉伸」，图墙仍停在最后一屏');
-  // 筛类别：导航里走到「腿」
-  pick.onKeyUp(key('ArrowUp'));                       // 焦点去「完成」
-  for (let i = 0; i < 4; i++) pick.onKeyUp(key('ArrowDown'));   // 完成 → 拉伸 → 全身 → 腹 → 腿
-  console.assert(pick.data.filters[4].hot === true, '导航里走到「腿」');
+  assert.equal(focus(), '坐姿推胸');
+  assert.equal(pick.data.gridCls, 'grid');
+  assert.equal(pick.data.c1.chosen, true);
+  assert.equal(pick.data.c1.thumb, url('kf-seated-chest-press') + '; background-size: 2304px 72px; background-position: 0 0');
+  slide('ArrowUp', ['坐姿夹胸', '俯卧撑', '上斜俯卧撑', '跪姿俯卧撑', '墙壁俯卧撑', '下一页', '完成']);
+  slide('ArrowDown', ['下一页', '墙壁俯卧撑']);
+  slide('ArrowUp', ['下一页']);
   pick.onKeyUp(key('Enter'));
-  console.assert(pick.data.filters[4].on === true && pick.data.count === '腿 18 个 · 已选 1 个' && pick.data.c1.name === '高脚杯深蹲' && pick.data.c1.sel === true && pick.data.c6.name === '站姿提踵', '单击「腿」：只剩腿的 18 个动作，焦点回到第一个');
+  assert.equal(focus(), '上斜推胸');
+  assert.equal(pick.data.c1.i, 6);
+  slide('ArrowDown', ['拉伸', '全身', '腹', '腿']);
+  pick.onKeyUp(key('Enter'));
+  assert.equal(pick.data.count, '腿 18 个 · 已选 1 个');
+  assert.equal(focus(), '高脚杯深蹲');
   // 手机：点卡片进详情、点「完成」回排课页
   pick.tapCard({ currentTarget: { dataset: { n: '2' } } });
   console.assert(pick.data.name === '腿举' && texts(pick) === '加入方案,返回动作列表', '点第二张卡片进腿举的详情');

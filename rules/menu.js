@@ -1,6 +1,7 @@
 // 通用菜单机制：所有列表页共用（首页、训练记录、排课页、动作库、AI 排课）。不碰界面和平台。
 // 一个菜单是若干层，path 是一路选中的行的 id：[] 是第一层，['start', 'presets'] 是「开始跟练 → 系统方案」那一层。
-// 一层是 { tag 顶栏, title 大标题, context 说明, hint 提示, rows, info 详情块, window（一屏几行，不写是 5）}。
+// 一层是 { tag 顶栏, title 大标题, context 说明, hint 提示, rows, info 详情块, window（一屏几行，不写是 5），
+//       tabs 顶部的分类标签（系统方案用；一行 = text 字、i 序号，其余是颜色和开关，样子和动作库的小标签一样）}。
 // 外观上还能写：big（首页的大标题）、home（首页：第一行主操作是透明底的「开始跟练」）、rowH / mainH（行高）、metaW（右栏多宽）、
 // bodyH / belowH（标题和列表之间、列表和底栏之间另有内容时它的高度，比如示范小人、手机的加减按钮）。
 // 一行是 { id, icon 图标名, name, value 右栏, main 主操作 } 加上三种去处里的至多一种：
@@ -9,6 +10,7 @@
 //   go     交给页面去做的事：去别的页面（可以带着一套方案 plan）、回上一层（back）、存、应用……
 // 都没有 = 点了没反应的行（占位，或者只给人看的行）。
 // 镜腿：前后滑移动选中，单击进入，双击回上一层（选中还原成进来时那一行）。第一层的双击不处理，交给系统。
+// 带分类标签的层（层上写了 tabs）不绕回：滑到头再滑，焦点去顶部的标签上；标签上前后滑换分类（亮框跟着走），单击切过去，焦点回到第一行。
 import { dirOf } from './input.js';
 import { iconOf } from '../data/icons.js';
 
@@ -32,24 +34,60 @@ export function moveSel(sel, d, n) {
 }
 
 // 菜单的当前状态：走到哪一层、选中第几行。页面只持有它、调它的方法。
-// levelOf(path) 给出某一层显示什么；onPick(value) 是在值层里选了一个值之后页面要做的事
+// levelOf(path, view) 给出某一层显示什么；view 就是菜单自己的状态，带分类标签的层要知道焦点在行上还是在标签上、亮框在第几个。
+// onPick(value) 是在值层里选了一个值之后页面要做的事
 export function createMenu(levelOf, onPick) {
-  const m = { path: [], sel: 0 };
-  const level = () => levelOf(m.path);
+  // tab：带分类标签的层现在在第几个分类；zone：焦点在行上（rows）还是在分类标签上（tabs）；nav：焦点在标签上时亮框在第几个
+  const m = { path: [], sel: 0, tab: 0, zone: 'rows', nav: 0, infoPage: null };
+  const level = () => levelOf(m.path, m);
+  const tabs = () => level().tabs || [];                 // 这一层有分类标签时，滑到头再滑焦点才去标签上
+  const toRows = () => { m.zone = 'rows'; m.infoPage = null; };
+  const summary = () => screenView(level(), m.zone === 'rows' ? m.sel : -1, true);
+  const draw = () => {
+    if (m.infoPage === null) {
+      const view = summary(), moreHot = m.zone === 'more';
+      return { ...view, moreHot, hint: moreHot ? '单击查看动作明细' : view.hint };
+    }
+    return screenView({ ...level(), context: '动作明细', expandInfo: false, infoPage: m.infoPage,
+      rows: [{ id: 'close-info', name: '返回方案', icon: 'arrow-left' }], hint: '前后滑翻页 · 双击返回' }, 0, true);
+  };
+  const more = () => { if (m.infoPage === null && summary().hasMore) m.infoPage = 0; };
+  const infoStep = (d) => { if (draw()[d > 0 ? 'next' : 'prev']) m.infoPage += d; };
   return {
     level,
+    draw,
+    more,
     path: () => m.path,
     sel: () => m.sel,
+    zone: () => m.zone,
+    tab: () => m.tab,
     row: () => level().rows[m.sel],
-    select(i) { m.sel = moveSel(0, i, level().rows.length); },                  // 越界就绕回范围内
-    move(d) { m.sel = moveSel(m.sel, d, level().rows.length); },
-    // 手机翻一屏：选中跳过一屏的行数，到头就停。手机没有滑动，列表比一屏长时靠它翻页（眼镜用滑动就行）
-    page(d) { const n = level().rows.length; m.sel = moveSel(0, Math.min(n - 1, Math.max(0, m.sel + d * windowSize(level()))), n); },
-    // 进入选中的那一行。返回 'down'（进了一层）、'picked'（在值层选了一个值，已经回到上一层）、
+    select(i) { if (m.infoPage !== null) return; toRows(); m.sel = moveSel(0, i, level().rows.length); },                  // 越界就绕回范围内
+    // 前后滑移动选中，到头绕回另一头。带分类标签的层不绕：滑到头再滑，焦点去顶部的分类标签上（亮框从当前分类开始）
+    move(d) {
+      if (m.zone === 'tabs') { m.nav = moveSel(m.nav, d, tabs().length); return; }
+      if (m.infoPage !== null) { infoStep(d); return; }
+      const current = level(), n = current.rows.length;
+      if (tabs().length && ((d > 0 && m.sel >= n - 1) || (d < 0 && m.sel <= 0))) { m.zone = 'tabs'; m.nav = m.tab; return; }
+      if (current.expandInfo && summary().hasMore) {
+        if (m.zone === 'more') { toRows(); m.sel = d > 0 ? 0 : n - 1; return; }
+        if ((d > 0 && m.sel === n - 1) || (d < 0 && m.sel === 0)) { m.zone = 'more'; return; }
+      }
+      m.sel = moveSel(m.sel, d, n);
+    },
+    // 手机翻一屏：选中跳过一屏的行数，到头就停。展开明细时两种输入都翻明细页。
+    page(d) {
+      if (m.infoPage !== null) { infoStep(d); return; }
+      const n = level().rows.length; toRows(); m.sel = moveSel(0, Math.min(n - 1, Math.max(0, m.sel + d * windowSize(level()))), n);
+    },
+    // 进入选中的那一行。返回 'down'（进了一层）、'picked'（在值层选了一个值，已经回到上一层）、'tab'（在分类标签上单击：切了分类）、
     // 这一行本身（有 pick 而 onPick 没给，或者有 go：go 说去做什么，plan / rhythm 等是带给页面的东西）、null（这一行点了没反应）
     enter() {
+      if (m.infoPage !== null) { m.infoPage = null; return; }
+      if (m.zone === 'more') { more(); return; }
+      if (m.zone === 'tabs') { m.tab = m.nav; toRows(); m.sel = 0; return 'tab'; }      // 焦点在分类标签上：单击 = 切到亮框所在的分类，选中从第一行开始
       const row = level().rows[m.sel];
-      if (row && row.next) { m.path = row.next.slice(); m.sel = 0; return 'down'; }              // 进了下一层：选中从第一行开始
+      if (row && row.next) { m.path = row.next.slice(); m.sel = 0; toRows(); return 'down'; }              // 进了下一层：选中从第一行开始
       if (row && row.pick) {
         if (!onPick) return { ...row };
         onPick(row.pick);
@@ -58,13 +96,17 @@ export function createMenu(levelOf, onPick) {
       }
       return row && row.go ? { ...row, plan: row.plan || null } : null;
     },
+    // 手机点顶部的分类标签：直接切到那一个分类，选中从第一行开始
+    pickTab(i) { if (!tabs().length) return; m.tab = moveSel(0, i, tabs().length); toRows(); m.sel = 0; },
     // 直接走到某一层（比如 AI 排课的结果加入自拟方案以后，回首页直接打开自拟方案那一层），选中从第一行开始
-    open(path) { m.path = path.slice(); m.sel = 0; },
+    open(path) { m.path = path.slice(); m.sel = 0; toRows(); },
     // 回上一层，选中还原成进来时选的那一行。第一层没有上一层，返回 false
     back() {
+      if (m.infoPage !== null) { m.infoPage = null; return true; }
       if (!m.path.length) return false;
       const id = m.path.pop();
       m.sel = Math.max(0, level().rows.findIndex((r) => r.id === id));
+      toRows();
       return true;
     },
   };
@@ -81,6 +123,7 @@ const PX = {
   metaW: 92,                            // 右栏最宽 13ch；更长的说明在这里面折成两行，行跟着变高
   twoLine: 44, hot: 37,                 // 右栏折成两行的行；正在调数值的那一行（右栏的数字 19 号）
   fact: 29, factPad: 8,                 // 详情块一行（4 + 20 + 4 + 细线 1）；详情块上下的留白
+  chips: 30,                            // 顶部的分类标签一行（标签外面留着 2 像素给焦点的亮框，和动作库的小标签一样）
   textW: 395,                           // 一行里去掉 左竖条 2 + 左留白 7 + 图标 22 + 间隔 9 + 右留白 7 以后，留给「名字 + 右栏」的宽度
 };
 export const COLOR = { dim: '#8FC397', signal: '#40FF5E', dark: '#002008', focus: '#112514', main: '#0E2811' };   // 没选中的行、选中的行和主操作、亮底上的字、选中行的底、主操作的底
@@ -103,6 +146,7 @@ function rowHeight(r, level, home, metaW) {
 // 以及底色和左竖条的开关：bandBody 普通行选中时的墨绿底、bandMain 主操作的底（没选中墨绿、选中亮绿）、bar 选中的左竖条。
 // 模板里不做比较，只看这些开关。info 是这一层下面的详情块（确认方案下面的每个动作），只给人看、不能选中，不占 rows；
 // 屏幕只有这么高，放得下几行就放几行（层上写了 infoMax 就不超过它），放不下的并成最后一行「…还有 N 段」。
+// 层上带 tabs 时，标签行放在大标题和列表之间（原样带给页面，高度算进这一屏）。sel 给 -1 = 焦点不在行上（在分类标签上），列表里没有选中的行。
 export function screenView(level, sel, showHint) {
   const size = windowSize(level);
   const rows = level.rows || [];
@@ -112,6 +156,8 @@ export function screenView(level, sel, showHint) {
   const gap = level.gap === undefined ? PX.gap : level.gap;
   const pad = level.pad === undefined ? PX.pad : level.pad;
   const small = (level.rowH || PX.row) < 30;                 // 行矮的时候字也小一号（一屏 7 行的动作库）
+  const tabs = level.tabs || [];
+  const tabsH = tabs.length ? PX.chips + gap : 0;           // 标签行一行，它和列表之间隔一个 gap（上面那个 gap 顶替了原来标题和列表之间那一个）
 
   const view = (r, j) => {
     const i = from + j, on = i === sel, main = !!r.main, isHome = main && home;
@@ -138,22 +184,27 @@ export function screenView(level, sel, showHint) {
   const heroH = titleH + (level.context ? PX.context : 0);
   const bodyH = level.bodyH || 0, below = level.belowH || 0;           // 标题和列表之间、列表和底栏之间另有内容时的高度
   const extra = (bodyH ? gap : 0) + (below ? gap : 0);
-  const fixed = PX.bar + heroH + bodyH + below + rowsH + PX.foot + gap * 4 + extra + PX.factPad;
+  const fixed = PX.bar + heroH + bodyH + below + rowsH + PX.foot + gap * 4 + extra + PX.factPad + tabsH;
   const max = level.infoMax || Math.floor((PX.canvas - pad - fixed) / PX.fact);
-  const info = max < 1 ? [] : all.length > max ? all.slice(0, max - 1).concat([{ name: `…还有 ${all.length - max + 1} 段`, value: '' }]) : all;
+  const paged = level.infoPage !== undefined;
+  const start = paged ? level.infoPage * max : 0;
+  const overflow = !paged && max > 0 && all.length > max;
+  const info = paged ? all.slice(start, start + max) : max < 1 ? [] : overflow ? all.slice(0, max - 1).concat([{ name: `…还有 ${all.length - max + 1} 段`, more: !!level.expandInfo }]) : all;
 
   // 三个自动留白。高度都给整数：运行时里小数高度会出偏差，而且内容只要比一屏高出一点点，第一块留白就会被压扁
-  const used = PX.bar + heroH + bodyH + below + rowsH + PX.foot + extra + gap * (info.length ? 4 : 3) + (info.length ? info.length * PX.fact + PX.factPad : 0);
+  const used = PX.bar + heroH + bodyH + below + rowsH + PX.foot + extra + gap * (info.length ? 4 : 3) + (info.length ? info.length * PX.fact + PX.factPad : 0) + tabsH;
   const free = Math.max(0, PX.canvas - pad - used), third = Math.floor(free / 3), more = free - third * 3;
   return {
     tag: level.tag || '', name: level.title, nameSize: level.big ? 35 : 23, nameH: titleH, context: level.context || '', hasContext: !!level.context,
-    pos: rows.length > 1 ? `${sel + 1} / ${rows.length}` : '',
+    pos: paged ? `${level.infoPage + 1} / ${Math.ceil(all.length / max)}` : sel >= 0 && rows.length > 1 ? `${sel + 1} / ${rows.length}` : '',
     rows: shown,
-    info: info.map((r, i) => ({ i, text: r.name, meta: r.value || '' })), hasInfo: info.length > 0,
+    tabs, hasTabs: tabs.length > 0,
+    info: info.map((r, i) => ({ i, text: r.name, meta: r.value || '', more: !!r.more })), hasInfo: info.length > 0,
+    hasMore: overflow && !!level.expandInfo,
     showHint: !!showHint, hint: level.hint || '前后滑选中 · 单击确认',
     blockGap: gap,
     gapT: third + (more > 0 ? 1 : 0), gapB: third + (more > 1 ? 1 : 0), gapF: third,
-    prev: rows.length > size && sel > 0,
-    next: rows.length > size && sel < rows.length - 1,
+    prev: paged ? start > 0 : rows.length > size && sel > 0,
+    next: paged ? start + max < all.length : rows.length > size && sel < rows.length - 1,
   };
 }

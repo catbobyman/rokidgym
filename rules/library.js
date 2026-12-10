@@ -69,39 +69,46 @@ export function moveDetail(id, list, picking, chosen, right) {
 //        zone 焦点在动作上（moves）还是在顶部导航上（nav，第 nav 项）。
 export const PICKER_PARTS = ['全部'].concat(CATEGORY);
 const PICK_LIMIT = { name: 5, grid: 6 };
-export const pickerNavigation = () => ['name', 'grid'].concat(PICKER_PARTS, ['done']);
+const TOP = ['name', 'grid'].concat(PICKER_PARTS);
+const PREV = TOP.length, NEXT = PREV + 1, DONE = NEXT + 1;
+export const pickerNavigation = () => TOP.concat(['prev', 'next', 'done']);
 const NAV_LABEL = { name: '名称', grid: '视图', done: '完成' };
+const pageStart = (p) => Math.floor(p.focus / PICK_LIMIT[p.mode]) * PICK_LIMIT[p.mode];
 export const createPickerState = () => ({ mode: 'name', part: '全部', focus: 0, zone: 'moves', nav: 0 });
 // 这一项筛选下的动作。单侧的动作只选一次（进草稿时再拆成左右两段）
 export const pickerMoves = (p, list) => list.filter((m) => !m.side && (p.part === '全部' || m.part === p.part));
 
 // 按键决策（页面和测试用同一份）。改的是状态 p，返回 'moved' = 焦点动了 | { move } = 要看第几个动作的详情 | 'done' = 选完了 | 'back' = 离开这一页 | null = 不认识的键。
-// 焦点在动作上：前后滑移动选中；第一个再往后滑、最后一个再往前滑，焦点去顶部的导航。
-// 焦点在导航上：前后滑在「名称 / 视图 / 各类别 / 完成」之间转；单击切换看法或筛选（之后焦点回到动作上），或者选完。
+// 顺序跟屏幕一致：两种看法 → 类别 → 当前页的动作（逐行从左到右）→ 可用的翻页键 → 完成。
 export function pickerKey(p, count, code) {
-  const nav = pickerNavigation();
   if (code === 'Backspace') return 'back';
+  const first = pageStart(p), end = Math.min(count, first + PICK_LIMIT[p.mode]);
   if (code === 'Enter') {
-    if (p.zone === 'nav') {
-      const name = nav[p.nav];
-      if (name === 'done') return 'done';
-      if (name === 'name' || name === 'grid') p.mode = name;
-      else { p.part = name; p.focus = 0; }
+    if (p.zone === 'moves') return p.focus < count ? { move: p.focus } : null;
+    if (p.nav === DONE) return 'done';
+    if (p.nav === PREV || p.nav === NEXT) pickerPage(p, count, p.nav === PREV ? -1 : 1);
+    else {
+      if (p.nav < 2) p.mode = TOP[p.nav];
+      else { p.part = TOP[p.nav]; p.focus = 0; }
       p.zone = 'moves';
-      return 'moved';
     }
-    return { move: p.focus };
+    return 'moved';
   }
   const d = dirOf(code);
   if (!d) return null;
-  if (p.zone === 'nav') p.nav = (p.nav + d + nav.length) % nav.length;
-  else if (d > 0 && p.focus >= count - 1) { p.zone = 'nav'; p.nav = nav.length - 1; }
-  else if (d < 0 && p.focus === 0) { p.zone = 'nav'; p.nav = p.mode === 'grid' ? 1 : 0; }
-  else p.focus += d;
+  const order = TOP.map((_, i) => i);
+  for (let i = first; i < end; i++) order.push(-1 - i);
+  if (first > 0) order.push(PREV);
+  if (end < count) order.push(NEXT);
+  order.push(DONE);
+  const at = order.indexOf(p.zone === 'nav' ? p.nav : -1 - p.focus);
+  const next = order[Math.max(0, Math.min(at + d, order.length - 1))];
+  if (next < 0) { p.zone = 'moves'; p.focus = -1 - next; }
+  else { p.zone = 'nav'; p.nav = next; }
   return 'moved';
 }
 
-// 手机：点「上一页 / 下一页」翻一屏，到头就停
+// 「上一页 / 下一页」翻一屏，到头就停
 export function pickerPage(p, count, d) {
   const n = PICK_LIMIT[p.mode], last = Math.floor((count - 1) / n) * n;
   p.focus = Math.max(0, Math.min(last, (Math.floor(p.focus / n) + d) * n));
@@ -115,7 +122,7 @@ export const PICKER = { fixed: 112, cardH: 102, thumb: 72 };      // fixed = 除
 const CHIP = { text: '#8FC397', bg: '#0A150C', edge: '#26452B', onText: '#40FF5E', onBg: '#152D18', onEdge: '#4F9459', ring: '#40FF5E', none: '#000000' };
 // 一个小标签（两种看法、各个类别、翻页、完成）：on 是现在的看法 / 筛选（亮字、加粗、墨绿底），hot 是焦点在它上面（外面一圈亮框），
 // dim 是灰掉不能点（翻页到头了），off 是以上都不是。颜色都给页面放在内联样式里。
-const chip = (text, i, on, hot, dim) => {
+export const chip = (text, i, on, hot, dim) => {
   on = !!on && !dim;                                               // 灰掉的（翻页到头了）不算「现在的」
   return { text, i, on, hot: !!hot, dim: !!dim, off: !on && !hot && !dim,
     color: on ? CHIP.onText : CHIP.text, bg: on ? CHIP.onBg : CHIP.bg, edge: on ? CHIP.onEdge : CHIP.edge,
@@ -127,7 +134,7 @@ const chip = (text, i, on, hot, dim) => {
 // 列表的行和别的列表是同一种行；图墙的卡片固定 6 个位置（c1 到 c6），这一屏没有那么多就藏起来（cls 给 'card hidden'）。
 // 缩略图是雪碧图的第一帧，连整张图一起缩小显示，不用缩放。
 export function pickerView(p, list, draft, picking) {
-  const moves = pickerMoves(p, list), n = PICK_LIMIT[p.mode], first = Math.floor(p.focus / n) * n;
+  const moves = pickerMoves(p, list), n = PICK_LIMIT[p.mode], first = pageStart(p);
   const picked = !!(picking && draft);
   const selected = new Set(picked ? draft.blocks.map((b) => b.slug) : []);
   const hotAt = (i) => p.zone === 'nav' && p.nav === i;
@@ -149,8 +156,8 @@ export function pickerView(p, list, draft, picking) {
     grid: p.mode === 'grid', list: p.mode !== 'grid',
     tabs: ['name', 'grid'].map((k, i) => chip(NAV_LABEL[k], i, p.mode === k, hotAt(i))),
     filters: PICKER_PARTS.map((part, i) => chip(part, 2 + i, p.part === part, hotAt(2 + i))),
-    pagePrev: chip('上一页', -1, false, false, first === 0), pageNext: chip('下一页', -1, false, false, first + n >= moves.length),
-    done: chip('完成', pickerNavigation().length - 1, false, hotAt(pickerNavigation().length - 1)),
+    pagePrev: chip('上一页', PREV, false, hotAt(PREV), first === 0), pageNext: chip('下一页', NEXT, false, hotAt(NEXT), first + n >= moves.length),
+    done: chip('完成', DONE, false, hotAt(DONE)),
     rows, c1: cards[0], c2: cards[1], c3: cards[2], c4: cards[3], c5: cards[4], c6: cards[5],
     bodyT: Math.floor(free / 2), bodyB: free - Math.floor(free / 2),
     count: picked ? `${p.part} ${moves.length} 个 · 已选 ${selected.size} 个` : `${p.part} ${moves.length} 个`,

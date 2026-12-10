@@ -594,9 +594,9 @@ const KEYFRAME_MOVES = {
 
   // ---------- 趴地 / 跪姿 / 踏箱 ----------
   // 小燕飞：趴在垫上，手脚伸直贴地 → 上身、手臂、腿一起抬起来。人手臂短（0.56），手臂抬不到「完全伸直指向前方」，只能略屈
-  "superman": { label: "小燕飞", cycleMs: 2400, open: true, mat: true, flat: true, cam: { theta: 1.15 }, contact: ["thigh", "shin", "torso", "head", "toe", "foot", "hand", "fingers"], keys: [
-    { hip: [0, -0.946, -0.016], mixamorigHips: [0, 0.1, 1], mixamorigSpine: [0, 0.03, 1], mixamorigSpine1: [0, 0.03, 1], mixamorigSpine2: [0, 0.03, 1], mixamorigNeck: [0, -0.25, 0.97], ankleL: [0.1, 0.09, -0.95], ankleR: [-0.1, 0.09, -0.95], kneeL: [0, -1, 0.1], kneeR: [0, -1, 0.1], handL: [0.24, -0.005, 0.85], handR: [-0.24, -0.005, 0.85], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.8, -0.3, 0], elbowR: [-0.8, -0.3, 0], mixamorigLeftFoot: [0, -0.3, -0.95], mixamorigRightFoot: [0, -0.3, -0.95] },
-    { hip: [0, -0.961, -0.016], mixamorigHips: [0, 0.1, 1], mixamorigSpine: [0, 0.4, 0.92], mixamorigSpine1: [0, 0.4, 0.92], mixamorigSpine2: [0, 0.4, 0.92], mixamorigNeck: [0, 0.6, 0.8], ankleL: [0.1, 0.4, -0.95], ankleR: [-0.1, 0.4, -0.95], kneeL: [0, -1, 0.1], kneeR: [0, -1, 0.1], handL: [0.25, 0.55, 0.74], handR: [-0.25, 0.55, 0.74], elbowL: [0.6, -0.5, 0.2], elbowR: [-0.6, -0.5, 0.2], palmL: [0, -1, 0.2], palmR: [0, -1, 0.2], mixamorigLeftFoot: [0, -0.4, -0.9], mixamorigRightFoot: [0, -0.4, -0.9], mixamorigLeftHand: [0, 0.3, 0.95], mixamorigRightHand: [0, 0.3, 0.95] }] },
+  "superman": { label: "小燕飞", cycleMs: 2400, open: true, mat: true, floorHands: true, straightHands: true, flat: true, cam: { theta: 1.15 }, contact: ["thigh", "shin", "torso", "head", "toe", "foot", "hand", "fingers"], keys: [
+    { hip: [0, -0.946, -0.016], mixamorigHips: [0, 0.1, 1], mixamorigSpine: [0, 0.03, 1], mixamorigSpine1: [0, 0.03, 1], mixamorigSpine2: [0, 0.03, 1], mixamorigNeck: [0, -0.25, 0.97], ankleL: [0.1, 0.09, -0.95], ankleR: [-0.1, 0.09, -0.95], kneeL: [0, -1, 0.1], kneeR: [0, -1, 0.1], handL: [0.24, -0.005, 0.98], handR: [-0.24, -0.005, 0.98], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0, -0.3, 1], elbowR: [0, -0.3, 1], mixamorigLeftFoot: [0, -0.3, -0.95], mixamorigRightFoot: [0, -0.3, -0.95] },
+    { hip: [0, -0.961, -0.016], mixamorigHips: [0, 0.1, 1], mixamorigSpine: [0, 0.4, 0.92], mixamorigSpine1: [0, 0.4, 0.92], mixamorigSpine2: [0, 0.4, 0.92], mixamorigNeck: [0, 0.6, 0.8], ankleL: [0.1, 0.4, -0.95], ankleR: [-0.1, 0.4, -0.95], kneeL: [0, -1, 0.1], kneeR: [0, -1, 0.1], handL: [0.25, 0.55, 0.88], handR: [-0.25, 0.55, 0.88], elbowL: [0, -0.5, 1], elbowR: [0, -0.5, 1], palmL: [0, -1, 0.2], palmR: [0, -1, 0.2], mixamorigLeftFoot: [0, -0.4, -0.9], mixamorigRightFoot: [0, -0.4, -0.9], mixamorigLeftHand: [0, 0.3, 0.95], mixamorigRightHand: [0, 0.3, 0.95] }] },
   // 俯卧撑：脚尖点地，身体从头到脚跟一条直线，胸口降到手的上方。髋骨：撑直时 (0.506, 0.232)，降下去时 (0.24, 0.16)（身体绕脚尖转，同时髋略沉）
   "push-up": { label: "俯卧撑", cycleMs: 2400, open: true, mat: true, flat: true, floorHands: true, cam: { theta: 1.15 }, contact: ["toe", "foot"], keys: [
     { hip: [0, -0.877, 0.287], ankleL: [0.09, 0.092, -0.648], ankleR: [-0.09, 0.092, -0.648], kneeL: [0, 1, 0.2], kneeR: [0, 1, 0.2], handL: [0.24, 0.025, 0.62], handR: [-0.24, 0.025, 0.62], mixamorigLeftHand: [0.325, 0.095, 0.946], mixamorigRightHand: [-0.325, 0.095, 0.946], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.55, 0.12, -0.83], elbowR: [-0.55, 0.12, -0.83], mixamorigHips: [0, 0.017, 1], mixamorigSpine: [0, 0.017, 1], mixamorigSpine1: [0, 0.017, 1], mixamorigSpine2: [0, 0.017, 1], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.7, 0.7], mixamorigRightFoot: [0, -0.7, 0.7] },
@@ -624,7 +624,7 @@ const KEYFRAME_MOVES = {
     { hip: [0, -0.843, -0.016], ankleL: [-0.9, 0.09, 0.02], ankleR: [-0.35, 0.75, -0.05], kneeL: [0, 0, 1], kneeR: [0, 0, 1], handL: [0.556, 0.15, -0.032], elbowAtL: [0.404, 0.05, 0.266], handR: [0.02, 0.3, 0.16], elbowR: [-0.3, -0.3, -1], mixamorigHips: [1, 0, 0], mixamorigSpine: [1, 0, 0], mixamorigSpine1: [1, 0, 0], mixamorigSpine2: [1, 0, 0], mixamorigNeck: [1, 0.15, 0], mixamorigLeftFoot: [0, 0.2, 1], mixamorigRightFoot: [0, 0.1, 1], mixamorigLeftHand: [1, 0, 0.2], mixamorigRightHand: [0, -0.6, 0.8], palmL: [0, -1, 0], palmR: [0, 0, 1] }] },
   "side-lying-leg-raise-r": { label: "侧卧抬腿（右边着地）", mirror: "side-lying-leg-raise" },
   // 跪姿后踢腿：四点撑地，右腿往后上方踢起、收回，再换左腿（一圈左右各一次）
-  "kneeling-glute-kickback": { label: "跪姿后踢腿", cycleMs: 2400, open: true, mat: true, seq: true, flat: true, cam: { theta: 0.85 }, contact: ["thigh", "shin", "toe", "foot", "hand", "fingers", "forearm", "hand", "fingers"], keys: [
+  "kneeling-glute-kickback": { label: "跪姿后踢腿", cycleMs: 2400, open: true, mat: true, floorHands: true, seq: true, flat: true, cam: { theta: 0.85 }, contact: ["thigh", "shin", "toe", "foot", "hand", "fingers", "forearm", "hand", "fingers"], keys: [
     { hip: [0, -0.65, 0.064], kneeAtL: [0.1, 0.07, -0.3], kneeAtR: [-0.1, 0.07, -0.3], ankleL: [0.1, 0.098, -0.744], ankleR: [-0.1, 0.098, -0.744], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0, 1], mixamorigSpine1: [0, 0, 1], mixamorigSpine2: [0, 0, 1], mixamorigNeck: [0, -0.7, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], handL: [0.21, 0.04, 0.52], handR: [-0.21, 0.04, 0.52], elbowL: [0.6, 0.3, -1], elbowR: [-0.6, 0.3, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0] },
     { hip: [0, -0.65, 0.064], kneeAtL: [0.1, 0.07, -0.3], kneeAtR: [-0.1, 0.07, -0.3], ankleL: [0.1, 0.098, -0.744], ankleR: [-0.1, 0.7, -0.73], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0, 1], mixamorigSpine1: [0, 0, 1], mixamorigSpine2: [0, 0, 1], mixamorigNeck: [0, -0.7, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], handL: [0.21, 0.04, 0.52], handR: [-0.21, 0.04, 0.52], elbowL: [0.6, 0.3, -1], elbowR: [-0.6, 0.3, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], kneeR: [0, -1, 0.1], mixamorigRFoot: [0, -0.6, -0.8] },
     { hip: [0, -0.65, 0.064], kneeAtL: [0.1, 0.07, -0.3], kneeAtR: [-0.1, 0.07, -0.3], ankleL: [0.1, 0.098, -0.744], ankleR: [-0.1, 0.098, -0.744], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0, 1], mixamorigSpine1: [0, 0, 1], mixamorigSpine2: [0, 0, 1], mixamorigNeck: [0, -0.7, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], handL: [0.21, 0.04, 0.52], handR: [-0.21, 0.04, 0.52], elbowL: [0.6, 0.3, -1], elbowR: [-0.6, 0.3, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0] },
@@ -642,7 +642,7 @@ const KEYFRAME_MOVES = {
     { hip: [0, -0.859, 0.19], kneeAtL: [0.1, 0.07, -0.25], kneeAtR: [-0.1, 0.07, -0.25], ankleL: [0.1, 0.098, -0.694], ankleR: [-0.1, 0.098, -0.694], elbowAtL: [0.183, 0.042, 0.508], elbowAtR: [-0.183, 0.042, 0.508], handL: [0.172, 0.045, 0.791], handR: [-0.172, 0.045, 0.791], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0, 1], mixamorigSpine1: [0, 0, 1], mixamorigSpine2: [0, 0, 1], mixamorigNeck: [0, 0.1, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [-1, 0, 0], palmR: [1, 0, 0] }] },
   // 侧平板（左肘撑）：身体侧着一条斜线（同侧卧的躺法，骨盆跟着转），左手肘撑在肩的正下方、髋抬起来，两脚前后叠着点地，右手搭在胯前。
   // 左肩在「髋骨往下 15cm」，所以髋骨要抬到 0.50 高左肘才够得着地。单侧动作，另有右肘撑的镜像
-  "side-plank": { label: "侧平板（左肘撑）", cycleMs: 1600, open: true, mat: true, cam: { theta: 0.25 }, keys: [
+  "side-plank": { label: "侧平板（左肘撑）", cycleMs: 1600, open: true, mat: true, floorHands: true, floorHandsAt: 0.07, cam: { theta: 0.25 }, contact: ["forearm", "foot"], keys: [
     { hip: [0, -0.546, 0], mixamorigHips: [1, 0, 0], mixamorigSpine: [1, 0, 0], mixamorigSpine1: [1, 0, 0], mixamorigSpine2: [1, 0, 0], mixamorigNeck: [1, 0.1, 0],
       ankleL: [-0.85, 0.10, 0.03], ankleR: [-0.85, 0.19, 0.03], kneeL: [0, 0, 1], kneeR: [0, 0, 1], mixamorigLeftFoot: [0, 0.2, 1], mixamorigRightFoot: [0, 0.1, 1],
       handL: [0.37, 0.07, 0.30], handR: [0.05, 0.50, 0.14], elbowL: [0, -1, -0.95], elbowR: [-0.2, 0.6, -0.8], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [-1, -0.2, 0.2], palmL: [0, -1, 0], palmR: [0, -1, 0] },
@@ -661,7 +661,7 @@ const KEYFRAME_MOVES = {
     { hip: [0, -0.901, -0.016], mixamorigHips: [0, -0.36, -0.933], mixamorigSpine: [0, 0.03, -1], mixamorigSpine1: [0, 0.03, -1], mixamorigSpine2: [0, 0.03, -1], mixamorigNeck: [0, 0.05, -1], elbowL: [1, 0.3, -0.3], elbowR: [-1, 0.3, -0.3], mixamorigLeftHand: [-1, 0, -0.2], mixamorigRightHand: [1, 0, -0.2], palmL: [0, -0.6, 0.6], palmR: [0, -0.6, 0.6], ankleL: [0.14, 0.087, 0.45], ankleR: [-0.14, 0.087, 0.45], kneeL: [0, 1, 0.1], kneeR: [0, 1, 0.1], handL: [0.1, 0.21, -0.62], handR: [-0.1, 0.21, -0.62], mixamorigLeftFoot: [0, -0.55, 0.84], mixamorigRightFoot: [0, -0.55, 0.84] },
     { hip: [0, -0.901, -0.016], mixamorigHips: [0, -0.36, -0.933], mixamorigSpine: [0, 0.45, -0.89], mixamorigSpine1: [0, 0.45, -0.89], mixamorigSpine2: [0, 0.45, -0.89], mixamorigNeck: [0, 0.3, -0.95], elbowL: [1, 0.3, -0.3], elbowR: [-1, 0.3, -0.3], mixamorigLeftHand: [-1, 0, -0.2], mixamorigRightHand: [1, 0, -0.2], palmL: [0, -0.6, 0.6], palmR: [0, -0.6, 0.6], ankleL: [0.14, 0.087, 0.45], ankleR: [-0.14, 0.087, 0.45], kneeL: [0, 1, 0.1], kneeR: [0, 1, 0.1], handL: [0.1, 0.4, -0.57], handR: [-0.1, 0.4, -0.57], mixamorigLeftFoot: [0, -0.55, 0.84], mixamorigRightFoot: [0, -0.55, 0.84] }] },
   // 鸟狗式：四点撑地 → 左手右脚一起伸直抬平 → 收回 → 换右手左脚。工具还不能拧腰，所以上身不转
-  "bird-dog": { label: "鸟狗式", cycleMs: 2400, open: true, mat: true, seq: true, flat: true, cam: { theta: 0.85 }, contact: ["thigh", "shin", "toe", "foot", "hand", "fingers", "forearm", "hand", "fingers"], keys: [
+  "bird-dog": { label: "鸟狗式", cycleMs: 2400, open: true, mat: true, floorHands: true, seq: true, flat: true, cam: { theta: 0.85 }, contact: ["thigh", "shin", "toe", "foot", "hand", "fingers", "forearm", "hand", "fingers"], keys: [
     { hip: [0, -0.65, 0.064], kneeAtL: [0.1, 0.07, -0.3], kneeAtR: [-0.1, 0.07, -0.3], ankleL: [0.1, 0.098, -0.744], ankleR: [-0.1, 0.098, -0.744], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0, 1], mixamorigSpine1: [0, 0, 1], mixamorigSpine2: [0, 0, 1], mixamorigNeck: [0, -0.7, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], handL: [0.21, 0.04, 0.52], handR: [-0.21, 0.04, 0.52], elbowL: [0.6, 0.3, -1], elbowR: [-0.6, 0.3, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0] },
     { hip: [0, -0.65, 0.064], kneeAtL: [0.1, 0.07, -0.3], kneeAtR: [-0.1, 0.07, -0.3], ankleL: [0.1, 0.098, -0.744], ankleR: [-0.1, 0.7, -0.73], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0, 1], mixamorigSpine1: [0, 0, 1], mixamorigSpine2: [0, 0, 1], mixamorigNeck: [0, 0.2, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], handL: [0.2, 0.8, 0.75], handR: [-0.21, 0.04, 0.52], elbowL: [0.5, -0.3, -1], elbowR: [-0.6, 0.3, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], mixamorigLHand: [0, 0.4, 0.9], kneeR: [0, -1, 0.1], mixamorigRFoot: [0, -0.6, -0.8] },
     { hip: [0, -0.65, 0.064], kneeAtL: [0.1, 0.07, -0.3], kneeAtR: [-0.1, 0.07, -0.3], ankleL: [0.1, 0.098, -0.744], ankleR: [-0.1, 0.098, -0.744], mixamorigHips: [0, 1, 0], mixamorigSpine: [0, 0, 1], mixamorigSpine1: [0, 0, 1], mixamorigSpine2: [0, 0, 1], mixamorigNeck: [0, -0.7, 1], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], handL: [0.21, 0.04, 0.52], handR: [-0.21, 0.04, 0.52], elbowL: [0.6, 0.3, -1], elbowR: [-0.6, 0.3, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0] },
@@ -794,17 +794,17 @@ const KEYFRAME_MOVES = {
   // 注意：mixamorigHips 定的是骨盆的方向，骨盆一转，长在它上面的髋关节跟着挪。实测：静止时髋关节在髋骨「下 6.8cm、后 1.6cm」，
   // 骨盆前转约 79° 后变成「后 6.8cm、上下基本齐平」，所以髋骨的位置是按「髋关节要在 (±0.082, 0.25, -0.05)」倒推的。
   // 膝盖要落到地面上：脚跟得放在髋关节后面 7cm、弯曲方向朝「前下方」（约 14°），膝盖才既在身前又贴地（这是算出来再量过的）
-  "child-pose": { label: "婴儿式", cycleMs: 1600, open: true, mat: true, flat: true, cam: { theta: 1.15 }, contact: ["shin", "toe", "foot", "hand", "fingers", "head", "torso"], keys: [
+  "child-pose": { label: "婴儿式", cycleMs: 1600, open: true, mat: true, floorHands: true, flat: true, cam: { theta: 1.15 }, contact: ["shin", "toe", "foot", "hand", "fingers", "head", "torso"], keys: [
     { hip: [0, -0.882, -0.149], kneeAtL: [0.11, 0.07, 0.26], kneeAtR: [-0.11, 0.07, 0.26], ankleL: [0.11, 0.085, -0.185], ankleR: [-0.11, 0.085, -0.185], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], mixamorigHips: [0, 0.866, 0.5], mixamorigSpine: [0, -0.05, 0.999], mixamorigSpine1: [0, -0.15, 0.989], mixamorigSpine2: [0, -0.2, 0.98], mixamorigNeck: [0, -0.45, 0.893], handL: [0.19, 0.04, 0.7], handR: [-0.19, 0.04, 0.7], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, -0.5, -0.3], elbowR: [-0.5, -0.5, -0.3] },
     { hip: [0, -0.885, -0.147], kneeAtL: [0.11, 0.07, 0.26], kneeAtR: [-0.11, 0.07, 0.26], ankleL: [0.11, 0.085, -0.185], ankleR: [-0.11, 0.085, -0.185], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], mixamorigHips: [0, 0.839, 0.545], mixamorigSpine: [0, -0.05, 0.999], mixamorigSpine1: [0, -0.15, 0.989], mixamorigSpine2: [0, -0.2, 0.98], mixamorigNeck: [0, -0.45, 0.893], handL: [0.19, 0.04, 0.74], handR: [-0.19, 0.04, 0.74], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0], elbowL: [0.5, -0.5, -0.3], elbowR: [-0.5, -0.5, -0.3] }] },
   // 眼镜蛇式：趴着、腿伸直贴地、双手撑地把上身撑起来
-  "cobra-stretch": { label: "眼镜蛇式", cycleMs: 1600, open: true, mat: true, cam: { theta: 1.15 }, keys: [
+  "cobra-stretch": { label: "眼镜蛇式", cycleMs: 1600, open: true, mat: true, floorHands: true, floorHandsAt: 0.07, cam: { theta: 1.15 }, contact: ["thigh", "shin", "torso", "foot", "toe"], keys: [
     { hip: [0, -0.883, -0.116], ankleL: [0.10, 0.085, -1.0], ankleR: [-0.10, 0.085, -1.0], kneeL: [0, -1, 0.3], kneeR: [0, -1, 0.3], mixamorigLeftFoot: [0, -0.1, -1], mixamorigRightFoot: [0, -0.1, -1],
       mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], mixamorigSpine: [0, 0.65, 0.75], mixamorigSpine1: [0, 0.65, 0.75], mixamorigSpine2: [0, 0.65, 0.75], mixamorigNeck: [0, 0.8, -0.1], handL: [0.26, 0.062, 0.26], handR: [-0.26, 0.062, 0.26], elbowL: [0.3, -0.5, -1], elbowR: [-0.3, -0.5, -1] },
     { hip: [0, -0.878, -0.116], ankleL: [0.10, 0.085, -1.0], ankleR: [-0.10, 0.085, -1.0], kneeL: [0, -1, 0.3], kneeR: [0, -1, 0.3], mixamorigLeftFoot: [0, -0.1, -1], mixamorigRightFoot: [0, -0.1, -1],
       mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], mixamorigSpine: [0, 0.75, 0.65], mixamorigSpine1: [0, 0.75, 0.65], mixamorigSpine2: [0, 0.75, 0.65], mixamorigNeck: [0, 0.9, -0.25], handL: [0.26, 0.062, 0.22], handR: [-0.26, 0.062, 0.22], elbowL: [0.3, -0.5, -1], elbowR: [-0.3, -0.5, -1] }] },
   // 猫牛式：四点撑地（手和膝盖钉在地上），背弓起来（猫）再塌下去（牛）。这个人手臂短，臀部不能抬太高，不然手够不着地
-  "cat-cow": { label: "猫牛式", cycleMs: 1600, open: true, mat: true, flat: true, cam: { theta: 1.15 }, contact: ["thigh", "shin", "toe", "foot", "hand", "fingers"], keys: [
+  "cat-cow": { label: "猫牛式", cycleMs: 1600, open: true, mat: true, floorHands: true, flat: true, cam: { theta: 1.15 }, contact: ["thigh", "shin", "toe", "foot", "hand", "fingers"], keys: [
     { hip: [0, -0.678, 0.105], kneeAtL: [0.1, 0.07, -0.3], kneeAtR: [-0.1, 0.07, -0.3], ankleL: [0.1, 0.098, -0.744], ankleR: [-0.1, 0.098, -0.744], mixamorigHips: [0, 0.75, 0.66], mixamorigSpine: [0, 0.4, 0.916], mixamorigSpine1: [0, 0.15, 0.989], mixamorigSpine2: [0, -0.35, 0.937], mixamorigNeck: [0, -0.75, 0.66], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], handL: [0.21, 0.04, 0.52], handR: [-0.21, 0.04, 0.52], elbowL: [0.6, 0.3, -1], elbowR: [-0.6, 0.3, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0] },
     { hip: [0, -0.648, 0.047], kneeAtL: [0.1, 0.07, -0.3], kneeAtR: [-0.1, 0.07, -0.3], ankleL: [0.1, 0.098, -0.744], ankleR: [-0.1, 0.098, -0.744], mixamorigHips: [0, 0.97, -0.24], mixamorigSpine: [0, -0.25, 0.968], mixamorigSpine1: [0, -0.3, 0.954], mixamorigSpine2: [0, 0, 1], mixamorigNeck: [0, 0.8, 0.6], mixamorigLeftFoot: [0, -0.12, -1], mixamorigRightFoot: [0, -0.12, -1], handL: [0.21, 0.04, 0.52], handR: [-0.21, 0.04, 0.52], elbowL: [0.6, 0.3, -1], elbowR: [-0.6, 0.3, -1], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], palmL: [0, -1, 0], palmR: [0, -1, 0] }] },
   // 蝴蝶式：坐在地上、脚心相对、膝盖往两边打开落在地上、手扶脚。lift：最低的骨头离地 5cm，屁股才贴地
@@ -815,7 +815,7 @@ const KEYFRAME_MOVES = {
   // 臀部要高于肩，躯干就得立陡（从髋到肩往下约 53°），手脚之间的距离也要缩短；腿伸直、膝盖不往前顶。
   // 骨盆转了之后髋关节落在髋骨「上方 6.3cm、后方 2.9cm」（实测），脚的位置按腿长（0.888m）倒推：
   // 髋骨 0.88m 高时脚踝离髋关节前后最多 0.25m。两个姿势脚不动，区别在脚跟（先微微抬起、再踩下去）
-  "downward-dog": { label: "下犬式", cycleMs: 1600, open: true, mat: true, cam: { theta: 1.15 }, keys: [
+  "downward-dog": { label: "下犬式", cycleMs: 1600, open: true, mat: true, floorHands: true, floorHandsAt: 0.07, cam: { theta: 1.15 }, keys: [
     { hip: [0, -0.158, -0.036], ankleL: [0.10, 0.09, -0.30], ankleR: [-0.10, 0.09, -0.30], kneeL: [0, 0, 1], kneeR: [0, 0, 1], mixamorigLeftFoot: [0, -0.75, 0.66], mixamorigRightFoot: [0, -0.75, 0.66],
       mixamorigHips: [0, -0.8, 0.6], mixamorigSpine: [0, -0.8, 0.6], mixamorigSpine1: [0, -0.8, 0.6], mixamorigSpine2: [0, -0.8, 0.6], mixamorigNeck: [0, -0.9, 0.4], handL: [0.22, 0.062, 0.30], handR: [-0.22, 0.062, 0.30], mixamorigLeftHand: [0, 0, 1], mixamorigRightHand: [0, 0, 1], elbowL: [0.3, 0, -1], elbowR: [-0.3, 0, -1] },
     { hip: [0, -0.168, -0.036], ankleL: [0.10, 0.09, -0.30], ankleR: [-0.10, 0.09, -0.30], kneeL: [0, 0, 1], kneeR: [0, 0, 1], mixamorigLeftFoot: [0, -0.45, 0.89], mixamorigRightFoot: [0, -0.45, 0.89],
@@ -1080,14 +1080,18 @@ function makePoser(model, wp, wq, bones) {
   // target 的坐标和骨头一致（米，面朝 +Z）；人物落地后整体挪过，所以加上 model.position。pole = 中间关节往哪边弯
   const FWD = new THREE.Vector3(0, 0, 1), BACK = new THREE.Vector3(0, -0.3, -1).normalize(), SIDE = new THREE.Vector3(1, 0, 0);
   // at：直接给中间关节（膝 / 肘）的位置。按它算弯的方向，关节就落在「根 → 末端」连线的这一侧；位置和骨长差一点时沿这个方向就近落
-  const solve = (dirs, root, mid, tip, target, pole, at) => {
+  const solve = (dirs, root, mid, tip, target, pole, at, straightHands) => {
     const A = wp(bones[root]), L1 = rest[root].len, L2 = rest[mid].len;
-    const d = target.clone().add(model.position).sub(A);
+    const end = target.clone().add(model.position);
+    if (straightHands && /Arm$/.test(root)) {
+      end.sub(A).normalize().multiplyScalar(L1 + L2 - 0.00003).add(A);
+    }
+    const d = end.sub(A);
     if (at) {
       const w = at.clone().add(model.position).sub(A), n = w.addScaledVector(d, -w.dot(d) / Math.max(d.lengthSq(), 1e-9));
       if (n.lengthSq() > 1e-6) pole = n;
     }
-    const dist = Math.min(Math.max(d.length(), Math.abs(L1 - L2) + 0.02), L1 + L2 - 0.005);
+    const dist = Math.min(Math.max(d.length(), Math.abs(L1 - L2) + 0.02), L1 + L2 - (straightHands ? 0.0005 : 0.005));
     const u = d.normalize(), n = pole.clone().addScaledVector(u, -pole.dot(u));
     if (n.lengthSq() < 1e-6) n.copy(SIDE);                                   // 弯曲方向正好顺着骨头：随便往旁边偏一点
     n.normalize();
@@ -1106,7 +1110,7 @@ function makePoser(model, wp, wq, bones) {
     model.updateMatrixWorld(true);
   };
   // dirs: 目标方向（Vector3）。dirs.hip：这个姿势下髋相对静止位置的移动（米），没写用动作上的 hipShift
-  const pose = (dirs, hipShift, grip = true) => {
+  const pose = (dirs, hipShift, grip = true, straightHands = false) => {
     model.traverse((b) => { if (b.isBone) { b.quaternion.copy(restQ.get(b)); b.position.copy(restPos.get(b)); } });
     const hip = dirs.hip || hipShift;
     if (hip) bones.mixamorigHips.position.add(hip.clone().multiplyScalar(100));   // FBX 内部单位是 cm
@@ -1120,8 +1124,8 @@ function makePoser(model, wp, wq, bones) {
     for (const name of BONE_ORDER) {
       if (name === "mixamorigLeftUpLeg" && dirs.ankleL) solve(dirs, name, "mixamorigLeftLeg", "mixamorigLeftFoot", dirs.ankleL, dirs.kneeL || FWD, dirs.kneeAtL);
       if (name === "mixamorigRightUpLeg" && dirs.ankleR) solve(dirs, name, "mixamorigRightLeg", "mixamorigRightFoot", dirs.ankleR, dirs.kneeR || FWD, dirs.kneeAtR);
-      if (name === "mixamorigLeftArm" && dirs.handL) solve(dirs, name, "mixamorigLeftForeArm", "mixamorigLeftHand", dirs.handL, dirs.elbowL || BACK, dirs.elbowAtL);
-      if (name === "mixamorigRightArm" && dirs.handR) solve(dirs, name, "mixamorigRightForeArm", "mixamorigRightHand", dirs.handR, dirs.elbowR || BACK, dirs.elbowAtR);
+      if (name === "mixamorigLeftArm" && dirs.handL) solve(dirs, name, "mixamorigLeftForeArm", "mixamorigLeftHand", dirs.handL, dirs.elbowL || BACK, dirs.elbowAtL, straightHands);
+      if (name === "mixamorigRightArm" && dirs.handR) solve(dirs, name, "mixamorigRightForeArm", "mixamorigRightHand", dirs.handR, dirs.elbowR || BACK, dirs.elbowAtR, straightHands);
       const d = dirs[name];
       if (!d) continue;
       aim(name, d, roll && roll[name]);
@@ -1225,7 +1229,7 @@ async function render(buf, name, moveId, propName) {
         gearMix = [kf.keys[i], kf.keys[i + 1], p - i];
         cur = mixPose(keys[i], keys[i + 1], p - i);
       }
-      pose(cur, hipShift, kf.floorHands ? "support" : !kf.open ? true : kf.flat ? "flat" : false);
+      pose(cur, hipShift, kf.floorHands ? "support" : !kf.open ? true : kf.flat ? "flat" : false, kf.straightHands);
     }
     : (t) => {
       mixer.setTime(clip.duration * t);
@@ -1627,19 +1631,42 @@ async function render(buf, name, moveId, propName) {
       model.updateMatrixWorld(true);
     }
   };
-  const placeGear = () => {
+  const floorWeight = (side) => 1 - THREE.MathUtils.smoothstep(cur["hand" + side[0]].y, kf.floorHandsAt || 0.045, (kf.floorHandsAt || 0.045) + 0.12);
+  const orientHands = () => {
     if (kf) { if (gearId === "barbell" || kf.bar) handsOnBar(); else handsFace(cur); }
     if (kf && kf.floorHands) for (const side of ["Left", "Right"]) {
-      const h = hand(side), target = cur["hand" + side[0]];
-      // 波比跳只在双手落地时锁掌面，起身放手平滑过渡回原姿势。
-      const weight = 1 - THREE.MathUtils.smoothstep(target.y, 0.04, 0.16);
+      const h = hand(side);
+      // 每侧单独锁掌面：鸟狗式和小燕飞抬手时平滑放开。
+      const weight = floorWeight(side);
       if (!weight) continue;
-      const forward = cur[h.name].clone(); forward.y = -0.145; forward.normalize();
+      const forward = cur[h.name].clone(); forward.y = -0.09; forward.normalize();
       const across = forward.clone().cross(vec(0, -1, 0)).normalize();
       const down = across.clone().cross(forward);
       const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, forward, down));
       h.quaternion.copy(h.parent.getWorldQuaternion(_parent).invert().multiply(wq(h).slerp(q, weight)));
       model.updateMatrixWorld(true);
+    }
+  };
+  let floorReady = false;
+  const placeGear = () => {
+    orientHands();
+    if (floorReady && kf && kf.floorHands) {
+      // 只调手腕 IK 目标，不移动髋、膝或脚。先按实际掌面和指尖取接触高度，再重算手臂。
+      for (let pass = 0; pass < 2; pass++) {
+        let changed = false;
+        for (const side of ["Left", "Right"]) {
+          const weight = floorWeight(side);
+          if (!weight) continue;
+          const y = meshMin([side + "Hand$", side + "Hand(Thumb|Index|Middle|Ring|Pinky)"]);
+          const delta = (0.004 - y) * weight;
+          if (Math.abs(delta) < 0.0005) continue;
+          cur["hand" + side[0]].y += delta;
+          changed = true;
+        }
+        if (!changed) break;
+        pose(cur, hipShift, "support", kf && kf.straightHands);
+        orientHands();
+      }
     }
     gear.forEach((g) => g.place());
     if (wall) wall.position.set(model.position.x, 2.18, wallFace + model.position.z + (wallFace < 0 ? -0.04 : 0.04));   // 板面正好在 wall 那个位置上
@@ -1688,6 +1715,7 @@ async function render(buf, name, moveId, propName) {
   const sole = kf ? (kf.contact ? lowMesh : lowBone) - (kf.lift || 0) : new THREE.Box3().setFromObject(model).min.y;
   const fl = wp(bones.mixamorigLeftFoot), fr = wp(bones.mixamorigRightFoot);
   model.position.set(-(fl.x + fr.x) / 2, -sole, -(fl.z + fr.z) / 2);
+  floorReady = true;
   measure();
   big.expandByScalar(0.06);                                         // 身体比骨头粗一圈的余量
   const H = big.max.y;

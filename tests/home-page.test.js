@@ -42,10 +42,10 @@ global.getApp = () => app;
   console.assert(e.prevented && page.data.name === '选择训练方案' && page.data.tag === '跟练 / 选方案' && names(page) === '自拟方案,系统方案,AI 排课', '单击「开始跟练」进选择训练方案');
   page.onKeyUp(key('ArrowUp'));
   page.onKeyUp(key('Enter'));
-  console.assert(page.data.name === '系统方案' && page.data.context === '21 套训练方案' && page.data.pos === '1 / 21' && page.data.rows.length === 5 && metas(page).indexOf('08:45,17:40 · 器械') === 0, '单击「系统方案」：21 套，一屏先显示 5 行，右边是时长: ' + metas(page));
-  console.assert(page.data.next === true && page.data.prev === false, '21 行放不下一屏：选中第一行时右上角只出现「往后翻」');
+  console.assert(page.data.name === '系统方案' && page.data.context === '全身 · 3 套方案' && page.data.pos === '1 / 3' && page.data.hasTabs === true && page.data.tabs.map((t) => t.text).join() === '全身,上肢,胸部,背部,下肢,核心,拉伸' && page.data.rows.length === 3 && metas(page) === '08:45,17:40 · 器械,36:25 · 器械', '单击「系统方案」：顶上七个分类、在全身，下面只列这一类的三套: ' + metas(page));
+  console.assert(page.data.next === false && page.data.prev === false && page.data.tabs[0].on === true && page.data.tabs.every((t) => !t.hot) && page.data.hint === '前后滑选方案 · 滑到头选分类 · 单击确认', '三套一屏放得下，不用翻页；焦点在第一套上，不在分类栏上');
   page.onKeyUp(key('ArrowUp'));
-  console.assert(page.data.pos === '2 / 21' && sel(page) === 'HIIT 间歇' && page.data.rows.filter((r) => r.sel).length === 1, '向前滑选中第二行');
+  console.assert(page.data.pos === '2 / 3' && sel(page) === 'HIIT 间歇' && page.data.rows.filter((r) => r.sel).length === 1, '向前滑选中第二行');
   page.onKeyUp(key('Enter'));
   console.assert(page.data.name === 'HIIT 间歇' && page.data.tag === '跟练 / 确认方案' && page.data.context === '6 个动作 · 18 组 · 17:40' && page.data.hint === '需准备：器械' && names(page) === '开始这套训练,返回换方案' && page.data.pos === '1 / 2' && page.data.info.map((r) => r.text).join() === '波比跳,跳箱,…还有 16 段' && page.data.hasInfo === true && page.data.showHint === true, '进确认方案：开始在最上面，返回换方案在它下面，每个动作在详情块里（放不下 5 个，先给两个，其余并成一行）: ' + page.data.info.map((r) => r.text).join());
   console.assert(page.data.rows[0].hasBand === true && page.data.rows[0].bandColor === '#40FF5E' && page.data.rows[0].color === '#002008' && page.data.rows[0].icon === '\uE3D0' && page.data.rows[1].icon === '\uE058', '确认方案：选中的开始是亮绿底深字，返回换方案是左箭头');
@@ -60,7 +60,7 @@ global.getApp = () => app;
   page.onKeyUp(key('ArrowUp'));
   console.assert(sel(page) === '返回换方案', '向前滑到返回换方案');
   e = key('Enter'); page.onKeyUp(e);
-  console.assert(e.prevented && page.data.name === '系统方案' && page.data.pos === '2 / 21', '单击「返回换方案」：回系统方案，选中还是全身力量循环');
+  console.assert(e.prevented && page.data.name === '系统方案' && page.data.context === '全身 · 3 套方案' && page.data.pos === '2 / 3', '单击「返回换方案」：回系统方案，还是全身这一类、刚才那一套');
   page.onKeyUp(key('Backspace'));
   console.assert(page.data.name === '选择训练方案' && sel(page) === '系统方案', '双击回选择训练方案，选中还原');
   page.onKeyUp(key('Backspace'));
@@ -69,15 +69,44 @@ global.getApp = () => app;
   console.assert(!e.prevented && page.data.name === 'Rokidgym' && global.wx.navigated.length === 1, '第一层双击不拦（交给系统退出智能体）');
   console.assert(page.data.showHint === true && page.data.hint === '前后滑选中 · 单击确认', '提示每次都显示（照原型；以前只显示头三次）');
 
-  // ---- 手机：系统方案里右上角的 › ‹ 翻一屏 ----
-  page.tapRow(tap(0));                                                // 开始跟练
-  page.tapRow(tap(1));                                                // 系统方案（进这一层后选中从第一行开始）
-  page.tapNext();
-  console.assert(page.data.pos === '6 / 21' && page.data.prev === true && page.data.next === true && sel(page) === '上肢负重强化', '点 › 往后翻一屏：选中跳 5 行到第 6 行（上肢负重强化）: ' + sel(page));
-  page.tapNext(); page.tapNext(); page.tapNext();
-  console.assert(page.data.pos === '21 / 21' && page.data.next === false && sel(page) === '久坐肩颈放松', '一直翻：到最后一行就停');
-  page.tapPrev();
-  console.assert(page.data.pos === '16 / 21' && sel(page) === '核心激活', '点 ‹ 往前翻一屏: ' + sel(page));
+  // 背部激活：普通明细不抢焦点，只选中末行「还有 8 段」。展开后翻页能看齐所有 10 段。
+  const detail = await open();
+  detail.tapRow(tap(0)); detail.tapRow(tap(1)); detail.tapTab(tap(3)); detail.tapRow(tap(0));
+  console.assert(detail.data.info.at(-1).text === '…还有 8 段', '背部激活省略八段');
+  detail.onKeyUp(key('ArrowUp')); detail.onKeyUp(key('ArrowUp'));
+  console.assert(detail.data.moreHot && detail.data.info.at(-1).more && sel(detail) === '', '镜腿可选中展开入口，普通明细仍不可选');
+  detail.onKeyUp(key('Enter'));
+  const all = detail.data.info.map((r) => r.text);
+  while (detail.data.next && all.length < 10) {
+    detail.onKeyUp(key('ArrowUp'));
+    all.push(...detail.data.info.map((r) => r.text));
+  }
+  console.assert(detail.data.context === '动作明细' && all.length === 10 && all.every((s) => !s.includes('还有')) && !detail.data.next, '展开后能读到所有十段，不折叠');
+  detail.onKeyUp(key('Backspace'));
+  console.assert(detail.data.name === '背部激活' && detail.data.info.at(-1).text === '…还有 8 段', '双击只回原方案');
+  detail.tapMore();
+  console.assert(detail.data.context === '动作明细' && detail.data.prev === false, '点按同样从明细第一页打开');
+  detail.tapNext();
+  console.assert(detail.data.prev, '点按可以翻页');
+  detail.tapRow(tap(0));
+  console.assert(detail.data.name === '背部激活' && detail.data.info.at(-1).text === '…还有 8 段', '点按返回原方案');
+
+  // ---- 顶部分类栏（眼镜）：滑到头再滑，焦点去分类栏；前后滑换分类，单击切过去 ----
+  page.tapRow(tap(0)); page.tapRow(tap(1));                          // 开始跟练 → 系统方案
+  page.onKeyUp(key('ArrowDown'));
+  console.assert(page.data.tabs[0].hot === true && page.data.tabs[0].on === true && names(page) === '全身有氧基础,HIIT 间歇,全身力量循环' && page.data.rows.every((r) => !r.sel) && page.data.pos === '' && page.data.hint === '前后滑换分类 · 单击确认', '第一套再向后滑：焦点去顶部分类栏（亮框在全身上），列表里没有选中的行');
+  page.onKeyUp(key('ArrowDown'));
+  console.assert(page.data.tabs[6].hot === true && page.data.tabs[0].on === true, '分类栏上向后滑：亮框绕到最后一个分类（拉伸），当前分类还是全身');
+  page.onKeyUp(key('Enter'));
+  console.assert(names(page) === '练前动态热身,练后全身放松,久坐肩颈放松' && page.data.context === '拉伸 · 3 套方案' && page.data.pos === '1 / 3' && page.data.tabs[6].on === true && page.data.tabs.every((t) => !t.hot), '单击：切到拉伸，焦点回到第一套');
+
+  // ---- 手机：点分类直接切过去；点一套进确认方案；双击回来还在这一类 ----
+  page.tapTab(tap(4));
+  console.assert(names(page) === '下肢激活,下肢力量,下肢强化' && page.data.context === '下肢 · 3 套方案' && page.data.pos === '1 / 3' && page.data.tabs[4].on === true, '点「下肢」：切到下肢这一类');
+  page.tapRow(tap(1));
+  console.assert(page.data.name === '下肢力量' && page.data.tag === '跟练 / 确认方案', '点一套进确认方案');
+  page.onKeyUp(key('Backspace'));
+  console.assert(page.data.name === '系统方案' && page.data.context === '下肢 · 3 套方案' && page.data.pos === '2 / 3', '双击回系统方案：还在下肢这一类、刚才那一套上');
 
   // ---- 方案与动作：自拟方案 / 系统方案 / AI 排课 / 动作库。还没有自拟方案时只有「自己排」 ----
   page.onKeyUp(key('Backspace')); page.onKeyUp(key('Backspace'));     // 回第一层

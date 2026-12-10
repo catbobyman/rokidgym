@@ -38,12 +38,16 @@ const adjSex = menuLevel(['profile', 'info'], none, undefined, {}, { field: 'sex
 console.assert(adjSex.rows[2].value === '‹ 男 / 女 ›' && adjSex.rows[2].hot === true, '正在调性别：右栏写「‹ 男 / 女 ›」');
 console.assert(plans.rows[3].go === 'library' && plans.rows[2].go === 'ai-plan', '动作库、AI 排课通向各自的页面');
 
-// 系统方案：两个入口进来看到的是同一张单子
+// 系统方案：顶上一排分类标签，下面只列当前这一类（小陈 2026-12-10：要顶部分类导航，不是 21 套排成一整列）
+const TABS = '全身,上肢,胸部,背部,下肢,核心,拉伸';
 for (const base of [['start'], ['plans']]) {
   const sys = menuLevel(base.concat(['presets']), none);
-  console.assert(sys.title === '系统方案' && sys.context === '21 套训练方案' && sys.rows.length === 21, '系统方案：21 套: ' + sys.rows.length);
-  console.assert(sys.rows[0].name === '全身有氧基础' && sys.rows[0].value === '08:45' && sys.rows[0].next.join() === base.concat(['presets', 'course-aerobic-base']).join(), '每个方案一行，右边是练下来的时长；单击进确认方案: ' + sys.rows[0].value);
+  console.assert(sys.title === '系统方案' && sys.tabs.map((t) => t.text).join() === TABS && sys.context === '全身 · 3 套方案', '系统方案：顶上七个分类，默认在全身: ' + sys.tabs.map((t) => t.text).join() + ' / ' + sys.context);
+  console.assert(names(sys) === '全身有氧基础,HIIT 间歇,全身力量循环' && sys.rows[0].value === '08:45' && sys.rows[0].next.join() === base.concat(['presets', 'course-aerobic-base']).join(), '下面只列这一类的三套，右边是练下来的时长；单击进确认方案: ' + names(sys));
   console.assert(sys.rows[1].value === '17:40 · 器械' && sys.rows[0].value.indexOf('器械') < 0, '要器械的方案在时长后面注明: ' + sys.rows[1].value);
+  console.assert(sys.tabs[0].on === true && sys.tabs[0].color === '#40FF5E' && sys.tabs[0].fw === 'bold' && sys.tabs[1].off === true && sys.tabs[1].color === '#8FC397' && sys.tabs.every((t) => !t.hot && t.ring === '#000000'), '当前分类亮字加粗，别的灰字；焦点不在标签上就没有亮框');
+  const onTab = menuLevel(base.concat(['presets']), none, undefined, null, null, { zone: 'tabs', tab: 5, nav: 6 });
+  console.assert(names(onTab) === '核心激活,核心力量,核心强化' && onTab.context === '核心 · 3 套方案' && onTab.hint === '前后滑换分类 · 单击确认' && onTab.tabs[5].on === true && onTab.tabs[6].hot === true && onTab.tabs[6].ring === '#40FF5E', '焦点在分类栏上：亮框跟着走，列表还是当前这一类（核心）: ' + names(onTab));
 }
 
 // 确认方案：开始这套训练在最上面，返回换方案在它下面，再往下是每个动作
@@ -82,11 +86,11 @@ console.assert(menu.path().length === 0 && menu.sel() === 0, '一开始在第一
 console.assert(menu.enter() === 'down' && menu.level().title === '选择训练方案' && menu.sel() === 0, '单击「开始跟练」进选择训练方案');
 menu.move(1);
 console.assert(menu.enter() === 'down' && menu.level().title === '系统方案', '单击「系统方案」');
-menu.select(20);
+menu.move(-1); menu.move(-1); menu.enter(); menu.select(2);      // 第一套再向后滑、再向后滑（亮框绕到拉伸）、单击切过去，选中最后一套
 console.assert(menu.enter() === 'down' && menu.level().tag === '跟练 / 确认方案' && menu.sel() === 0, '选一套 → 确认方案，一进来选中就在「开始这套训练」上');
 const res = menu.enter();
 console.assert(res && res.go === 'train' && res.plan.id === 'course-desk-release' && menu.path().length === 3, '选一套 → 确认方案（开始这套训练就在选中上）→ 单击带着这套去跟练页: ' + (res && res.plan && res.plan.id));
-console.assert(menu.back() === true && menu.level().title === '系统方案' && menu.sel() === 20, '双击回到系统方案，选中还是那一套');
+console.assert(menu.back() === true && menu.level().title === '系统方案' && menu.level().context === '拉伸 · 3 套方案' && menu.sel() === 2, '双击回到系统方案，还在拉伸这一类、选中还是那一套');
 console.assert(menu.back() === true && menu.back() === true && menu.path().length === 0 && menu.sel() === 0 && menu.level().title === 'Rokidgym', '一路双击回第一层，选中还原成「开始跟练」');
 console.assert(menu.back() === false, '第一层没有上一层');
 // 「返回换方案」：回到上一层，选中还停在刚才那套上
@@ -120,9 +124,10 @@ console.assert(view.rows.map((r) => r.icon).join() === '\uE3D0,\uE260,\uE3B4' &&
 console.assert(view.rows[1].off === true && view.rows[1].body === true && view.rows[1].main === false && view.rows[1].bar === false && view.rows[1].hasBand === false, '其余行未选中：没有竖条也没有底');
 console.assert(view.showHint === true && view.hint === '前后滑选中 · 单击确认' && view.prev === false && view.next === false, '提示原样带过去；3 行不用翻页');
 const sysView = screenView(menuLevel(['plans', 'presets'], none), 1, false);
-console.assert(sysView.pos === '2 / 21' && sysView.rows.length === 5 && sysView.rows[1].sel === true && sysView.rows[1].text === 'HIIT 间歇' && sysView.prev === true && sysView.next === true && sysView.nameSize === 23 && sysView.rows[1].icon === '\uE0B6', '21 行只显示 5 行，选中的始终在屏里；系统方案每行是杠铃图标: ' + sysView.rows.map((r) => r.text).join());
-const lastView = screenView(menuLevel(['plans', 'presets'], none), 20, false);
-console.assert(lastView.pos === '21 / 21' && lastView.next === false && lastView.prev === true && lastView.rows[4].sel === true && lastView.rows[4].text === '久坐肩颈放松', '选中最后一行时窗口挪到最后 5 行');
+console.assert(sysView.pos === '2 / 3' && sysView.rows.length === 3 && sysView.rows[1].sel === true && sysView.rows[1].text === 'HIIT 间歇' && sysView.prev === false && sysView.next === false && sysView.nameSize === 23 && sysView.rows[1].icon === '\uE0B6', '系统方案一屏三行，不用翻页；每行是杠铃图标: ' + sysView.rows.map((r) => r.text).join());
+console.assert(sysView.hasTabs === true && sysView.tabs.length === 7 && sysView.blockGap === 10 && sysView.gapT > 2 && sysView.gapB > 2 && sysView.gapF > 2, '分类标签行带给页面；加了这一行以后三个留白仍然都在，一屏放得下: ' + [sysView.gapT, sysView.gapB, sysView.gapF].join());
+const noTabs = screenView(menuLevel(['start'], none), 0, false);
+console.assert(noTabs.hasTabs === false && noTabs.tabs.length === 0, '别的层没有分类标签');
 const cv = screenView(confirm, 0, false);
 console.assert(cv.pos === '1 / 2' && cv.rows.length === 2 && cv.info.map((r) => r.text + '/' + r.meta).join() === '原地踏步/1组 · 30秒 / 休 15秒,走步开合/1组 · 30秒 / 休 15秒,…还有 10 段/', '确认方案：位置指示只算两个选项；每个动作在详情块里');
 console.assert(screenView(menuLevel(['start'], none), 2, false).hint === '前后滑选中 · 单击确认', '位置指示 = 选中第几行 / 共几行');
@@ -137,14 +142,38 @@ const personalRows = screenView(menuLevel(['plans', 'personal'], mine), 0, true)
 console.assert(personalRows[0].text === '周日胸肩' && personalRows[0].icon === '\uE2F2' && personalRows[personalRows.length - 2].icon === '\uE2F2' && last.text === '自己排' && last.icon === '\uE3B4' && last.meta === '新建方案', '自拟方案（从方案与动作进来）：每套方案是列表图标，最后一行「自己排 · 新建方案」是铅笔图标: ' + iconsOf(menuLevel(['plans', 'personal'], mine)));
 console.assert(iconsOf(confirm) === '开始这套训练=\uE3D0 返回换方案=\uE058' && screenView(menuLevel(['plans', 'personal', mine[0].id], mine), 0, true).rows.map((r) => r.icon).join() === '\uE3D0,\uE3B4', '确认方案：播放 / 左箭头；方案详情：播放 / 铅笔');
 
+// ---- 顶部分类栏（眼镜）：在三套之间滑，滑到头再滑焦点去分类栏；分类栏上前后滑换分类、单击切过去 ----
+const tm = createHomeMenu(() => none);
+tm.enter(); tm.move(1); tm.enter();                                   // 开始跟练 → 系统方案（全身，选中第一套）
+tm.move(-1);
+console.assert(tm.zone() === 'tabs' && tm.level().tabs[0].hot === true && names(tm.level()) === '全身有氧基础,HIIT 间歇,全身力量循环', '第一套再向后滑：焦点去顶部分类栏，从当前分类开始，列表不变');
+tm.move(-1);
+console.assert(tm.zone() === 'tabs' && tm.level().tabs[6].hot === true && tm.level().tabs[0].on === true, '分类栏上向后滑：亮框绕到最后一个分类（拉伸），当前分类还是全身');
+tm.enter();
+console.assert(names(tm.level()) === '练前动态热身,练后全身放松,久坐肩颈放松' && tm.level().context === '拉伸 · 3 套方案' && tm.zone() === 'rows' && tm.sel() === 0 && tm.level().tabs[6].on === true && tm.level().tabs.every((t) => !t.hot), '单击：切到拉伸，焦点回到第一套');
+tm.move(1); tm.move(1); tm.move(1);
+console.assert(tm.zone() === 'tabs' && tm.level().tabs[6].hot === true, '最后一套再向前滑：焦点去分类栏');
+tm.move(1);
+console.assert(tm.level().tabs[0].hot === true, '分类栏上向前滑：亮框绕回第一个分类');
+for (let k = 0; k < 4; k++) tm.move(1);                              // 上肢、胸部、背部、下肢
+tm.enter(); tm.move(1);                                               // 切到下肢，选中第二套
+console.assert(names(tm.level()) === '下肢激活,下肢力量,下肢强化' && tm.sel() === 1 && tm.zone() === 'rows', '切到下肢，选中第二套');
+tm.enter();
+console.assert(tm.level().title === '下肢力量' && tm.level().tag === '跟练 / 确认方案', '单击一套进确认方案');
+tm.back();
+console.assert(tm.level().title === '系统方案' && tm.level().context === '下肢 · 3 套方案' && tm.sel() === 1 && tm.zone() === 'rows', '「返回换方案」：还停在下肢这一类、刚才那一套上');
+tm.pickTab(2);
+console.assert(names(tm.level()) === '胸部激活,胸部力量,胸部强化' && tm.sel() === 0 && tm.zone() === 'rows', '手机点分类：直接切过去，选中第一套');
+
 // ---- 翻一屏（手机点右上角的 ‹ ›）：选中跳 5 行，到头就停 ----
-const mp = createHomeMenu(() => none);
-mp.enter(); mp.move(1); mp.enter();                                   // 开始跟练 → 系统方案
+const many = Array.from({ length: 7 }, (_, i) => ({ id: `m${i}`, name: `方案${i + 1}`, blocks: [{ slug: 'push-up', sets: 2, workSec: 30, restSec: 15 }] }));
+const mp = createHomeMenu(() => many);
+mp.enter(); mp.enter();                                               // 开始跟练 → 自拟方案（七套，比一屏长）
 mp.page(1);
-console.assert(mp.sel() === 5 && mp.level().title === '系统方案', '往后翻一屏：从第 1 行跳到第 6 行');
-mp.page(1); mp.page(1); mp.page(1);
-console.assert(mp.sel() === 20, '一直往后翻：停在最后一行');
+console.assert(mp.sel() === 5 && mp.level().title === '自拟方案', '往后翻一屏：从第 1 行跳到第 6 行');
+mp.page(1);
+console.assert(mp.sel() === 6, '一直往后翻：停在最后一行');
 mp.page(-1);
-console.assert(mp.sel() === 15, '往前翻一屏：往回跳 5 行');
+console.assert(mp.sel() === 1, '往前翻一屏：往回跳 5 行');
 
 console.done('home.test.js');
