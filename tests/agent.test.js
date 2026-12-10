@@ -10,6 +10,7 @@ let heard = '', pick = null, modelErr = '', asked = null, recError = '', reply =
 const spoken = [], nav = [];
 global.SpeechRecognition = class {
   start() {
+    voiceOrder.push('开始收音');
     if (recError) { setTimeout(() => { this.onerror({ error: recError }); this.onend(); }, 0); return; }
     setTimeout(() => { if (heard) this.onresult({ resultIndex: 0, results: [[{ transcript: heard }]] }); this.onend(); }, 0);
   }
@@ -26,7 +27,14 @@ global.LanguageModel = {
   },
 };
 global.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-global.speechSynthesis = { speak: (u) => spoken.push(u.text), cancel() {} };
+global.speechSynthesis = { speak: (u) => spoken.push(u.text), async synthesize(u) { return { text: u.text, abort() {} }; } };
+const voiceOrder = [];
+global.SpeechAudioPlayer = class {
+  constructor(task) { this.task = task; this.audioPlayer = { onEnded() {}, onError() {} }; }
+  play() { spoken.push(this.task.text); }
+  stop() { voiceOrder.push('停播'); }
+  destroy() {}
+};
 const real = { si: global.setInterval, ci: global.clearInterval, log: console.log };
 global.setInterval = () => 't1';
 global.clearInterval = () => {};
@@ -144,7 +152,10 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   // ---- 跟练页：只给 training；做不做按会话的状态，和镜腿一样 ----
   app.globalData.plan = null;
   const train = begin(await open('train'));
+  await settle();
+  voiceOrder.length = 0;
   await say(train, '等一下', { name: 'training', args: { action: 'pause' } });
+  console.assert(voiceOrder[0] === '停播' && voiceOrder[1] === '开始收音', '语音唤醒先停跟练播报，再同步开启麦克风: ' + voiceOrder);
   console.assert(asked.tools.join() === 'plan_make,training,none', '跟练页给模型 plan_make、training 和 none: ' + asked.tools);
   console.assert(train.session.state.paused === true, '说暂停：暂停了');
   console.assert(spoken.indexOf('已暂停') >= 0 && spoken.indexOf('现在做不了。') < 0, '暂停由会话自己念，接线不再多说: ' + spoken);
@@ -180,7 +191,7 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   console.assert(app.globalData.draft === null, '工作台上那份拿去练了，不留着');
   const snap2 = train2.session.snapshot();
   console.assert(snap2.phase === 'ready' && !snap2.paused && !snap2.done && train2.data.readyCls === 'ready', '新的一套从准备倒计时开始，不带着上一套的暂停');
-  console.assert(/^腿入门/.test(spoken[spoken.length - 1]), '念新这一套的摘要: ' + spoken);
+  console.assert(spoken.some((text) => /^腿入门/.test(text)), '保留新一套的对话摘要: ' + spoken);
   const recs = global.wx.store.records || [];
   console.assert(recs.length === 1 && recs[0].at === at2 && train2.at !== undefined, '没练完的那一次留在训练记录里: ' + JSON.stringify(recs.map((r) => r.at)));
   begin(train2);

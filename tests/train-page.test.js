@@ -185,6 +185,38 @@ global.getApp = () => app;
   console.assert(fallback.data.bigText === '12 / 12 组' && last.finished && last.seconds === 525 && last.plan.id === 'course-aerobic-base' && last.kcal > 0 && last.profile.height === 155 && last.profile.age === 50 && last.profile.sex === 'female', '默认课实际走完 12 段、8:45，存入记录和热量');
   fallback.onUnload();
 
+  // 本地倒数与画面同钟；跳过时作废尚未解码的「二」。
+  const clips = [];
+  global.AudioPlayer = class {
+    constructor() { clips.push(this); }
+    onCanplay(fn) { this.ready = fn; }
+    onEnded(fn) { this.end = fn; }
+    onError() {}
+    play() { this.played = true; }
+    stop() { this.stopped = true; }
+    destroy() { this.destroyed = true; }
+  };
+  app.globalData.plan = { id: 'audio', name: '语音测试', blocks: [{ slug: 'plank', sets: 2, workSec: 6, restSec: 15 }] };
+  const voice = await open();
+  const only = (name) => clips.at(-1).src === `/assets/training-voice/${name}.ogg`;
+  console.assert(voice.data.timerText === '3' && only('three'), '显示三时发出本地三');
+  clips.at(-1).ready();
+  console.assert(clips.at(-1).played, '当前数字解码后播放');
+  tick(1);
+  console.assert(voice.data.timerText === '2' && only('two'), '显示二时发出本地二');
+  tick(1);
+  console.assert(voice.data.timerText === '1' && only('one'), '显示一时发出本地一');
+  tick(1);
+  console.assert(voice.data.timerText === '00:06' && only('start'), '进入训练时播开始');
+  tick(4);
+  const late = clips.at(-1);
+  console.assert(voice.data.timerText === '00:02' && only('two'), '工作段结束前同步发出二');
+  voice.onKeyUp(key('ArrowUp'));
+  late.ready();
+  console.assert(late.stopped && late.destroyed && !late.played && voice.data.showRest, '跳过后迟到的旧数字不播放');
+  voice.onUnload();
+  delete global.AudioPlayer;
+
   Date.now = real.now; global.setInterval = real.si; global.clearInterval = real.ci;
   console.done('train-page.test.js');
 })().catch((e) => { console.error(e); process.exit(1); });

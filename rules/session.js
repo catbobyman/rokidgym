@@ -1,15 +1,32 @@
 // 跟练会话：纯逻辑，不碰界面和语音。
 // 用法: s = createSession(plan, {moves}); ev = s.start(); ev = s.tick()  // 每秒一次
-// tick 返回事件数组 [{type:'announce'|'count'|'pause'|'resume', text}]，由页面决定怎么播。
+// tick 返回事件数组 [{type:'announce'|'count'|'start'|'coach'|'pause'|'resume', text}]，由页面决定怎么播。
 // 时间用墙钟补算：页面被切走再回来，一次性把欠的秒数结算掉（每秒一步，不会跳组）。
 // s.outcome() 给出这次的结局：每一组的结果、走过的秒数、是否走到了最后一组。训练记录由它拼出来（rules/record.js）。
 // trainKey(state, code, doneSel) -> 'toggle' | 'skip' | 'back' | 'exit' | 'history' | 'next' | 'prev' | null：跟练页的镜腿键决策，页面和测试用同一份。
 
-// 一次 tick 推进多步时（页面切走后补算），只保留最后一条播报，避免语音队列积压
-function compact(events) {
-  const lastAnnounce = [...events].reverse().find(e => e.type === 'announce');
-  return events.filter(e => e.type !== 'announce' || e === lastAnnounce);
+// 补算时当秒的口令优先；当秒没口令才补播最后一次状态切换，不追读错过的数字。
+function compact(events, currentStart) {
+  if (currentStart < events.length) return events.slice(currentStart);
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].type === 'announce') return [events[i]];
+  }
+  return [];
 }
+
+// 只给这些常见动作一条已写好的组中要领，不拼动作库里的长文案。
+const MIDPOINT_CUES = {
+  plank: '保持呼吸，别憋气。',
+  'push-up': '身体保持一条线。',
+  'bodyweight-squat': '脚掌踩稳。',
+  deadlift: '杠铃贴腿，控制下放。',
+  'barbell-bench-press': '脚踩稳，控制下放。',
+  'dumbbell-bench-press': '手腕稳住，慢慢下放。',
+  'leg-press': '脚踩稳，膝盖别锁死。',
+  'jumping-jack': '落地轻一点。',
+  'hip-thrust': '顶端收紧臀部。',
+  'walking-lunge': '躯干保持直立。',
+};
 
 // 跟练页的操作（页面和测试用同一份决策，照 HTML 原型）：
 //   训练里：单击 = 暂停 / 继续（按钮上亮框的那个），向前滑 = 跳过本组，向后滑 = 倒退到上一组，双击 = 退出（回首页，不退出智能体）。
@@ -43,29 +60,58 @@ export function createSession(plan, opts) {
   // 单侧的动作在方案里拆成左边、右边两段（block 带 side: 'l' | 'r'），口令里说清左边右边；别的动作不加
   const name = (b) => (b.side === 'l' ? '左边' : b.side === 'r' ? '右边' : '') + opts.moves[b.slug].name;
   const s = { phase: readySec ? 'ready' : 'work', block: 0, set: 1, remain: readySec || blocks[0].workSec, done: false, paused: false,
-    lastTick: null, _events: [] };
+    lastTick: null };
+  const hiit = plan.id === 'course-hiit';
+  const cued = new Set();
+  const coached = new Set();
+  let lastCoachSecond = -Infinity;
+  let finalSaid = false;
+  const events = [];
   // 每一组的结果，一个动作一行，一组一个字：f 做满，p 未做满，n 没做。同一组重做过只留最后一次
   const results = blocks.map((b) => Array(b.sets).fill('n'));
   let seconds = 0;                                  // 训练和休息实际走过的秒数，暂停不算
   const mark = (r) => { results[s.block][s.set - 1] = r; };
   const fullSets = () => results.reduce((a, row) => a + row.filter((r) => r === 'f').length, 0);
   const cur = () => blocks[s.block];
-  const push = (type, text) => s._events.push({ type, text });
+  const push = (type, text) => events.push({ type, text });
 
   const totalSets = () => blocks.reduce((a, b) => a + b.sets, 0);
   const hasNext = () => s.set < cur().sets || s.block < blocks.length - 1;
 
-  function sayWork() { push('announce', `第${s.set}组，${name(cur())}，${cur().workSec}秒。${opts.moves[cur().slug].cue}`); }
+  // 补算丢弃的口令不占次数：只在返回口令时加上首次要领和最后一组加油。
+  function takeEvents(currentStart = 0) {
+    return compact(events.splice(0), currentStart).map(({ type, text, slug, final }) => {
+      if (type === 'coach') {
+        coached.add(slug);
+        lastCoachSecond = seconds;
+      } else if (slug && !hiit && !cued.has(slug)) {
+        cued.add(slug);
+        const cue = (opts.moves[slug].cue || '').split(/[，。；、！？,.!?;\n]/, 1)[0].trim();
+        if (cue.length <= 12) text += cue;
+      }
+      if (final && !finalSaid) {
+        finalSaid = true;
+        if (!text.endsWith('。')) text += '。';
+        text += '最后一组了，加油。';
+      }
+      return { type, text };
+    });
+  }
+  function sayWork() {
+    const { slug, workSec } = cur();
+    events.push({ type: 'announce', text: `第${s.set}组，${name(cur())}，${workSec}秒。`, slug, final: !hasNext() });
+  }
   // 休息只在「后面还有下一组或下一个动作」时出现，所以总能说出接下来是什么
   function sayRest() {
     if (s.set < cur().sets) { push('announce', `休息${cur().restSec}秒。接下来是下一组${name(cur())}`); return; }
     const next = blocks[s.block + 1];
-    const swap = next.slug === cur().slug ? '换边，' : '';            // 下一段还是同一个动作 = 从左边换到右边
+    const { slug, side } = cur();
+    const swap = next.slug === slug && ((side === 'l' && next.side === 'r') || (side === 'r' && next.side === 'l')) ? '换边，' : '';
     push('announce', `休息${cur().restSec}秒。${swap}接下来是${name(next)}`);
   }
   function finish() { s.done = true; s.phase = 'done'; s.remain = 0; push('announce', '训练完成，共' + fullSets() + '组。'); }
-  // 准备倒计时数完：开始第一组
-  function begin() { s.phase = 'work'; s.remain = cur().workSec; sayWork(); }
+  // 准备倒计时数完：先给开始信号，再报第一组
+  function begin() { s.phase = 'work'; s.remain = cur().workSec; push('start', '开始'); sayWork(); }
   // 休息结束：下一组，或者下一个动作的第 1 组
   function startNext() {
     if (s.set < cur().sets) s.set += 1;
@@ -86,10 +132,14 @@ export function createSession(plan, opts) {
 
   return {
     state: s,
-    // 开始。有准备倒计时时先不出声，数完开始第一组才念口令
-    start() { s.lastTick = Date.now(); if (s.phase === 'work') sayWork(); return s._events.splice(0); },
-    pause() { if (!s.done && !s.paused && s.phase !== 'ready') { s.paused = true; push('pause', ''); } return s._events.splice(0); },
-    resume(now = Date.now()) { if (s.paused) { s.paused = false; s.lastTick = now; push('resume', ''); } return s._events.splice(0); },
+    start() {
+      s.lastTick = Date.now();
+      if (s.phase === 'work') sayWork();
+      else if (s.phase === 'ready' && s.remain <= 3) push('count', String(s.remain));
+      return takeEvents();
+    },
+    pause() { if (!s.done && !s.paused && s.phase !== 'ready') { s.paused = true; push('pause', ''); } return takeEvents(); },
+    resume(now = Date.now()) { if (s.paused) { s.paused = false; s.lastTick = now; push('resume', ''); } return takeEvents(); },
     // 跳过（向前滑）：休息中 = 立刻开始下一组；训练中 = 这一组不做了，进入休息（最后一组则直接完成）。
     // 只在没有暂停、没有做完、不在准备倒计时里时有效，其余时候什么都不做。
     skip(now = Date.now()) {
@@ -97,7 +147,7 @@ export function createSession(plan, opts) {
       s.lastTick = now;                       // 新的一段从现在开始计，补算不能把之前的时间算到它头上
       if (s.phase === 'rest') startNext();
       else step('p');
-      return s._events.splice(0);
+      return takeEvents();
     },
     // 倒退（向后滑）：休息中 = 重做刚做完的那一组；训练中 = 回到上一组从头做。第 1 组没有上一组，什么都不做。
     back(now = Date.now()) {
@@ -110,24 +160,34 @@ export function createSession(plan, opts) {
       }
       s.lastTick = now;
       s.phase = 'work'; s.remain = cur().workSec; sayWork();
-      return s._events.splice(0);
+      return takeEvents();
     },
     tick(now = Date.now()) {
       if (s.done || s.paused || s.lastTick === null) return [];
-      let secs = Math.floor((now - s.lastTick) / 1000);
+      const secs = Math.floor((now - s.lastTick) / 1000);
       if (secs <= 0) return [];
       s.lastTick += secs * 1000;
+      let currentStart = 0;
       for (let i = 0; i < secs && !s.done; i++) {      // 一秒一步
+        currentStart = events.length;
         s.remain -= 1;
-        if (s.phase === 'ready') {                     // 准备倒计时：数完直接开始第一组，这几秒不算训练用时
+        if (s.phase === 'ready') {                     // 准备倒计时：这几秒不算训练用时
           if (s.remain <= 0) begin();
+          else if (s.remain <= 3) push('count', String(s.remain));
           continue;
         }
         seconds += 1;
         if (s.remain <= 0) step('f');
-        else if (s.phase === 'work' && s.remain <= 5) push('count', String(s.remain));
+        else if (s.remain <= 3 && (s.phase === 'work' || cur().restSec >= 15)) push('count', String(s.remain));
+        else if (i === secs - 1 && s.phase === 'work' && !hiit && seconds - lastCoachSecond >= 45) {
+          const { slug, workSec } = cur();
+          const text = MIDPOINT_CUES[slug];
+          if (workSec >= 30 && s.remain === Math.ceil(workSec / 2) && !coached.has(slug) && typeof text === 'string') {
+            events.push({ type: 'coach', text, slug });
+          }
+        }
       }
-      return compact(s._events.splice(0));
+      return takeEvents(currentStart);
     },
     // 这次的结局。正在做的那一组还没有结局，这时停下它就是未做满，所以给出去的那份里把它记成 p。
     // any：有没有哪一组已经结束过（做满，或被跳过）。一组都没结束过的不留训练记录
