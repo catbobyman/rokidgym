@@ -5,6 +5,7 @@ require('../tests/tap.js');
 //   练完：做满几组（大字）、用时、完成 / 查看记录两行。样子和尺寸照 HTML 原型在 480 × 352 上量的数（2026-12-09）。
 // 这里把会话快照翻译成要显示的字段。模板不做比较，只看这些字段和开关。
 const { trainView } = require('./train-view.js');
+const { createSession } = require('./session.js');
 const { MOVES } = require('../data/moves.js');
 // 一个永远没有动画的测试动作：临时加进动作库（页面测试里加的是同一个）。真动作出一张图就少一个「没有动画」的例子，所以不用真动作
 MOVES['test-bare-move'] = { name: '没有动画的测试动作', part: '腹', level: '入门', cue: '只给测试用', hasSprite: false };
@@ -13,7 +14,7 @@ const plan = { name: '测试方案', blocks: [{ slug: 'a', sets: 2, workSec: 30,
 // 快照的形状和 rules/session.js 的 snapshot() 一致（blockData 是当前这个动作的那一段方案）
 const snap = (over) => Object.assign({
   phase: 'work', block: 0, set: 1, remain: 30, done: false, paused: false,
-  total: 3, doneSets: 0, move: { name: '徒手深蹲', cue: '膝与脚尖同向' }, slug: 'a', blockData: plan.blocks[0],
+  nextBlock: null, pairedNext: false, total: 3, doneSets: 0, move: { name: '徒手深蹲', cue: '膝与脚尖同向' }, slug: 'a', blockData: plan.blocks[0],
 }, over);
 const outcome = { results: ['fn', 'n'] };                                // 会话的结局：第一组做满，其余没做
 
@@ -62,7 +63,7 @@ v = trainView(snap({ paused: true, remain: 18, set: 2, doneSets: 1 }), plan, nul
 console.assert(v.barTag === '已暂停' && v.name === '徒手深蹲' && v.context === '第 2 / 2 组', '暂停：动作名和组次还在');
 console.assert(v.timerText === '00:18' && v.cueText === '膝与脚尖同向' && v.toggleText === '继续' && v.showWork === true, '暂停时倒计时、要领都在，中间的操作是继续');
 v = trainView(snap({ phase: 'rest', paused: true, set: 1, remain: 15, doneSets: 1 }), plan, null, outcome);
-console.assert(v.barTag === '已暂停' && v.name === '下一组：徒手深蹲' && v.showRest === true, '休息中暂停：同样写「已暂停」');
+console.assert(v.barTag === '已暂停' && v.name === '下一组：徒手深蹲' && v.showWork && !v.showRest && v.toggleText === '继续', '休息中暂停：显示可用的继续按钮');
 
 // ---- 练完 ----
 const doneSnap = snap({ phase: 'done', done: true, remain: 0, doneSets: 3, set: 1, move: { name: 'B', cue: '' }, blockData: plan.blocks[1] });
@@ -88,7 +89,7 @@ console.assert(trainView(snap({ remain: 0 }), plan).timerText === '00:00', '归�
 // 图名用动作库里的 sprite（臀桥的图叫 kf-hip-thrust，不是动作名），一轮多长用 cycleMs；动作的标识和图名不是一回事
 const real = { blocks: [{ slug: 'hip-thrust', sets: 2, workSec: 30, restSec: 15 }, { slug: 'plank', sets: 1, workSec: 30, restSec: 15 }] };
 const rsnap = (over) => Object.assign({
-  phase: 'work', block: 0, set: 1, remain: 30, done: false, paused: false, total: 3, doneSets: 0,
+  phase: 'work', block: 0, set: 1, remain: 30, done: false, paused: false, nextBlock: null, pairedNext: false, total: 3, doneSets: 0,
   move: { name: '臀桥', cue: '' }, slug: 'hip-thrust', blockData: real.blocks[0],
 }, over);
 v = trainView(rsnap({}), real);
@@ -105,7 +106,7 @@ console.assert(v.showSprite === true && v.spriteStyle === 'background-image:url(
 const url = (s) => 'background-image:url(/assets/' + s + '.png)';
 const sidePlan = { blocks: [{ slug: 'neck-side-stretch', side: 'l', sets: 1, workSec: 30, restSec: 15 }, { slug: 'neck-side-stretch', side: 'r', sets: 1, workSec: 30, restSec: 0 }] };
 const ssnap = (over) => Object.assign({
-  phase: 'work', block: 0, set: 1, remain: 30, done: false, paused: false, total: 2, doneSets: 0,
+  phase: 'work', block: 0, set: 1, remain: 30, done: false, paused: false, nextBlock: null, pairedNext: true, total: 2, doneSets: 0,
   move: { name: '颈部侧向拉伸', cue: '' }, slug: 'neck-side-stretch', blockData: sidePlan.blocks[0],
 }, over);
 v = trainView(ssnap({}), sidePlan);
@@ -124,5 +125,16 @@ console.assert(v.name === '下一组：保加利亚分腿蹲 · 左' && v.contex
 v = trainView(bs({ set: 2, doneSets: 2 }), multi);
 console.assert(v.name === '换边：保加利亚分腿蹲 · 右' && v.context === '第 1 / 1 组' && v.spriteStyle === url('kf-bulgarian-split-squat-r'), '左边做完：写「换边」，小人换成右边的镜像图');
 console.assert(trainView(snap({}), plan).name === '徒手深蹲', '不带左右的动作：名字后面不加左右');
+
+// 提前换动作休息：预告真实的目标，不读本侧剩余组，也不误报成下一轮的换边。
+const jumpPlan = { blocks: [...multi.blocks, ...multi.blocks, plan.blocks[1]] };
+const jump = createSession(jumpPlan, { moves: MOVES }); jump.start();
+jump.nextExercise();
+v = trainView(jump.snapshot(), jumpPlan, null, jump.outcome());
+console.assert(v.name === '下一个：保加利亚分腿蹲 · 左' && v.context === '第 1 / 2 组' && v.spriteStyle === url('kf-bulgarian-split-squat'), '跳到下一轮的同一动作：预告下一动作，而不是本轮的下一组');
+jump.skip();
+jump.switchSide();
+v = trainView(jump.snapshot(), jumpPlan, null, jump.outcome());
+console.assert(v.name === '换边：保加利亚分腿蹲 · 右' && v.context === '第 1 / 1 组' && v.spriteStyle === url('kf-bulgarian-split-squat-r'), '主动换边休息：接下来是右侧第一组和镜像图');
 
 console.done('train-view.test.js');

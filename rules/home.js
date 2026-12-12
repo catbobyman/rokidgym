@@ -51,7 +51,7 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
     const at = Math.max(0, Math.min(view.tab || 0, tabs.length - 1));
     const shown = presets.filter((p) => p.part === tabs[at][0]);
     return { tag: 'Rokidgym', title: '系统方案', context: `${tabs[at][1]} · ${shown.length} 套方案`,
-      hint: view.zone === 'tabs' ? '前后滑换分类 · 单击确认' : '前后滑选方案 · 滑到头选分类 · 单击确认',
+      hint: view.zone === 'tabs' ? '前后滑选分类 · 单击确认' : '前后滑选方案 · 向后滑到分类 · 单击确认',
       tabs: tabs.map(([part, text], i) => chip(text, i, i === at, view.zone === 'tabs' && view.nav === i)),
       rows: shown.map((p) => folder(p.id, 'barbell', p.name, [a, 'presets'], mmss(planSeconds(p)) + (p.needsGear ? ' · 器械' : ''))) };
   };
@@ -87,3 +87,21 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
 
 // 首页的菜单。自己排的方案每次问一遍（存完新的回来能看到）
 export const createHomeMenu = (getMine, getPresets, getProfile, getAdjust) => createMenu((path, view) => menuLevel(path, getMine(), getPresets && getPresets(), getProfile && getProfile(), getAdjust ? getAdjust() : null, view));
+
+const spokenName = (name) => String(name).toLowerCase().replace(/\s/g, '');
+export function voiceChoices(path, mine, presets = builtInPlans()) {
+  const section = path[1], base = path[0] === 'plans' ? 'plans' : 'start';
+  const cats = PRESET_TABS.filter(([part]) => presets.some((p) => p.part === part));
+  const choices = [];
+  if (section !== 'personal') cats.forEach(([part, text], tab) => {
+    if (section === 'presets') choices.push({ names: [text, part], path: [base, 'presets'], tab });
+    presets.filter((p) => p.part === part).forEach((p) => choices.push({ names: [p.name], path: [base, 'presets', p.id], tab }));
+  });
+  if (section !== 'presets') mine.forEach((p) => choices.push({ names: [p.name], path: ['start', 'personal', p.id] }));
+  return choices;
+}
+
+export function voiceChoice(label, choices) {
+  const key = spokenName(label);
+  return choices.filter((choice) => choice.names.some((name) => spokenName(name) === key));
+}

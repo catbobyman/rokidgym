@@ -140,5 +140,21 @@ const { loadPage } = require('./page.js');
   assert.equal(current().name, 'index');
   assert.equal(current().data.name, '自拟方案');
   assert.equal(texts(), '自己排');
+
+  // ---- 排课页说「开始」开练（排课页留在页面栈里）→ 跟练里换一套 → 退回排课页 → 再进选动作：动作库里是排课页手里那份草稿 ----
+  row('自己排'); row('选动作'); row('俯卧撑'); row('加入方案'); row('返回动作列表');
+  press('Backspace');
+  current().start();                                                    // 语音「开始」走的就是它
+  assert.equal(current().name, 'train');
+  app.globalData.draft = { id: 'swap-1', name: '换上的', blocks: [{ slug: 'plank', sets: 1, workSec: 20, restSec: 10 }] };
+  current().swap();                                                     // 语音「换一套」走的就是它：工作台上那份拿去练了，清掉
+  assert.equal(app.globalData.draft, null);
+  press('Backspace');                                                   // 退出跟练，回到排课页
+  assert.equal(current().name, 'plan');
+  row('选动作');
+  assert.equal(current().name, 'library');
+  row('俯卧撑');
+  assert.equal(texts(), '移出方案,返回动作列表', '换过一套以后再进选动作，单击动作进得了详情，而且认得草稿里已经有俯卧撑');
+  assert.equal(current().data.count, '全部 102 个 · 已选 1 个', '动作库看到的是排课页手里那份草稿，不是空的');
   console.done('flow.test.js');
 })().catch((e) => { console.error(e); process.exit(1); });

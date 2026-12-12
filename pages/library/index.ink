@@ -10,7 +10,7 @@ import { MOVES } from '../../data/moves.js';
 import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
-import { hear } from '../../platform/agent.js';
+import { wakeOn, exitAgent, voiceBack } from '../../platform/voice-page.js';
 
 // 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
 // 不用先进入分类；名称是一屏 5 行的列表，视图是一屏 3 × 2 张的图墙；最下面是数量和 上一页 / 下一页 / 完成。
@@ -20,7 +20,7 @@ import { hear } from '../../platform/agent.js';
 // 手机：点行、点卡片、点顶部的小标签（两种看法 / 各类别 / 翻页 / 完成）。
 // 节点一直放着、用样式开关切换（靠 ink:if 进了画面才创建的话，眼镜上会黑屏——2026-12-04 小陈遇到过）。
 export default {
-  data: { title: '动作库', padCls: 'root tight', pickerCls: 'picker', detailCls: 'detail hidden',
+  data: { voiceListening: false, title: '动作库', padCls: 'root tight', pickerCls: 'picker', detailCls: 'detail hidden',
     tabs: [], filters: [], pagePrev: {}, pageNext: {}, done: {}, bodyT: 0, bodyB: 0, count: '',
     gridCls: 'grid hidden', plistCls: 'plist',
     c1: { cls: 'card hidden' }, c2: { cls: 'card hidden' }, c3: { cls: 'card hidden' }, c4: { cls: 'card hidden' }, c5: { cls: 'card hidden' }, c6: { cls: 'card hidden' },
@@ -39,7 +39,18 @@ export default {
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改。
   // 挑动作时只开放只读的历史查询，不让语音换掉正在编辑的草稿。
-  onVoiceWakeup(event) { hear(event, () => ({ page: 'library', recordOnly: this.picking }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: '/pages/plan/index' }); }); },
+  onHide() { this.cancelVoice?.(); },
+  onUnload() { this.cancelVoice?.(); },
+  onVoiceWakeup(event) {
+    wakeOn(this, event, () => ({ page: 'library', recordOnly: this.picking }), (e) => {
+      if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: '/pages/plan/index' }); return; }
+      if (e.type !== 'screen') return false;
+      if (e.target === 'exit') return exitAgent();
+      if (e.target === 'home') return voiceBack(true);
+      if (e.target === 'back') { if (this.inDetail()) this.leaveDetail(); else voiceBack(); return; }
+      return false;
+    });
+  },
 
   inDetail() { return this.demo !== undefined; },
   count() { return pickerMoves(this.p, this.list).length; },
@@ -105,6 +116,7 @@ export default {
       const act = menuAction(code, ['detail']);                       // 详情只有一层：双击 = 回列表（path 给一项，menuAction 才把双击当成返回）
       if (!act) return;
       event.preventDefault();
+      this.cancelVoice?.();
       if (act === 'back') this.leaveDetail();
       else if (act === 'enter') this.enterDetail();
       else { this.detailMenu.move(act === 'next' ? 1 : -1); this.draw(); }
@@ -113,6 +125,7 @@ export default {
     const res = pickerKey(this.p, this.count(), code);
     if (!res) return;                                                // 不认识的键不拦
     event.preventDefault();
+    this.cancelVoice?.();
     if (res === 'back' || res === 'done') { wx.navigateBack(); return; }   // 双击 / 完成 = 离开这一页
     if (res !== 'moved') this.openDetail(this.pickAt(res.move).id);
     this.draw();
@@ -266,6 +279,7 @@ export default {
 
     <text class="foot">{{hint}}</text>
     </view>
+    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
   </view>
 </page>
 <style>
@@ -392,4 +406,5 @@ export default {
 .sprite-s-2480 { animation: play-s-2480 2480ms steps(32) infinite; }
 @keyframes play-s-2480 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 /* SPRITE-CSS-END */
+.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
 </style>

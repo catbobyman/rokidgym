@@ -9,7 +9,7 @@ import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/ap
 import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
-import { hear } from '../../platform/agent.js';
+import { wakeOn, exitAgent, voiceBack } from '../../platform/voice-page.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { library: '/pages/library/index?pick=1' };
@@ -20,7 +20,7 @@ const PAGES = { library: '/pages/library/index?pick=1' };
 // 眼镜：向前滑下一行、向后滑上一行、单击进入、双击回上一层；第一层双击不拦，就是返回。手机：点哪行进哪行，调数值时点最下面那一排。
 // 每一层显示什么在 rules/plan-edit.js 的 draftLevel，列表的机制在 rules/menu.js。
 export default {
-  data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '',
+  data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '',
     editing: false, valueText: '' },
 
   onLoad() {
@@ -61,7 +61,12 @@ export default {
       this.refresh();
       return;
     }
-    if (res && res.go === 'library') { this.fromPicker = true; wx.navigateTo({ url: PAGES.library }); return; }
+    if (res && res.go === 'library') {
+      setCurrentDraft(this.draft);                                // 跟练里换过一套时工作台可能已清空，选动作仍然改这一份
+      this.fromPicker = true;
+      wx.navigateTo({ url: PAGES.library });
+      return;
+    }
     if (res && res.go === 'apply') { applyRhythm(this.draft, res.rhythm); this.toEdit(); return; }
     if (res && res.go === 'save') { savePlans(persist(loadPlans(), this.draft)); this.exit(); return; }
     if (res && res.go === 'remove') { savePlans(persist(loadPlans(), Object.assign({}, this.draft, { blocks: [] }))); this.exit(); return; }
@@ -83,10 +88,17 @@ export default {
   },
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。已经在工作台上了，新排的那份直接换上来，不用跳页；说开始就开练
+  onHide() { this.cancelVoice?.(); },
+  onUnload() { this.cancelVoice?.(); },
   onVoiceWakeup(event) {
-    hear(event, () => ({ page: 'plan' }), (e) => {
-      if (e.type !== 'goto') return;
-      if (e.page === 'train') this.start(); else { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); }
+    wakeOn(this, event, () => ({ page: 'plan' }), (e) => {
+      if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
+      if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
+      if (e.type !== 'screen') return false;
+      if (e.target === 'exit') return exitAgent();
+      if (e.target === 'home') return voiceBack(true);
+      if (e.target === 'back') { if (this.editing || this.menu.path().length) this.back(); else voiceBack(); return; }
+      return false;
     });
   },
   reload() { this.fromPicker = false; this.onLoad(); },            // 工作台上换了一套：从头来（选中回第一行，不在调数值）
@@ -109,6 +121,7 @@ export default {
     const act = draftKey(event.code, this.menu.path(), !!this.editing);
     if (!act) return;                                               // 第一层的双击不拦，交给系统
     event.preventDefault();
+    this.cancelVoice?.();
     if (act === 'enter') { this.enter(); return; }
     if (act === 'back' || act === 'cancel') { this.back(); return; }
     if (act === 'more' || act === 'less') { this.adjust(act === 'more' ? 1 : -1); return; }
@@ -172,6 +185,7 @@ export default {
     <view class="gap" style="height: {{gapF}}px"></view>
 
     <text class="foot">{{hint}}</text>
+    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
   </view>
 </page>
 
@@ -219,4 +233,5 @@ export default {
 .ctl { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 80px; height: 32px; background-color: #0D2110; border: 1px solid #244B2A; border-radius: 4px; }
 .ctl.mid { width: 90px; }
 .ctl-tx { display: block; font-size: 13px; line-height: 15px; font-weight: bold; color: #40FF5E; text-align: center; }
+.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
 </style>

@@ -10,7 +10,7 @@
 //   go     交给页面去做的事：去别的页面（可以带着一套方案 plan）、回上一层（back）、存、应用……
 // 都没有 = 点了没反应的行（占位，或者只给人看的行）。
 // 镜腿：前后滑移动选中，单击进入，双击回上一层（选中还原成进来时那一行）。第一层的双击不处理，交给系统。
-// 带分类标签的层（层上写了 tabs）不绕回：滑到头再滑，焦点去顶部的标签上；标签上前后滑换分类（亮框跟着走），单击切过去，焦点回到第一行。
+// 带分类标签的层按屏幕顺序移动焦点（顶部标签 → 方案行）；不绕回，单击标签才切分类。
 import { dirOf } from './input.js';
 import { iconOf } from '../data/icons.js';
 
@@ -63,12 +63,17 @@ export function createMenu(levelOf, onPick) {
     tab: () => m.tab,
     row: () => level().rows[m.sel],
     select(i) { if (m.infoPage !== null) return; toRows(); m.sel = moveSel(0, i, level().rows.length); },                  // 越界就绕回范围内
-    // 前后滑移动选中，到头绕回另一头。带分类标签的层不绕：滑到头再滑，焦点去顶部的分类标签上（亮框从当前分类开始）
+    // 带分类标签时按屏幕顺序走：标签从左到右，再到方案列表。滑动不改变已确认的分类。
     move(d) {
-      if (m.zone === 'tabs') { m.nav = moveSel(m.nav, d, tabs().length); return; }
       if (m.infoPage !== null) { infoStep(d); return; }
-      const current = level(), n = current.rows.length;
-      if (tabs().length && ((d > 0 && m.sel >= n - 1) || (d < 0 && m.sel <= 0))) { m.zone = 'tabs'; m.nav = m.tab; return; }
+      const current = level(), n = current.rows.length, tabCount = (current.tabs || []).length;
+      if (tabCount) {
+        const at = m.zone === 'tabs' ? m.nav : tabCount + m.sel;
+        const next = Math.max(0, Math.min(tabCount + n - 1, at + d));
+        if (next < tabCount) { m.zone = 'tabs'; m.nav = next; }
+        else { toRows(); m.sel = next - tabCount; }
+        return;
+      }
       if (current.expandInfo && summary().hasMore) {
         if (m.zone === 'more') { toRows(); m.sel = d > 0 ? 0 : n - 1; return; }
         if ((d > 0 && m.sel === n - 1) || (d < 0 && m.sel === 0)) { m.zone = 'more'; return; }

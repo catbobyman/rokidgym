@@ -12,6 +12,7 @@
 //   memory / records / now   偏好记忆、训练记录、现在的时刻，执行排课时用
 import { PARTS, LEVELS, SCENES } from '../data/plans.js';
 
+export const NAV_TARGETS = ['home', 'back', 'exit', 'start', 'personal', 'presets', 'library', 'history', 'ai-plan', 'select'];
 export const TOOLS = [
   {
     name: 'records_query',
@@ -51,8 +52,8 @@ export const TOOLS = [
       properties: {
         action: {
           type: 'string',
-          enum: ['pause', 'resume', 'skip', 'back', 'quit'],
-          description: 'pause 暂停、停一下、等一下、等等，或者说自己要离开一下（我接个电话、我喝口水），或者说自己做不下去了、哪里不舒服（我不行了、撑不住了、做不动了、歇会儿、腿抽筋了、有点疼）；resume 继续、接着练、好了可以了；skip 跳过、下一个、这组不做了、不歇了直接来（跳过正在做的这一组，或者跳过这段休息）；back 倒退、上一组、重做、再来一遍刚才那组（回到上一组重做）；quit 不练了、结束、退出、今天到这。练完以后用户说返回、回去、好了，也是 quit。',
+          enum: ['pause', 'resume', 'skip', 'next-exercise', 'switch-side', 'back', 'quit', 'exit-agent'],
+          description: 'pause 暂停、停一下、等一下、等等，或者说自己要离开一下（我接个电话、我喝口水），或者说自己做不下去了、哪里不舒服（我不行了、撑不住了、做不动了、歇会儿、腿抽筋了、有点疼）；resume 继续、接着练、好了可以了；skip 跳过、下一个、这组不做了、不歇了直接来（跳过正在做的这一组，或者跳过这段休息）；next-exercise 明确说换下一个动作，跳过这个动作剩下的组；switch-side 换边，不等于换动作；back 倒退、上一组、重做、再来一遍刚才那组（回到上一组重做）；quit 返回上一页、退出训练、不练了、结束、今天到这。练完以后说回去、好了，也是 quit。exit-agent 退出、退出智能体、关闭智能体，关闭整个智能体，不是只退出训练。',
         },
       },
       required: ['action'],
@@ -61,8 +62,17 @@ export const TOOLS = [
   {
     name: 'plan_start',
     description: '开始跟练屏幕上摆着的这套方案。用户看过方案以后说开始、开练、就这套、可以了走起时调用。用户说的是想练什么（部位、时长、难度、换一套），那是要重新排，调 plan_make，不是这个。',
-    when: (ctx) => ctx.page === 'plan',
+    when: (ctx) => ctx.page === 'plan' || (ctx.page === 'home' && !!ctx.confirmPlan),
     parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'open_screen',
+    description: '打开已有页面或方案，不生成新方案。首页可打开开始跟练、自拟方案、系统方案、动作库、训练记录、AI 排课，或按名称选系统方案类别、已有方案；在其他非跟练页面，用户说「退出」就是要退出整个智能体，要回上一层会说「返回」，也可以回首页。问上次练了什么用 records_query，不打开记录页。',
+    when: (ctx) => ctx.page !== 'train' && !!ctx.page,
+    parameters: { type: 'object', properties: {
+      target: { type: 'string', enum: NAV_TARGETS, description: 'home 回首页，back 返回，exit 退出智能体，start 打开选方案的入口，personal 自拟方案，presets 系统方案，library 动作库，history 训练记录，ai-plan AI 排课，select 按名称选择。' },
+      label: { type: 'string', description: '仅 select 填用户说的分类名或方案名；不要猜测。' },
+    }, required: ['target'] },
   },
   {
     name: 'none',
@@ -82,7 +92,7 @@ export const TOOLS = [
 // 早先跟练中只给 training，理由是怕旁边的人一句话把页面带走；但每句话都要先叫醒才会听，这条理由站不住，反而让「暂停了说我要练腿」没反应。
 // none 什么时候都在：给模型一个「这句话不用办」的出口，不然它会挑一个最接近的工具凑数（模拟器实测）。
 // 用户只是跟它说话时，它不调用工具、直接用文字回答，那句回答由软件念出来（长度由 rules/commands.js 的 replyOf 管）
-export const toolsAt = (ctx) => TOOLS.filter((t) => t.when(ctx || {}) && (!(ctx && ctx.recordOnly) || ['records_query', 'record_review', 'none'].includes(t.name)));
+export const toolsAt = (ctx) => TOOLS.filter((t) => t.when(ctx || {}) && (!(ctx && ctx.recordOnly) || ['records_query', 'record_review', 'none', 'open_screen'].includes(t.name)));
 
 // 交给模型的那一份：只有名字、说明、参数（when 是软件自己用的）
 export const toolSpecs = (ctx) => toolsAt(ctx).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
@@ -108,13 +118,14 @@ export function instructions(ctx) {
       '他说自己做不下去了、撑不住了、哪里疼或不舒服，先替他停下来：调用 training，action 填 pause。',
       '他只是喊累、给自己打气、闲聊，或者说的是不要做某件事（别暂停、先别跳过），不调用工具，用一句话回他（鼓励一下、答应一声）。',
       '这句话明显是对旁边的人说的，调用 none，reason 填 not_for_me。',
-      '他明确要软件做一件事，但这些工具都做不到（想看动作库、想把这个动作换掉），调用 none，reason 填 cannot。',
+      '他明确要软件做一件事，但这些工具都做不到（训练中想打开动作库、想把动作替换成另一个特定动作），调用 none，reason 填 cannot。',
     ]).join('\n');
   }
   const ready = c.page === 'plan' && !!c.draft && (c.draft.blocks || []).length > 0;
   return common.concat([
     `用户现在在${PAGE_NAME[c.page] || '软件里'}。`,
     '「今天练什么」「随便来一套」这类没说条件的话也是要排一套：调用 plan_make，参数都不填。',
+    '要打开已有菜单、按名称选分类或方案、返回时用 open_screen，不要重新排课。只有当前确认页或已有草稿才可直接开始。',
   ], ready ? [
     `屏幕上摆着一套排好的方案${planName(c.draft) ? `（${planName(c.draft)}）` : ''}，还没开练。他说开始、就这套，调用 plan_start；他又说了想练什么、想改哪一项（短一点、换个部位、轻松点），是要换一套，调用 plan_make，只填他说要改的那一项。`,
   ] : [], [

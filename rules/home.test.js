@@ -47,7 +47,7 @@ for (const base of [['start'], ['plans']]) {
   console.assert(sys.rows[1].value === '17:40 · 器械' && sys.rows[0].value.indexOf('器械') < 0, '要器械的方案在时长后面注明: ' + sys.rows[1].value);
   console.assert(sys.tabs[0].on === true && sys.tabs[0].color === '#40FF5E' && sys.tabs[0].fw === 'bold' && sys.tabs[1].off === true && sys.tabs[1].color === '#8FC397' && sys.tabs.every((t) => !t.hot && t.ring === '#000000'), '当前分类亮字加粗，别的灰字；焦点不在标签上就没有亮框');
   const onTab = menuLevel(base.concat(['presets']), none, undefined, null, null, { zone: 'tabs', tab: 5, nav: 6 });
-  console.assert(names(onTab) === '核心激活,核心力量,核心强化' && onTab.context === '核心 · 3 套方案' && onTab.hint === '前后滑换分类 · 单击确认' && onTab.tabs[5].on === true && onTab.tabs[6].hot === true && onTab.tabs[6].ring === '#40FF5E', '焦点在分类栏上：亮框跟着走，列表还是当前这一类（核心）: ' + names(onTab));
+  console.assert(names(onTab) === '核心激活,核心力量,核心强化' && onTab.context === '核心 · 3 套方案' && onTab.hint === '前后滑选分类 · 单击确认' && onTab.tabs[5].on === true && onTab.tabs[6].hot === true && onTab.tabs[6].ring === '#40FF5E', '焦点在分类栏上：亮框跟着走，列表还是当前这一类（核心）: ' + names(onTab));
 }
 
 // 确认方案：开始这套训练在最上面，返回换方案在它下面，再往下是每个动作
@@ -86,7 +86,7 @@ console.assert(menu.path().length === 0 && menu.sel() === 0, '一开始在第一
 console.assert(menu.enter() === 'down' && menu.level().title === '选择训练方案' && menu.sel() === 0, '单击「开始跟练」进选择训练方案');
 menu.move(1);
 console.assert(menu.enter() === 'down' && menu.level().title === '系统方案', '单击「系统方案」');
-menu.move(-1); menu.move(-1); menu.enter(); menu.select(2);      // 第一套再向后滑、再向后滑（亮框绕到拉伸）、单击切过去，选中最后一套
+menu.move(-1); menu.enter(); menu.select(2);      // 第一套向后滑到拉伸，单击切过去，选中最后一套
 console.assert(menu.enter() === 'down' && menu.level().tag === '跟练 / 确认方案' && menu.sel() === 0, '选一套 → 确认方案，一进来选中就在「开始这套训练」上');
 const res = menu.enter();
 console.assert(res && res.go === 'train' && res.plan.id === 'course-desk-release' && menu.path().length === 3, '选一套 → 确认方案（开始这套训练就在选中上）→ 单击带着这套去跟练页: ' + (res && res.plan && res.plan.id));
@@ -142,28 +142,26 @@ const personalRows = screenView(menuLevel(['plans', 'personal'], mine), 0, true)
 console.assert(personalRows[0].text === '周日胸肩' && personalRows[0].icon === '\uE2F2' && personalRows[personalRows.length - 2].icon === '\uE2F2' && last.text === '自己排' && last.icon === '\uE3B4' && last.meta === '新建方案', '自拟方案（从方案与动作进来）：每套方案是列表图标，最后一行「自己排 · 新建方案」是铅笔图标: ' + iconsOf(menuLevel(['plans', 'personal'], mine)));
 console.assert(iconsOf(confirm) === '开始这套训练=\uE3D0 返回换方案=\uE058' && screenView(menuLevel(['plans', 'personal', mine[0].id], mine), 0, true).rows.map((r) => r.icon).join() === '\uE3D0,\uE3B4', '确认方案：播放 / 左箭头；方案详情：播放 / 铅笔');
 
-// ---- 顶部分类栏（眼镜）：在三套之间滑，滑到头再滑焦点去分类栏；分类栏上前后滑换分类、单击切过去 ----
+// ---- 分类栏和方案列表按屏幕顺序；滑动绝不确认 ----
 const tm = createHomeMenu(() => none);
-tm.enter(); tm.move(1); tm.enter();                                   // 开始跟练 → 系统方案（全身，选中第一套）
+tm.enter(); tm.move(1); tm.enter();
 tm.move(-1);
-console.assert(tm.zone() === 'tabs' && tm.level().tabs[0].hot === true && names(tm.level()) === '全身有氧基础,HIIT 间歇,全身力量循环', '第一套再向后滑：焦点去顶部分类栏，从当前分类开始，列表不变');
-tm.move(-1);
-console.assert(tm.zone() === 'tabs' && tm.level().tabs[6].hot === true && tm.level().tabs[0].on === true, '分类栏上向后滑：亮框绕到最后一个分类（拉伸），当前分类还是全身');
-tm.enter();
-console.assert(names(tm.level()) === '练前动态热身,练后全身放松,久坐肩颈放松' && tm.level().context === '拉伸 · 3 套方案' && tm.zone() === 'rows' && tm.sel() === 0 && tm.level().tabs[6].on === true && tm.level().tabs.every((t) => !t.hot), '单击：切到拉伸，焦点回到第一套');
-tm.move(1); tm.move(1); tm.move(1);
-console.assert(tm.zone() === 'tabs' && tm.level().tabs[6].hot === true, '最后一套再向前滑：焦点去分类栏');
+console.assert(tm.zone() === 'tabs' && tm.level().tabs[6].hot && tm.level().tabs[0].on, '第一套往回滑，焦点到相邻的拉伸标签，未确认');
 tm.move(1);
-console.assert(tm.level().tabs[0].hot === true, '分类栏上向前滑：亮框绕回第一个分类');
-for (let k = 0; k < 4; k++) tm.move(1);                              // 上肢、胸部、背部、下肢
-tm.enter(); tm.move(1);                                               // 切到下肢，选中第二套
-console.assert(names(tm.level()) === '下肢激活,下肢力量,下肢强化' && tm.sel() === 1 && tm.zone() === 'rows', '切到下肢，选中第二套');
-tm.enter();
-console.assert(tm.level().title === '下肢力量' && tm.level().tag === '跟练 / 确认方案', '单击一套进确认方案');
-tm.back();
-console.assert(tm.level().title === '系统方案' && tm.level().context === '下肢 · 3 套方案' && tm.sel() === 1 && tm.zone() === 'rows', '「返回换方案」：还停在下肢这一类、刚才那一套上');
+console.assert(tm.zone() === 'rows' && tm.sel() === 0, '反向滑原路回第一套');
+tm.move(1); tm.move(1); tm.move(1);
+console.assert(tm.zone() === 'rows' && tm.sel() === 2, '列表末尾再滑不跳回分类');
+tm.move(-1); tm.move(-1); tm.move(-1);
+for (let k = 0; k < 8; k++) tm.move(-1);
+console.assert(tm.level().tabs[0].hot, '过第一个标签不会绕回');
+for (let k = 0; k < 4; k++) tm.move(1);
+console.assert(tm.level().tabs[4].hot && tm.level().tabs[0].on && names(tm.level()).startsWith('全身有氧基础'), '滑到下肢，内容不变');
+tm.enter(); tm.move(1);
+console.assert(names(tm.level()) === '下肢激活,下肢力量,下肢强化' && tm.sel() === 1 && tm.zone() === 'rows', '单击才切到下肢，可继续选第二套');
+tm.enter(); tm.back();
+console.assert(tm.level().context === '下肢 · 3 套方案' && tm.sel() === 1, '返回仍在刚才的分类和方案上');
 tm.pickTab(2);
-console.assert(names(tm.level()) === '胸部激活,胸部力量,胸部强化' && tm.sel() === 0 && tm.zone() === 'rows', '手机点分类：直接切过去，选中第一套');
+console.assert(names(tm.level()) === '胸部激活,胸部力量,胸部强化' && tm.sel() === 0, '点按直接确认分类');
 
 // ---- 翻一屏（手机点右上角的 ‹ ›）：选中跳 5 行，到头就停 ----
 const many = Array.from({ length: 7 }, (_, i) => ({ id: `m${i}`, name: `方案${i + 1}`, blocks: [{ slug: 'push-up', sets: 2, workSec: 30, restSec: 15 }] }));

@@ -87,6 +87,15 @@ console.assert(does(act('pause', { phase: 'rest' })) === 'toggle' && does(act('r
 console.assert(act('pause').say === '' && act('quit').say === '', '不回话：口令由会话自己念');
 console.assert(act('pause').effects.length === 1 && act('pause').effects[0].type === 'session', '只有一个效果：对会话做一个操作');
 
+// ---- 换下一个动作 / 换边：做不做看会话现在有没有可去的目标（页面把会话的判断带进来）；不做时说清为什么 ----
+const jump = (action, ctx = {}) => run({ name: 'training', args: { action } }, Object.assign(TRAIN({ phase: ctx.phase || 'work' }), ctx));
+const refused = (res, say) => !res.ok && res.say === say && res.effects.length === 0;
+console.assert(jump('next-exercise', { hasNextExercise: true }).effects[0]?.action === 'next-exercise' && jump('next-exercise', { hasNextExercise: true }).say === '', '后面还有动作：换，不回话');
+console.assert(jump('switch-side', { canSwitchSide: true }).effects[0]?.action === 'switch-side', '可以换边：换');
+console.assert(refused(jump('next-exercise', { hasNextExercise: false }), '没有下一个动作了。'), '已经是最后一个动作：不换，也不顺手结束训练: ' + JSON.stringify(jump('next-exercise', { hasNextExercise: false })));
+console.assert(refused(jump('switch-side', { canSwitchSide: false }), '这个动作现在不能换边。'), '不能换边：说清是这个动作不能换边');
+console.assert(refused(jump('next-exercise', { phase: 'ready' }), '还没开始，开始后再换。') && refused(jump('switch-side', { phase: 'ready' }), '还没开始，开始后再换。'), '准备倒计时里说换：如实说还没开始，不说成没有下一个动作: ' + jump('next-exercise', { phase: 'ready' }).say);
+
 // ---- 不合法的调用什么都不做 ----
 const nothing = (res) => !res.ok && res.say === '' && res.effects.length === 0;
 console.assert(nothing(run({ name: 'training', args: { action: 'pause' } }, HOME())), '首页发来暂停');

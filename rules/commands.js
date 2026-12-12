@@ -75,9 +75,17 @@ function training(args, ctx) {
   if (!s) return NOT_DONE;
   let action = null;
   if (args.action === 'quit') action = 'exit';
+  else if (args.action === 'exit-agent') action = 'exit-agent';
   else if (args.action === 'pause') action = !s.done && !s.paused && s.phase !== 'ready' ? 'toggle' : null;   // 开练前数 3、2、1 的时候暂停不了（会话不认）
   else if (args.action === 'resume') action = !s.done && s.paused ? 'toggle' : null;
-  else action = s.done ? null : trainKey(s, KEY_OF[args.action]);   // 练完那一屏前后滑是在两行之间换，不是跳过、倒退
+  else if (args.action === 'next-exercise' || args.action === 'switch-side') {
+    const next = args.action === 'next-exercise';
+    if (!(next ? ctx.hasNextExercise : ctx.canSwitchSide)) {
+      // 准备倒计时里本来就不能跳，要如实说，不能说成「没有下一个动作了」
+      return { ok: false, say: s.phase === 'ready' ? '还没开始，开始后再换。' : next ? '没有下一个动作了。' : '这个动作现在不能换边。', effects: [] };
+    }
+    action = args.action;
+  } else action = s.done ? null : trainKey(s, KEY_OF[args.action]);   // 练完那一屏前后滑是在两行之间换，不是跳过、倒退
   return action ? { ok: true, say: '', effects: [{ type: 'session', action }] } : NOT_DONE;
 }
 
@@ -85,6 +93,7 @@ function training(args, ctx) {
 // 和排课页上点「开练」是同一件事，页面落地时走的也是同一段。工作台是空的（还没放动作）就不做，说一句为什么。
 // 开练以后不回话：第一个动作是什么，会话自己会念
 function planStart(args, ctx) {
+  if (ctx.page === 'home' && ctx.confirmPlan) return { ok: true, say: '', effects: [{ type: 'screen', target: 'begin' }] };
   const blocks = (ctx.draft && ctx.draft.blocks) || [];
   if (!blocks.length) return { ok: false, say: SAY.empty, effects: [] };
   return { ok: true, say: '', effects: [{ type: 'goto', page: 'train' }] };
@@ -115,7 +124,50 @@ function recordReview(args, ctx) {
   const comparison = delta === null ? '' : delta === 0 ? '，做满组数与上次同方案相同' : `，比上次同方案${delta > 0 ? '多' : '少'}做满${Math.abs(delta)}组`;
   return { ok: true, data: r, say: `${r.planName}，做满${r.sets.full}组，共${r.sets.total}组，用时${duration(r.seconds)}${r.kcal === null ? '' : `，约${r.kcal}千卡`}${comparison}。`, effects: [] };
 }
-const RUN = { plan_make: planMake, training, plan_start: planStart, records_query: recordsQuery, record_review: recordReview, none };
+function openScreen(args, ctx) {
+  const { target, label } = args;
+  const common = target === 'home' || target === 'back' || target === 'exit';
+  if (!common && ctx.page !== 'home' && ctx.page !== 'index') return NOT_DONE;
+  if (target === 'select' && (!label || !label.trim())) return { ...NOT_DONE, say: '你要选哪一项？' };
+  return { ok: true, say: '', effects: [{ type: 'screen', target, label }] };
+}
+const RUN = { plan_make: planMake, training, plan_start: planStart, records_query: recordsQuery, record_review: recordReview, open_screen: openScreen, none };
+
+// 只接明确的短指令；否定、含糊和排课需求仍交给模型。ASR 仍使用平台服务。
+const QUICK_TRAIN = {
+  pause: /^(暂停(?:一下|这个动作)?|先暂停|停一下|等我?一下|等会儿|歇一下)$/,
+  resume: /^(继续(?:练|训练)?|接着练|恢复训练)$/,
+  'next-exercise': /^(?:(?:请)?(?:帮我)?)?(?:换(?:到|成)?|切(?:换)?到|跳到)?下(?:一)?个动作$/,
+  'switch-side': /^(换边|换一边|切换另一侧)$/,
+  skip: /^(跳过(?:这|本|当前)?组?|这组不做了|下一组|下一个|结束休息|不歇了)$/,
+  back: /^(上一组|重做上一组|倒退)$/,
+  quit: /^(返回|返回上一页|上一页|退出(?:训练|跟练)|结束(?:训练|跟练)|不练了|今天到这)$/,
+  'exit-agent': /^(退出|退出智能体|关闭智能体)$/,
+};
+const QUICK_SCREEN = { 首页: 'home', 开始跟练: 'start', 自拟方案: 'personal', 系统方案: 'presets', 动作库: 'library', 训练记录: 'history', ai排课: 'ai-plan' };
+export function quickCall(text, ctx) {
+  const phrase = String(text).toLowerCase().replace(/[\s。！!，,？?]/g, '');
+  if (ctx.page === 'train') {
+    const action = Object.keys(QUICK_TRAIN).find((a) => QUICK_TRAIN[a].test(phrase));
+    return action ? { name: 'training', args: { action } } : null;
+  }
+  if (ctx.recordOnly && !/^(返回|返回上一页|回首页|退出(?:智能体)?)$/.test(phrase)) return null;
+  const args = /^(返回|返回上一页|上一页|返回换方案)$/.test(phrase) ? { target: 'back' }
+    : /^(退出|退出智能体|关闭智能体)$/.test(phrase) ? { target: 'exit' }
+    : /^(回|返回)首页$/.test(phrase) ? { target: 'home' } : null;
+  if (args) return { name: 'open_screen', args };
+  if (ctx.page !== 'home' && ctx.page !== 'index') return null;
+  if (ctx.confirmPlan && /^(开始|开练|开始这套(?:训练)?|就这套)$/.test(phrase)) return { name: 'plan_start', args: {} };
+  const prefix = /^(?:请)?(?:帮我)?(?:打开|点击|点|进入|切换到|切到|选择|选)/;
+  const label = phrase.replace(prefix, '');
+  if (Object.prototype.hasOwnProperty.call(QUICK_SCREEN, label)) return { name: 'open_screen', args: { target: QUICK_SCREEN[label] } };
+  const labels = ctx.selectionLabels || [];
+  if (label && (labels.some((name) => String(name).toLowerCase().replace(/\s/g, '') === label) ||
+      (/^(?:请)?(?:帮我)?(?:切换到|切到|选择|选)/.test(phrase) && ctx.selecting && !/^(?:练|排|下一|上一|返回|确认|打开|开始)/.test(label)))) {
+    return { name: 'open_screen', args: { target: 'select', label } };
+  }
+  return null;
+}
 
 // 没做成时软件说的话（句式固定）。接线的那一层按情况挑：unheard 没听到，或者模型没挑出能用的调用；cannot 听懂了但现在不能做；offline 模型用不了
 // empty 是工作台上没有动作时说开练

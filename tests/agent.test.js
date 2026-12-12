@@ -63,12 +63,60 @@ const begin = (page) => { page.say(page.session.tick(Date.now() + 4000)); return
 const say = async (page, text, call) => { heard = text; pick = call; asked = null; spoken.length = 0; const e = wake(); page.onVoiceWakeup(e); await settle(); return e; };
 
 (async () => {
+  // 语音打开已有方案的菜单，选中只到确认页，明确开练才跳转。
+  const voiceMenu = await open('index');
+  await say(voiceMenu, '点击系统方案', null);
+  console.assert(voiceMenu.data.name === '系统方案', '语音打开系统方案，不是重新排课');
+  await say(voiceMenu, '切到背部', null);
+  console.assert(voiceMenu.data.context === '背部 · 3 套方案', '说类别就是确认切换');
+  await say(voiceMenu, '选背部激活', null);
+  console.assert(voiceMenu.data.name === '背部激活' && nav.length === 0, '语音选方案只到确认页');
+  await say(voiceMenu, '开始这套训练', null);
+  console.assert(nav.pop() === '/pages/train/index' && app.globalData.plan?.name === '背部激活', '说开始才用确认页上的方案开练');
+  const flow = begin(await open('train'));
+  await say(flow, '暂停一下', null);
+  console.assert(flow.session.state.paused && asked === null, '明确暂停不等待模型');
+  await say(flow, '继续练', null);
+  console.assert(!flow.session.state.paused && asked === null, '明确继续不等待模型');
+  await say(flow, '切换到下一个动作', null);
+  console.assert(flow.session.snapshot().nextBlock === 1 && asked === null, '明确换动作保留过渡休息');
+  await say(flow, '退出训练', null);
+  console.assert(nav.pop() === '返回', '语音退出训练只退回原页');
+  app.globalData.plan = null;
+  await say(voiceMenu, '返回', null);
+  console.assert(voiceMenu.data.name === '系统方案' && voiceMenu.data.context === '背部 · 3 套方案', '语音返回保留分类');
+  const personal = { id: 'voice-own', name: '我的晨练', blocks: [{ slug: 'push-up', sets: 3, workSec: 20, restSec: 10 }] };
+  global.wx.store.myPlans = [personal, { ...personal, id: 'voice-copy' }];
+  await say(voiceMenu, '点击自拟方案', null);
+  await say(voiceMenu, '选我的晨练', null);
+  console.assert(voiceMenu.data.name === '自拟方案' && spoken.join().includes('重名'), '重名不替用户猜');
+  global.wx.store.myPlans = [personal];
+  await say(voiceMenu, '选我的晨练', null);
+  console.assert(voiceMenu.data.name === '我的晨练', '打开已存的自拟方案');
+  delete global.wx.store.myPlans;
+  await say(voiceMenu, '回首页', null);
+  console.assert(voiceMenu.data.name === 'Rokidgym', '语音回首页');
+  global.wx.exitMiniProgram = () => nav.push('退出智能体');
+  await say(voiceMenu, '退出智能体', null);
+  console.assert(nav.pop() === '退出智能体', '非跟练页明确退出调用宿主接口');
+  await say(voiceMenu, '退出', null);
+  console.assert(nav.pop() === '退出智能体' && voiceMenu.data.name === 'Rokidgym' && asked === null, '只说「退出」也是退出整个智能体（回上一层说「返回」）');
+  delete global.wx.exitMiniProgram;
+  heard = '打开动作库'; pick = null;
+  voiceMenu.onVoiceWakeup(wake());
+  console.assert(voiceMenu.data.voiceListening, '唤醒后立即显示正在听');
+  voiceMenu.onHide();
+  await settle();
+  console.assert(!voiceMenu.data.voiceListening && nav.length === 0, '离开页面后不执行迟到的语音结果');
+  voiceMenu.onShow();
+  delete global.wx.store.records;
+
   // ---- 首页：说要练什么 → 排出来放上工作台，去排课页，念一句摘要 ----
   const home = await open('index');
   let e = await say(home, '来套二十分钟练胸的', { name: 'plan_make', args: { minutes: 20, part: '胸' } });
   console.assert(e.prevented, '叫醒事件被拦下：这句话是说给本智能体的');
   console.assert(asked && asked.text === '来套二十分钟练胸的', '模型拿到的就是听到的那句话: ' + JSON.stringify(asked));
-  console.assert(asked.tools.join() === 'records_query,record_review,plan_make,none', '首页给模型历史查询、复盘、排课和 none: ' + asked.tools);
+  console.assert(asked.tools.join() === 'records_query,record_review,plan_make,open_screen,none', '首页给模型历史查询、复盘、排课和 none: ' + asked.tools);
   console.assert(nav.pop() === '/pages/plan/index', '排完去排课页');
   console.assert(app.globalData.draft && app.globalData.draft.blocks.length > 0, '排出来的方案在工作台上');
   console.assert(spoken.length === 1 && /^胸入门，\d+ 分钟，\d+ 个动作/.test(spoken[0]), '念的是软件的固定句式: ' + spoken);
@@ -99,10 +147,10 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   await say(home, '暂停', { name: 'training', args: { action: 'pause' } });
   console.assert(nav.length === 0 && spoken.join() === '没听懂，再说一遍。', '首页上来了跟练的指令：校验拦下: ' + spoken);
 
-  // 没听到：不问模型，不说话
+  // 没听到：不问模型，提示重试
   await say(home, '', { name: 'plan_make', args: {} });
-  console.assert(asked === null && nav.length === 0 && spoken.length === 0, '没听到：不问模型、不做事、不说话');
-  // 语音识别出错：同上
+  console.assert(asked === null && nav.length === 0 && spoken.join() === '没听到，再说一遍。', '没听到：不问模型，提示重试');
+  // 语音识别出错：不问模型
   recError = 'not-allowed';
   await say(home, '练胸', { name: 'plan_make', args: {} });
   console.assert(asked === null && nav.length === 0, '语音识别出错：不问模型、不做事');
@@ -125,7 +173,7 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
 
   // 说开始：开练手上这一套，和点「开练」一样
   await say(plan, '开始', { name: 'plan_start', args: {} });
-  console.assert(asked.tools.join() === 'records_query,record_review,plan_make,plan_start,none', '排课页多给一个 plan_start: ' + asked.tools);
+  console.assert(asked.tools.join() === 'records_query,record_review,plan_make,plan_start,open_screen,none', '排课页多给一个 plan_start: ' + asked.tools);
   console.assert(/plan_start/.test(asked.system), '提示里告诉模型屏幕上摆着一套');
   console.assert(nav.pop() === '/pages/train/index', '说开始：去跟练页');
   console.assert(app.globalData.plan && app.globalData.plan.part === '拉伸' && app.globalData.plan.blocks.length === plan.draft.blocks.length, '练的就是工作台上那一套');
@@ -147,14 +195,14 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   const picker = await open('library', { pick: '1' });
   const kept = app.globalData.draft;
   await say(picker, '练胸', { name: 'plan_make', args: { part: '胸' } });
-  console.assert(asked.tools.join() === 'records_query,record_review,none' && app.globalData.draft === kept && nav.length === 0, '挑动作时只给只读历史工具，手上的草稿不被换掉');
+  console.assert(asked.tools.join() === 'records_query,record_review,open_screen,none' && app.globalData.draft === kept && nav.length === 0, '挑动作时只给只读历史工具，手上的草稿不被换掉');
 
   // ---- 跟练页：只给 training；做不做按会话的状态，和镜腿一样 ----
   app.globalData.plan = null;
   const train = begin(await open('train'));
   await settle();
   voiceOrder.length = 0;
-  await say(train, '等一下', { name: 'training', args: { action: 'pause' } });
+  await say(train, '我接个电话', { name: 'training', args: { action: 'pause' } });
   console.assert(voiceOrder[0] === '停播' && voiceOrder[1] === '开始收音', '语音唤醒先停跟练播报，再同步开启麦克风: ' + voiceOrder);
   console.assert(asked.tools.join() === 'records_query,record_review,plan_make,training,none', '跟练页给模型历史工具、排课、跟练和 none: ' + asked.tools);
   console.assert(train.session.state.paused === true, '说暂停：暂停了');
@@ -176,6 +224,44 @@ const say = async (page, text, call) => { heard = text; pick = call; asked = nul
   console.assert(JSON.stringify(train.session.snapshot()) === mid && nav.length === 0 && spoken.join() === '现在做不了。', '跟练中要一件做不到的事：会话不动，回一句: ' + spoken);
   await say(train, '不练了', { name: 'training', args: { action: 'quit' } });
   console.assert(nav.pop() === '返回', '说退出：回上一页');
+
+  // ---- 跟练里说「换边」「换下一个动作」：明确短指令不等模型；连着说一次跳一个；没有可去的目标就如实说，会话不动 ----
+  app.globalData.plan = { id: 'voice-jump', name: '换动作', part: '核心', level: '入门', minutes: 10, blocks: [
+    { slug: 'plank', side: 'l', sets: 2, workSec: 20, restSec: 10 }, { slug: 'plank', side: 'r', sets: 1, workSec: 20, restSec: 10 },
+    { slug: 'push-up', sets: 1, workSec: 20, restSec: 10 }, { slug: 'bodyweight-squat', sets: 1, workSec: 20, restSec: 0 }] };
+  const jumpPage = begin(await open('train'));
+  await say(jumpPage, '换边', null);
+  console.assert(jumpPage.session.snapshot().nextBlock === 1 && asked === null && spoken.join().includes('换边，接下来是右边'), '说换边：只换到右边，不等模型；休息预告照常念出来: ' + spoken);
+  await say(jumpPage, '下一个动作', null);
+  console.assert(jumpPage.session.snapshot().nextBlock === 2 && asked === null && spoken.join().includes('接下来是俯卧撑'), '换边的休息里说下一个动作：越过右边，去俯卧撑，预告念出来: ' + spoken);
+  await say(jumpPage, '换下一个动作', null);
+  console.assert(jumpPage.session.snapshot().nextBlock === 3 && asked === null, '连着再说一次：再跳一个');
+  await say(jumpPage, '换下一个动作', null);
+  console.assert(spoken.join() === '没有下一个动作了。' && jumpPage.session.snapshot().nextBlock === 3 && nav.length === 0, '目标已经是最后一个动作：不再跳，也不结束休息: ' + spoken);
+  await say(jumpPage, '下一个', null);                                    // 结束休息，开始最后一个动作
+  await say(jumpPage, '换下一个动作', null);
+  console.assert(spoken.join() === '没有下一个动作了。' && jumpPage.session.state.phase === 'work' && nav.length === 0, '最后一组也不能把换动作当成跳组而结束训练: ' + spoken);
+  await say(jumpPage, '退出训练', null);
+  console.assert(nav.pop() === '返回', '跳过几个动作以后照常能退出');
+  const readyPage = await open('train');                                // 新的一页先数 3、2、1
+  await say(readyPage, '换下一个动作', null);
+  console.assert(spoken.join() === '还没开始，开始后再换。' && readyPage.session.state.phase === 'ready' && readyPage.session.snapshot().nextBlock === null, '准备倒计时里说换：会话不动，如实说还没开始: ' + spoken);
+  begin(readyPage);
+  await say(readyPage, '下一个', null);
+  console.assert(readyPage.session.snapshot().phase === 'rest' && readyPage.session.snapshot().nextBlock === null && asked === null, '只说「下一个」照旧是跳过这一组，不是换动作');
+  await say(readyPage, '返回', null);
+  console.assert(nav.pop() === '返回' && asked === null, '跟练中说「返回」只退回上一页，不问模型');
+  const exitPage = begin(await open('train'));
+  await say(exitPage, '下一个', null);                                   // 有一组结束，休息用时要在退出前补存
+  exitPage.say(exitPage.session.tick(exitPage.session.state.lastTick + 2000));
+  const exitSeconds = exitPage.session.outcome().seconds;
+  global.wx.exitMiniProgram = () => {
+    console.assert(global.wx.store.records?.some((r) => r.at === exitPage.at && r.seconds === exitSeconds), '退出整个智能体前已补存这次跟练的最新用时');
+    nav.push('退出智能体');
+  };
+  await say(exitPage, '退出', null);
+  console.assert(nav.pop() === '退出智能体' && nav.length === 0 && asked === null, '跟练中说「退出」关闭整个智能体，不退上一页、不问模型');
+  delete global.wx.exitMiniProgram;
 
   // ---- 跟练中说换一套：结束这一次、存记录，就在跟练页开练新的那一套 ----
   app.globalData.plan = { id: 'p', name: '腿中等', part: '腿', level: '中等', minutes: 20, blocks: train.plan.blocks };

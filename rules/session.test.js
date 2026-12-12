@@ -60,12 +60,16 @@ console.assert(trainKey({ phase: 'work', paused: true }, 'Enter') === 'toggle', 
 console.assert(trainKey(W, 'ArrowUp') === 'skip' && trainKey(R, 'ArrowUp') === 'skip', '向前滑 = 跳过（训练中跳过这一组，休息中跳过休息）');
 console.assert(trainKey(W, 'ArrowDown') === 'back' && trainKey(R, 'ArrowDown') === 'back', '向后滑 = 倒退');
 console.assert(trainKey(W, 'Backspace') === 'exit' && trainKey(R, 'Backspace') === 'exit', '双击 = 退出');
-console.assert(trainKey({ phase: 'work', paused: true }, 'ArrowUp') === null && trainKey({ phase: 'work', paused: true }, 'ArrowDown') === null && trainKey({ phase: 'work', paused: true }, 'Backspace') === null, '暂停中只认单击，滑动和双击都不响应');
-console.assert(trainKey({ phase: 'rest', paused: true }, 'Enter') === 'toggle' && trainKey({ phase: 'rest', paused: true }, 'ArrowUp') === null, '休息里暂停着（说话暂停的）：单击 = 继续，不是结束休息');
+for (const phase of ['work', 'rest']) {
+  const paused = { phase, paused: true };
+  console.assert(trainKey(paused, 'Enter') === 'toggle' && trainKey(paused, 'Backspace') === 'exit', '暂停中单击继续、双击退出: ' + phase);
+  console.assert(['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].every(k => trainKey(paused, k) === null), '暂停中不靠滑动跳过或倒退: ' + phase);
+}
 const D = { phase: 'done', done: true, paused: false };
 console.assert(trainKey(D, 'Enter') === 'exit' && trainKey(D, 'Enter', 1) === 'history', '练完：单击进选中的那行（完成 / 查看记录）');
 console.assert(trainKey(D, 'ArrowUp') === 'next' && trainKey(D, 'ArrowDown') === 'prev' && trainKey(D, 'Backspace') === 'exit', '练完：前后滑在两行之间换，双击 = 完成');
-for (const k of ['ArrowLeft', 'ArrowRight', 'Whatever']) console.assert(trainKey(W, k) === null, '跟练页不处理的键: ' + k);
+console.assert([W, R, D].map(s => trainKey(s, 'ArrowRight')).join() === 'skip,skip,next' && [W, R, D].map(s => trainKey(s, 'ArrowLeft')).join() === 'back,back,prev', '横向键也识别为相同的镜腿滑动');
+console.assert(trainKey(W, 'Whatever') === null, '跟练页不处理其他键');
 
 // ---- 跳过休息 ----
 const k = createSession(plan, { moves: MOVES }); k.start(); let t5 = Date.now();
@@ -174,6 +178,67 @@ tf += 1000; full2.tick(tf); full2.skip(tf);                                   //
 for (let i = 0; i < 20 && !full2.state.done; i++) { tf += 1000; fe.push(...full2.tick(tf)); }
 console.assert(fe.filter(e => e.type === 'announce').at(-1).text === '训练完成，共2组。', '完成的口令只数做满的组: ' + JSON.stringify(fe.at(-1)));
 
+// ---- 跳到下一个动作：训练时只把在做的组记成未做满，休息一次再开下一动作 ----
+const jumpPlan = { blocks: [{ ...plan.blocks[0], sets: 3 }, plan.blocks[1]] };
+const jump = createSession(jumpPlan, { moves: MOVES }); jump.start(); const jumpTime = jump.state.lastTick;
+jump.tick(jumpTime + 6000); // 第一组做满，第二组做了 1 秒，第三组没开始
+console.assert(jump.hasNextExercise(), 'A 后面还有另一个动作');
+const jumpEvents = jump.nextExercise(jumpTime + 6000);
+console.assert(jump.snapshot().phase === 'rest' && jump.snapshot().remain === 2 && jump.snapshot().doneSets === 2 && jump.outcome().results.join() === 'fpn,n', '这次只结束正在做的组，已经做满和没做的组原样保留');
+console.assert(jumpEvents.length === 1 && jumpEvents[0].text === '休息2秒。接下来是B', '休息只预告真正要做的下一动作');
+jump.tick(jumpTime + 8000);
+console.assert(jump.snapshot().phase === 'work' && jump.snapshot().slug === 'b' && jump.snapshot().set === 1 && jump.snapshot().doneSets === 2, '一次休息后开始 B 的第 1 组，没有把 A 没做的组算进去');
+
+// 相邻两轮动作即使同名，也是分开的；没有休息则马上开始下一动作。
+const repeat = createSession({ blocks: [null, null].map(side => ({ ...plan.blocks[0], side, restSec: 0 })) }, { moves: MOVES });
+repeat.start(); const repeatTime = repeat.state.lastTick;
+console.assert(repeat.hasNextExercise() && !repeat.canSwitchSide(), '同名而没有有效侧别的下一段算独立动作，不能换边');
+repeat.nextExercise(repeatTime);
+console.assert(repeat.snapshot().block === 1 && repeat.snapshot().phase === 'work' && repeat.snapshot().set === 1 && repeat.outcome().results[0] === 'pn', '零休息直接去下一轮，不会越过连续的同名动作');
+const checkNoJump = (session, now) => {
+  const before = JSON.stringify([session.snapshot(), session.outcome(), session.state.lastTick]);
+  console.assert(!session.hasNextExercise() && !session.canSwitchSide() && session.nextExercise(now).length === 0 && session.switchSide(now).length === 0 && JSON.stringify([session.snapshot(), session.outcome(), session.state.lastTick]) === before, '没有可到达的目标，两个操作都不改变任何状态: ' + session.snapshot().phase);
+};
+checkNoJump(repeat, repeatTime + 100);
+
+// 已在休息时只改目标，保留休息的时间和做满记录；暂停不会因跳动作自动解除。
+const restJump = createSession(jumpPlan, { moves: MOVES }); restJump.start(); const restJumpTime = restJump.state.lastTick;
+restJump.tick(restJumpTime + 4000);
+restJump.nextExercise(restJumpTime + 4900);
+restJump.tick(restJumpTime + 5000);
+console.assert(restJump.snapshot().slug === 'b' && restJump.outcome().results[0] === 'fnn', '休息中的跳动作不延长休息，也不改刚做满的组');
+const pauseJump = createSession(jumpPlan, { moves: MOVES }); pauseJump.start(); const pauseJumpTime = pauseJump.state.lastTick;
+pauseJump.pause(); pauseJump.nextExercise(pauseJumpTime);
+pauseJump.tick(pauseJumpTime + 10000);
+console.assert(pauseJump.snapshot().paused && pauseJump.snapshot().remain === 2 && pauseJump.outcome().seconds === 0, '暂停时跳动作不启动计时');
+pauseJump.resume(pauseJumpTime + 10000); pauseJump.tick(pauseJumpTime + 12000);
+console.assert(pauseJump.snapshot().slug === 'b' && !pauseJump.snapshot().paused, '继续后走完休息，开始下一动作');
+
+// 连着说「换下一个动作」：已经在去 B 的路上再说一次，改成去 B 后面那个动作；休息接着走、不重新计时，没做的组不算
+const chainPlan = { blocks: [{ ...plan.blocks[0], sets: 3 }, plan.blocks[1], { ...plan.blocks[0], sets: 1 }] };
+const chain = createSession(chainPlan, { moves: MOVES }); chain.start(); const chainTime = chain.state.lastTick;
+chain.tick(chainTime + 6000);                                     // 第 1 组做满，第 2 组做了 1 秒
+chain.nextExercise(chainTime + 6000);
+console.assert(chain.snapshot().nextBlock === 1 && chain.snapshot().remain === 2, '第一遍：去 B，休息 2 秒');
+console.assert(chain.hasNextExercise(), '去 B 的路上后面还有动作：还能再换');
+chain.tick(chainTime + 7000);                                     // 休息走了 1 秒
+const chainEvents = chain.nextExercise(chainTime + 9000);
+console.assert(chain.snapshot().nextBlock === 2 && chain.snapshot().remain === 1 && chain.state.lastTick === chainTime + 7000 &&
+  chainEvents.length === 1 && chainEvents[0].text === '休息1秒。接下来是A', '第二遍：目标改成 B 后面那个动作，休息不重新计时: ' + JSON.stringify(chainEvents));
+console.assert(chain.outcome().results.join() === 'fpn,n,n', '被跳过的组都不算：只在做的第二组记未做满: ' + chain.outcome().results.join());
+chain.tick(chainTime + 9000);
+console.assert(chain.snapshot().slug === 'a' && chain.snapshot().block === 2 && chain.snapshot().set === 1 && chain.outcome().results.join() === 'fpn,n,p', '休息走完直接开始 B 后面那个动作，B 没做: ' + chain.outcome().results.join());
+console.assert(!chain.hasNextExercise() && chain.nextExercise().length === 0, '已经是最后一个动作：不能再换');
+
+// 去 B 的路上说「倒退」：回来重做刚做完的那一组；重做完照常是本动作的下一组，不再跳去 B
+const undo = createSession(jumpPlan, { moves: MOVES }); undo.start(); const undoTime = undo.state.lastTick;
+undo.tick(undoTime + 4000);                                      // A 第 1 组做满，休息走了 1 秒
+undo.nextExercise(undoTime + 4900);
+const undoEvents = undo.back(undoTime + 4900);
+console.assert(undo.snapshot().nextBlock === null && undo.snapshot().phase === 'work' && undo.snapshot().set === 1 && undoEvents[0].text === '第1组，A，3秒。', '去 B 的路上倒退：回来重做刚做完的那一组: ' + JSON.stringify(undoEvents));
+const redo = undo.tick(undoTime + 7900);
+console.assert(redo.some(e => e.text === '休息2秒。接下来是下一组A') && undo.snapshot().block === 0 && undo.snapshot().nextBlock === null, '重做完接着是本动作的第 2 组，不再跳去 B: ' + JSON.stringify(redo));
+
 // ---- 单侧动作：方案里拆成左边、右边两段（block 带 side），先左后右。口令说清左边右边，从左换到右的休息里提示换边 ----
 const sidePlan = { blocks: [{ slug: 'a', side: 'l', sets: 2, workSec: 3, restSec: 2 }, { slug: 'a', side: 'r', sets: 1, workSec: 3, restSec: 2 }, { slug: 'b', sets: 1, workSec: 2, restSec: 0 }] };
 const sd = createSession(sidePlan, { moves: MOVES }); const sev = sd.start(); let ts = Date.now(); const said = [];
@@ -198,6 +263,26 @@ for (const [side, nextSide] of [[undefined, undefined], ['l', 'l'], [undefined, 
   const text = sides.skip()[0].text;
   console.assert(text.includes('换边') === (side === 'r'), '只有同动作在两个实际侧别间切换才说换边: ' + text);
 }
+
+// 明确换边只跳过本侧的剩余组，不能越过右侧跳到下一轮的左侧。
+const switchPlan = { blocks: [{ ...sidePlan.blocks[0], sets: 3 }, sidePlan.blocks[1], sidePlan.blocks[0], sidePlan.blocks[1]] };
+const readyJump = createSession(switchPlan, { moves: MOVES, readySec: 3 });
+readyJump.start(); checkNoJump(readyJump, readyJump.state.lastTick + 100);
+checkNoJump(f, t7 + 100);
+const pairOnly = createSession({ blocks: sidePlan.blocks.slice(0, 2) }, { moves: MOVES });
+pairOnly.start();
+console.assert(!pairOnly.hasNextExercise() && pairOnly.nextExercise().length === 0 && pairOnly.canSwitchSide(), '只有左右两侧是同一个动作，不能跳动作，但可以换边');
+const sides = createSession(switchPlan, { moves: MOVES }); sides.start(); const switchTime = sides.state.lastTick;
+sides.tick(switchTime + 6000); // 左边第一组做满，第二组做了 1 秒，第三组没开始
+console.assert(sides.canSwitchSide(), '左侧有同一动作的右侧，可以换边');
+const switchEvents = sides.switchSide(switchTime + 6000);
+console.assert(switchEvents[0]?.text === '休息2秒。换边，接下来是右边A' && sides.outcome().results.join() === 'fpn,n,nn,n', '只结束左侧正在做的组，休息时预告右侧');
+sides.skip(switchTime + 6000);
+console.assert(sides.snapshot().block === 1 && !sides.canSwitchSide() && sides.switchSide(switchTime + 6000).length === 0, '已经在右侧时，下一轮的左侧不算同一动作的换边');
+// 跳过整个动作离开左侧以后，人就不在这个动作的左侧了：不能再换边
+const sidesJump = createSession(switchPlan, { moves: MOVES }); sidesJump.start();
+console.assert(sidesJump.nextExercise(sidesJump.state.lastTick).length === 1 && sidesJump.snapshot().nextBlock === 2 &&
+  !sidesJump.canSwitchSide() && sidesJump.switchSide(sidesJump.state.lastTick).length === 0 && sidesJump.snapshot().nextBlock === 2, '跳动作离开左侧以后不能再换边');
 
 // 补算跨入最后一组的倒计时：错过的开场不占用首次要领和最后一组加油
 const retry = createSession({ blocks: [{ slug: 'a', sets: 1, workSec: 6, restSec: 0 }, { slug: 'b', sets: 1, workSec: 6, restSec: 0 }] }, { moves: MOVES });

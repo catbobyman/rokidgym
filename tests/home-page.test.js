@@ -43,7 +43,7 @@ global.getApp = () => app;
   page.onKeyUp(key('ArrowUp'));
   page.onKeyUp(key('Enter'));
   console.assert(page.data.name === '系统方案' && page.data.context === '全身 · 3 套方案' && page.data.pos === '1 / 3' && page.data.hasTabs === true && page.data.tabs.map((t) => t.text).join() === '全身,上肢,胸部,背部,下肢,核心,拉伸' && page.data.rows.length === 3 && metas(page) === '08:45,17:40 · 器械,36:25 · 器械', '单击「系统方案」：顶上七个分类、在全身，下面只列这一类的三套: ' + metas(page));
-  console.assert(page.data.next === false && page.data.prev === false && page.data.tabs[0].on === true && page.data.tabs.every((t) => !t.hot) && page.data.hint === '前后滑选方案 · 滑到头选分类 · 单击确认', '三套一屏放得下，不用翻页；焦点在第一套上，不在分类栏上');
+  console.assert(page.data.next === false && page.data.prev === false && page.data.tabs[0].on === true && page.data.tabs.every((t) => !t.hot) && page.data.hint === '前后滑选方案 · 向后滑到分类 · 单击确认', '三套一屏放得下，不用翻页；焦点在第一套上，不在分类栏上；提示里的方向就是实际能到分类栏的方向（向后滑）');
   page.onKeyUp(key('ArrowUp'));
   console.assert(page.data.pos === '2 / 3' && sel(page) === 'HIIT 间歇' && page.data.rows.filter((r) => r.sel).length === 1, '向前滑选中第二行');
   page.onKeyUp(key('Enter'));
@@ -91,14 +91,16 @@ global.getApp = () => app;
   detail.tapRow(tap(0));
   console.assert(detail.data.name === '背部激活' && detail.data.info.at(-1).text === '…还有 8 段', '点按返回原方案');
 
-  // ---- 顶部分类栏（眼镜）：滑到头再滑，焦点去分类栏；前后滑换分类，单击切过去 ----
-  page.tapRow(tap(0)); page.tapRow(tap(1));                          // 开始跟练 → 系统方案
+  // ---- 镜腿：焦点按画面顺序，不因刷新跳回；单击才确认 ----
+  page.tapRow(tap(0)); page.tapRow(tap(1));
   page.onKeyUp(key('ArrowDown'));
-  console.assert(page.data.tabs[0].hot === true && page.data.tabs[0].on === true && names(page) === '全身有氧基础,HIIT 间歇,全身力量循环' && page.data.rows.every((r) => !r.sel) && page.data.pos === '' && page.data.hint === '前后滑换分类 · 单击确认', '第一套再向后滑：焦点去顶部分类栏（亮框在全身上），列表里没有选中的行');
-  page.onKeyUp(key('ArrowDown'));
-  console.assert(page.data.tabs[6].hot === true && page.data.tabs[0].on === true, '分类栏上向后滑：亮框绕到最后一个分类（拉伸），当前分类还是全身');
-  page.onKeyUp(key('Enter'));
-  console.assert(names(page) === '练前动态热身,练后全身放松,久坐肩颈放松' && page.data.context === '拉伸 · 3 套方案' && page.data.pos === '1 / 3' && page.data.tabs[6].on === true && page.data.tabs.every((t) => !t.hot), '单击：切到拉伸，焦点回到第一套');
+  console.assert(page.data.tabs[6].hot && page.data.tabs[0].on && page.data.rows.every((r) => !r.sel), '第一套向后滑一步，到相邻的拉伸标签，不切分类');
+  page.onShow();
+  console.assert(page.data.tabs[6].hot && page.data.tabs[0].on, '重新显示页面仍保留焦点，不跳回全身');
+  page.onKeyUp(key('ArrowUp'));
+  console.assert(sel(page) === '全身有氧基础', '向前滑一步原路回第一套');
+  page.onKeyUp(key('ArrowDown')); page.onKeyUp(key('Enter'));
+  console.assert(names(page) === '练前动态热身,练后全身放松,久坐肩颈放松' && page.data.context === '拉伸 · 3 套方案' && page.data.pos === '1 / 3' && page.data.tabs[6].on, '单击才切到拉伸');
 
   // ---- 手机：点分类直接切过去；点一套进确认方案；双击回来还在这一类 ----
   page.tapTab(tap(4));

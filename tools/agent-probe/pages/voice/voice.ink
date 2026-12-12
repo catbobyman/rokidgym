@@ -7,16 +7,21 @@
 <script setup>
 // 语音探测页：一句话是怎么到页面手里的。把每个事件都打在控制台里（VOICE 开头）和屏幕上。
 //   单击：开一次识别（continuous = false）
-//   向前滑：开一个持续识别（continuous = true）
-//   向后滑：停
+//   默认只记录前后滑，不启动收音；以 continuous=1 打开时，前滑持续听，后滑停止。
 //   被叫醒（onVoiceWakeup）：记下事件里有什么，然后也试着开一次识别，看叫醒算不算「用户交互」
 const keysOf = (o) => { const out = []; for (let p = o; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) out.push(...Object.getOwnPropertyNames(p)); return out.filter((k, i) => out.indexOf(k) === i && !/^(constructor|NONE|CAPTURING_PHASE|AT_TARGET|BUBBLING_PHASE|initEvent|composedPath|stop|prevent|cancelBubble|returnValue|eventPhase|bubbles|cancelable|composed|defaultPrevented|propagationStopped|target|currentTarget|isTrusted|timeStamp)/.test(k)); };
 const brief = (o) => { const out = {}; for (const k of keysOf(o)) { let v; try { v = o[k]; } catch (e) { v = '!' + e.message; } if (typeof v === 'function') continue; out[k] = (v && typeof v === 'object') ? (Array.isArray(v) ? v : '[object]') : v; } return out; };
 
 export default {
-  data: { status: '单击听一次　前滑持续听　后滑停', lines: [] },
+  data: { status: '镜腿探测 · 单击收音 · 滑动记键', lines: [] },
 
-  onLoad() { this.rows = []; this.rec = null; this.n = 0; this.note('有 SpeechRecognition：' + (typeof SpeechRecognition !== 'undefined')); },
+  onLoad(query = {}) {
+    this.rows = []; this.rec = null; this.n = 0; this.continuousProbe = query.continuous === '1';
+    this.note('有 SpeechRecognition：' + (typeof SpeechRecognition !== 'undefined'));
+  },
+  onHostFocus() { this.note('HostFocus'); },
+  onHostBlur() { this.note('HostBlur'); },
+  onKeyDown(event) { this.note('Down ' + event.code); },
 
   note(text) {
     console.log('VOICE ' + text);
@@ -52,9 +57,13 @@ export default {
   tapOnce() { this.listen(false, '单击'); },
 
   onKeyUp(event) {
+    this.note('Up ' + event.code + (event.repeat ? ' repeat' : ''));
     if (event.code === 'Enter') { event.preventDefault(); this.listen(false, '单击'); return; }
-    if (event.code === 'ArrowUp') { event.preventDefault(); this.listen(true, '前滑'); return; }
-    if (event.code === 'ArrowDown') { event.preventDefault(); try { if (this.rec) this.rec.stop(); this.note('stop() 调了'); } catch (e) { this.note('stop() 抛错 ' + e.message); } }
+    if (event.code === 'ArrowUp' || event.code === 'ArrowRight') { event.preventDefault(); if (this.continuousProbe) this.listen(true, '前滑'); return; }
+    if (event.code === 'ArrowDown' || event.code === 'ArrowLeft') {
+      event.preventDefault();
+      if (this.continuousProbe && this.rec) { try { this.rec.stop(); this.note('stop() 调了'); } catch (e) { this.note('stop() 抛错 ' + e.message); } }
+    }
   },
 };
 </script>

@@ -5,6 +5,8 @@
 // s.outcome() 给出这次的结局：每一组的结果、走过的秒数、是否走到了最后一组。训练记录由它拼出来（rules/record.js）。
 // trainKey(state, code, doneSel) -> 'toggle' | 'skip' | 'back' | 'exit' | 'history' | 'next' | 'prev' | null：跟练页的镜腿键决策，页面和测试用同一份。
 
+import { dirOf } from './input.js';
+
 // 补算时当秒的口令优先；当秒没口令才补播最后一次状态切换，不追读错过的数字。
 function compact(events, currentStart) {
   if (currentStart < events.length) return events.slice(currentStart);
@@ -33,24 +35,18 @@ const MIDPOINT_CUES = {
 //   休息里：单击或向前滑 = 结束休息，向后滑 = 重做刚做完的那组，双击 = 退出。
 //   练完：那一屏有两行（完成 / 查看记录，doneSel 是选中的是第几行），前后滑移动选中，单击进选中的那行，双击 = 完成。
 //   准备倒计时（开练前数 3 秒）里只认双击 = 取消开练。
-// 暂停中只认单击（继续）。其余键不处理，页面也不拦。
+// 暂停中单击继续、双击退出；滑动不跳过也不倒退。
 export function trainKey(s, code, doneSel = 0) {
-  if (s.done) {
-    if (code === 'Backspace') return 'exit';
-    if (code === 'Enter') return doneSel === 1 ? 'history' : 'exit';
-    if (code === 'ArrowUp') return 'next';
-    if (code === 'ArrowDown') return 'prev';
-    return null;
-  }
-  if (s.phase === 'ready') return code === 'Backspace' ? 'exit' : null;
-  if (s.paused) return code === 'Enter' ? 'toggle' : null;       // 暂停中只认单击（继续）。休息里用手暂停不了，但说话可以（「等一下」），所以要放在休息那一条前面，不然暂停着的休息用手解不开
-  if (s.phase === 'rest') return (code === 'Enter' || code === 'ArrowUp') ? 'skip' : code === 'ArrowDown' ? 'back' : code === 'Backspace' ? 'exit' : null;
-  if (code === 'Enter') return 'toggle';
-  if (s.paused) return null;
-  if (code === 'ArrowUp') return 'skip';
-  if (code === 'ArrowDown') return 'back';
   if (code === 'Backspace') return 'exit';
-  return null;
+  const dir = dirOf(code);
+  if (s.done) {
+    if (code === 'Enter') return doneSel === 1 ? 'history' : 'exit';
+    return dir > 0 ? 'next' : dir < 0 ? 'prev' : null;
+  }
+  if (s.phase === 'ready') return null;
+  if (s.paused) return code === 'Enter' ? 'toggle' : null;       // 休息时也能用语音暂停；这时单击是继续，不是结束休息
+  if (code === 'Enter') return s.phase === 'rest' ? 'skip' : 'toggle';
+  return dir > 0 ? 'skip' : dir < 0 ? 'back' : null;
 }
 
 // opts.moves 是动作库；opts.readySec 给了就在第一组之前先数这么多秒（准备倒计时，屏幕正中只显示数字），不给就直接开始
@@ -77,6 +73,21 @@ export function createSession(plan, opts) {
 
   const totalSets = () => blocks.reduce((a, b) => a + b.sets, 0);
   const hasNext = () => s.set < cur().sets || s.block < blocks.length - 1;
+  let nextBlock = null;  // 跳动作时休息的目标；保留实际离开的组，休息中倒退还能重做它
+  const pairedStarts = new Set();
+  for (let i = 0; i < blocks.length - 1; i++) {
+    const [a, b] = [blocks[i], blocks[i + 1]];
+    if (a.slug === b.slug && ((a.side === 'l' && b.side === 'r') || (a.side === 'r' && b.side === 'l'))) {
+      pairedStarts.add(i);
+      i += 1;            // 两段只能配一次，不能把上一轮的右边和下一轮的左边也配起来
+    }
+  }
+  // 已经在去某个动作的路上（nextBlock 定了）再跳，就从那个动作往后数：连着说「换下一个动作」，一次跳一个
+  const at = () => (nextBlock === null ? s.block : nextBlock);
+  const exerciseAfter = () => at() + (pairedStarts.has(at()) ? 2 : 1);
+  const canJump = () => !s.done && s.phase !== 'ready';
+  const hasNextExercise = () => canJump() && exerciseAfter() < blocks.length;
+  const canSwitchSide = () => canJump() && pairedStarts.has(s.block) && nextBlock === null;
 
   // 补算丢弃的口令不占次数：只在返回口令时加上首次要领和最后一组加油。
   function takeEvents(currentStart = 0) {
@@ -103,20 +114,27 @@ export function createSession(plan, opts) {
   }
   // 休息只在「后面还有下一组或下一个动作」时出现，所以总能说出接下来是什么
   function sayRest() {
-    if (s.set < cur().sets) { push('announce', `休息${cur().restSec}秒。接下来是下一组${name(cur())}`); return; }
-    const next = blocks[s.block + 1];
-    const { slug, side } = cur();
-    const swap = next.slug === slug && ((side === 'l' && next.side === 'r') || (side === 'r' && next.side === 'l')) ? '换边，' : '';
-    push('announce', `休息${cur().restSec}秒。${swap}接下来是${name(next)}`);
+    if (nextBlock === null && s.set < cur().sets) { push('announce', `休息${s.remain}秒。接下来是下一组${name(cur())}`); return; }
+    const nextIndex = nextBlock === null ? s.block + 1 : nextBlock;
+    const swap = pairedStarts.has(s.block) && nextIndex === s.block + 1 ? '换边，' : '';
+    push('announce', `休息${s.remain}秒。${swap}接下来是${name(blocks[nextIndex])}`);
   }
   function finish() { s.done = true; s.phase = 'done'; s.remain = 0; push('announce', '训练完成，共' + fullSets() + '组。'); }
   // 准备倒计时数完：先给开始信号，再报第一组
   function begin() { s.phase = 'work'; s.remain = cur().workSec; push('start', '开始'); sayWork(); }
   // 休息结束：下一组，或者下一个动作的第 1 组
   function startNext() {
-    if (s.set < cur().sets) s.set += 1;
+    if (nextBlock !== null) { s.block = nextBlock; s.set = 1; nextBlock = null; }
+    else if (s.set < cur().sets) s.set += 1;
     else { s.block += 1; s.set = 1; }
     s.phase = 'work'; s.remain = cur().workSec; sayWork();
+  }
+  function jumpTo(block, now) {
+    if (s.phase === 'work') { mark('p'); s.remain = cur().restSec; s.lastTick = now; }
+    nextBlock = block;
+    if (s.remain > 0) { s.phase = 'rest'; sayRest(); }
+    else startNext();
+    return takeEvents();
   }
   // 推进一步。训练完：记下这一组的结果（倒计时走完是做满，被跳过是未做满），后面还有就进休息，最后一组直接完成，不再休息。休息完：开始下一组。
   function step(result) {
@@ -128,7 +146,10 @@ export function createSession(plan, opts) {
     }
     startNext();
   }
-  const doneSets = () => blocks.slice(0, s.block).reduce((a, b) => a + b.sets, 0) + (s.set - 1) + (s.phase === 'rest' ? 1 : 0);
+  const doneSets = () => results.reduce((count, row, i) => {
+    const limit = i < s.block ? row.length : i === s.block ? s.set - (s.phase === 'work' ? 1 : 0) : 0;
+    return count + row.slice(0, limit).filter(r => r !== 'n').length;
+  }, 0);
 
   return {
     state: s,
@@ -149,6 +170,11 @@ export function createSession(plan, opts) {
       else step('p');
       return takeEvents();
     },
+    // 跳动作：剩余没做的组不记成绩；如果已经在休息，不再重新计时。原来暂停就保持暂停。
+    hasNextExercise,
+    nextExercise(now = Date.now()) { return hasNextExercise() ? jumpTo(exerciseAfter(), now) : []; },
+    canSwitchSide,
+    switchSide(now = Date.now()) { return canSwitchSide() ? jumpTo(s.block + 1, now) : []; },
     // 倒退（向后滑）：休息中 = 重做刚做完的那一组；训练中 = 回到上一组从头做。第 1 组没有上一组，什么都不做。
     back(now = Date.now()) {
       if (s.done || s.paused || s.phase === 'ready') return [];
@@ -158,6 +184,7 @@ export function createSession(plan, opts) {
         if (s.set > 1) s.set -= 1;
         else { s.block -= 1; s.set = cur().sets; }
       }
+      nextBlock = null;
       s.lastTick = now;
       s.phase = 'work'; s.remain = cur().workSec; sayWork();
       return takeEvents();
@@ -198,7 +225,8 @@ export function createSession(plan, opts) {
     },
     snapshot() {
       return { phase: s.phase, block: s.block, set: s.set, remain: Math.max(0, s.remain), done: s.done, paused: s.paused,
-        total: totalSets(), doneSets: doneSets(), move: opts.moves[cur().slug], slug: cur().slug, blockData: cur() };
+        total: totalSets(), doneSets: doneSets(), move: opts.moves[cur().slug], slug: cur().slug, blockData: cur(), nextBlock,
+        pairedNext: pairedStarts.has(s.block) };
     },
   };
 }

@@ -11,7 +11,7 @@ import { menuAction, screenView } from '../../rules/menu.js';
 import { createAiMenu } from '../../rules/ai-plan.js';
 import { defaults, likesOf, notePick } from '../../rules/memory.js';
 import { manualDraft, persist } from '../../rules/plan-edit.js';
-import { hear } from '../../platform/agent.js';
+import { wakeOn, exitAgent, voiceBack } from '../../platform/voice-page.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
@@ -22,12 +22,12 @@ const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
 //   结果层：排课器按当前条件现算。最上面是主操作「开始跟练」，下面是「加入自拟方案」「先不练」，再往下是每个动作的详情块（只给人看、不能选中）。
 //          排课器放宽了什么、排不满时的真实时长（note）原型里没有地方显示，先不显示；真实时长在标题下面那行概要里。
 // 「加入自拟方案」= 把排出来的这套存成一套个人方案，回到首页的自拟方案列表（和原型一致）。
-// 语音说需求（原型里是「请说训练需求」）还没接：项目里没有语音识别，接的时候把入口换在这一页。
+// 唤醒后也可直接说训练需求。
 // 眼镜：向前滑、向后滑移动选中，单击进入，双击回上一层；条件层的双击不拦，就是返回首页。
 // 手机：点行进入。列表比一屏长时右上角有「‹ ›」，点一下翻一屏。不判断设备。
 // 每一层显示什么、怎么排，在 rules/ai-plan.js 和 rules/planner.js；打开时的默认条件和好感度从偏好记忆和训练记录里来。
 export default {
-  data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
+  data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
 
   onLoad() {
     const mem = loadMemory(), records = loadRecords();
@@ -48,7 +48,18 @@ export default {
   },
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改
-  onVoiceWakeup(event) { hear(event, () => ({ page: 'ai-plan' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: PAGES[e.page] }); }); },
+  onHide() { this.cancelVoice?.(); },
+  onUnload() { this.cancelVoice?.(); },
+  onVoiceWakeup(event) {
+    wakeOn(this, event, () => ({ page: 'ai-plan' }), (e) => {
+      if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
+      if (e.type !== 'screen') return false;
+      if (e.target === 'exit') return exitAgent();
+      if (e.target === 'home') return voiceBack(true);
+      if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
+      return false;
+    });
+  },
 
   // 进入选中的那一行：选了一个值（菜单自己会回到条件层）、进了下一层、去跟练页、加入自拟方案，或者什么也不发生
   enter() {
@@ -80,6 +91,7 @@ export default {
     const act = menuAction(event.code, menu.path());
     if (!act) return;                                               // 不处理的键（条件层的双击）不拦，交给系统返回首页
     event.preventDefault();
+    this.cancelVoice?.();
     if (act === 'enter') { this.enter(); return; }
     if (act === 'back') menu.back();
     else menu.move(act === 'next' ? 1 : -1);
@@ -147,6 +159,7 @@ export default {
     <view class="gap" style="height: {{gapF}}px"></view>
 
     <text class="foot">{{hint}}</text>
+    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
   </view>
 </page>
 
@@ -189,4 +202,5 @@ export default {
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
 .foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
 </style>

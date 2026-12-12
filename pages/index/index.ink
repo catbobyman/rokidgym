@@ -9,9 +9,9 @@ import { loadPlans, loadProfile, saveProfile } from '../../platform/storage.js';
 import { normalizeProfile, stepProfile } from '../../rules/energy.js';
 import { setCurrentDraft, setCurrentPlan, takeOpenPath } from '../../platform/appstate.js';
 import { menuAction } from '../../rules/menu.js';
-import { createHomeMenu } from '../../rules/home.js';
+import { createHomeMenu, voiceChoices, voiceChoice } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
-import { hear } from '../../platform/agent.js';
+import { wakeOn, exitAgent } from '../../platform/voice-page.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index', history: '/pages/history/index' };
@@ -27,10 +27,10 @@ const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', 
 // 样子照 HTML 原型（2026-12-09 在 480 × 352 上量的）：顶栏小字；大标题；列表每行「图标 + 名字 + 右栏」，
 // 选中的行左边一根亮竖条、整行墨绿底、字变亮；主操作平时墨绿底亮字，选中时亮绿底深字；首页的「开始跟练」透明底、更大。
 // 眼镜：向前滑下一行、向后滑上一行、单击进入、双击回上一层；第一层双击不拦，就是退出智能体。
-//   带分类标签的那一层，在三套之间滑，滑到头再滑焦点去顶部的标签上：前后滑换分类，单击切过去（和动作库选动作一样）。
+//   分类标签排在方案前面：前后滑只移焦点，单击切分类。
 // 手机：点哪行进哪行；右上角的 ‹ › 翻一屏（和别的列表页一样）。
 export default {
-  data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], info: [], tabs: [], hasTabs: false, gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
+  data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], info: [], tabs: [], hasTabs: false, gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
 
   onLoad() {
     this.adjust = null;                                           // 个人资料里正在调的那一项 { field, value }（null = 没在调）
@@ -76,20 +76,60 @@ export default {
     this.refresh();                                 // 进了下一层
   },
 
-  tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
+  tapRow(e) { this.cancelVoice?.(); this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
   // 个人资料里正在调那一项：前后滑加减一档，单击确认存下来，双击取消
   weigh(d) { this.adjust = { field: this.adjust.field, value: stepProfile(this.adjust.field, this.adjust.value, d) }; this.refresh(); },
-  tapNext() { this.menu.page(1); this.refresh(); },
-  tapPrev() { this.menu.page(-1); this.refresh(); },
-  tapTab(e) { this.menu.pickTab(Number(e.currentTarget.dataset.i)); this.refresh(); },      // 手机点顶部的分类标签
-  tapMore() { this.menu.more(); this.refresh(); },
+  tapNext() { this.cancelVoice?.(); this.menu.page(1); this.refresh(); },
+  tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
+  tapTab(e) { this.cancelVoice?.(); this.menu.pickTab(Number(e.currentTarget.dataset.i)); this.refresh(); },      // 手机点顶部的分类标签
+  tapMore() { this.cancelVoice?.(); this.menu.more(); this.refresh(); },
 
-  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。说了要练什么，排出来的方案放上工作台，去排课页看和改
-  onVoiceWakeup(event) { hear(event, () => ({ page: 'home' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: PAGES[e.page] }); }); },
+  onHide() { this.cancelVoice?.(); },
+  onUnload() { this.cancelVoice?.(); },
+  onVoiceWakeup(event) {
+    wakeOn(this, event, () => {
+      const path = this.menu.path();
+      const choices = voiceChoices(path, loadPlans());
+      return { page: 'home', confirmPlan: !!this.menu.level().rows.find((r) => r.id === 'begin'),
+        selecting: path[1] === 'personal' || path[1] === 'presets', selectionLabels: choices.flatMap((c) => c.names) };
+    }, (e) => {
+      if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
+      return e.type === 'screen' ? this.voiceNav(e) : false;
+    });
+  },
+  voiceNav({ target, label }) {
+    const menu = this.menu, path = menu.path();
+    if (target === 'exit') return exitAgent();
+    if (target === 'back') {
+      if (this.adjust !== null) this.adjust = null;
+      else if (!menu.back()) return '已经在首页了。';
+    } else if (target === 'begin') {
+      const i = menu.level().rows.findIndex((r) => r.id === 'begin');
+      if (i < 0) return false;
+      menu.select(i); this.enter(); return;
+    } else if (target === 'select') {
+      const found = voiceChoice(label, voiceChoices(path, loadPlans()));
+      if (found.length > 1) return '有重名方案，请直接选屏幕上要练的那一套。';
+      if (!found.length) return '没找到这个分类或方案。';
+      const choice = found[0];
+      if (choice.tab !== undefined) { menu.open(choice.path.slice(0, 2)); menu.pickTab(choice.tab); }
+      menu.open(choice.path);
+    } else if (['library', 'history', 'ai-plan'].includes(target)) {
+      wx.navigateTo({ url: PAGES[target] }); return;
+    } else {
+      const base = path[0] === 'plans' ? 'plans' : 'start';
+      const paths = { home: [], start: ['start'], personal: [base, 'personal'], presets: [base, 'presets'] };
+      if (!paths[target]) return false;
+      menu.open(paths[target]);
+    }
+    this.adjust = null;
+    this.refresh();
+  },
 
   onKeyUp(event) {
     const menu = this.menu;
     const act = menuAction(event.code, menu.path());
+    if (act || event.code === 'Backspace') this.cancelVoice?.();
     if (!act) return;                               // 不处理的键（第一层的双击）不拦，交给系统
     event.preventDefault();
     if (act === 'enter') { this.enter(); return; }
@@ -181,6 +221,7 @@ export default {
     <view class="gap" style="height: {{gapF}}px"></view>
 
     <text class="foot">{{hint}}</text>
+    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
   </view>
 </page>
 
@@ -230,4 +271,5 @@ export default {
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
 .foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
 </style>

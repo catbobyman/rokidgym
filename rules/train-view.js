@@ -59,9 +59,9 @@ export function trainView(s, plan, sum, outcome, doneSel = 0) {
   const rest = s.phase === 'rest';
   const side = sideOf(s.blockData);              // 现在这一段是哪一边
   const next = rest ? nextInfo(s, plan) : null;      // 休息时：接下来做什么
-  const again = !!next && next.slug === s.slug && next.side === side;     // 休息完还是同一个动作的同一边 = 再来一组
+  const again = !!next && next.set > 1;
   const shown = rest && next ? next : { slug: s.slug, side, name: s.move.name, cue: s.move.cue, sets: s.blockData.sets };
-  const restName = !next ? '休息' : again ? `下一组：${next.name}${suffix(next)}` : `${next.slug === s.slug ? '换边' : '下一个'}：${next.name}${suffix(next)}`;
+  const restName = !next ? '休息' : `${again ? '下一组' : next.swap ? '换边' : '下一个'}：${next.name}${suffix(next)}`;
   // 训练中这一组是这个动作的最后一组、后面还有一段时，在要领下面预告接着练什么（同一个动作换边也写出来）
   const after = rest || s.set < s.blockData.sets ? null : plan.blocks[s.block + 1];
   return {
@@ -69,23 +69,24 @@ export function trainView(s, plan, sum, outcome, doneSel = 0) {
     barTag: s.paused ? '已暂停' : rest ? '休息' : '训练',          // 暂停时一律写「已暂停」
     barRight: planTag,
     name: rest ? restName : s.move.name + suffix(shown),
-    context: `第 ${rest ? (again ? s.set + 1 : 1) : s.set} / ${shown.sets} 组`,
+    context: `第 ${rest ? (next ? next.set : 1) : s.set} / ${shown.sets} 组`,
     timerText: mmss(Math.max(0, s.remain)),
     cueLabel: rest ? '下组要领' : '动作要领', cueText: shown.cue || '',
     showNext: !rest && !!after,
-    nextText: !after ? '' : after.slug === s.slug ? `接着练：换边，${MOVES[after.slug].name}${suffix(after)}` : `接着练：${MOVES[after.slug].name}${suffix(after)}`,
+    nextText: !after ? '' : `接着练：${s.pairedNext ? '换边，' : ''}${MOVES[after.slug].name}${suffix(after)}`,
     segments: progressBars(outcome),
     iconToggle: iconOf(s.paused ? 'play' : 'pause'), toggleText: s.paused ? '继续' : '暂停',   // 单击永远是暂停 / 继续；跳过用向前滑，倒退用向后滑
-    showRest: rest, showWork: !rest,                // 一排操作：休息时两个（倒退 / 结束休息），训练时三个（倒退 / 暂停 / 跳过本组）
-    hint: rest ? '后滑重做上一组 · 单击或前滑结束休息' : '后滑倒退 · 单击暂停 / 继续 · 前滑跳过',
+    showRest: rest && !s.paused, showWork: !rest || s.paused,  // 语音暂停休息后，点按也能继续
+    hint: s.paused ? '单击继续 · 双击退出' : rest ? '后滑重做上一组 · 单击或前滑结束休息' : '后滑倒退 · 单击暂停 / 继续 · 前滑跳过',
     planTag, runCls: 'run', showRun: true,
     ...spriteOf(shown.slug, s.paused, shown.side),
   };
 }
 
-// 休息完接下来做什么：同一动作同一边还有下一组就是它自己；否则是方案里的下一段（同一个动作换边，或下一个动作）；都没有就返回 null
+// 优先预告跳动作或换边指定的目标；普通休息照方案顺序。
 function nextInfo(s, plan) {
-  if (s.blockData && s.set < s.blockData.sets) return { slug: s.slug, side: s.blockData.side, name: s.move.name, cue: s.move.cue, sets: s.blockData.sets };
-  const b = plan.blocks[s.block + 1];
-  return b ? { slug: b.slug, side: b.side, name: MOVES[b.slug].name, cue: MOVES[b.slug].cue, sets: b.sets } : null;
+  if (s.nextBlock === null && s.blockData && s.set < s.blockData.sets) return { slug: s.slug, side: s.blockData.side, name: s.move.name, cue: s.move.cue, sets: s.blockData.sets, set: s.set + 1 };
+  const index = s.nextBlock ?? (s.block + 1);
+  const b = plan.blocks[index];
+  return b ? { slug: b.slug, side: b.side, name: MOVES[b.slug].name, cue: MOVES[b.slug].cue, sets: b.sets, set: 1, swap: index === s.block + 1 && s.pairedNext } : null;
 }

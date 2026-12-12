@@ -10,7 +10,7 @@ import { loadRecords } from '../../platform/storage.js';
 import { menuAction, screenView } from '../../rules/menu.js';
 import { createHistoryMenu } from '../../rules/history.js';
 import { playablePlans } from '../../rules/plan-edit.js';
-import { hear } from '../../platform/agent.js';
+import { wakeOn, exitAgent, voiceBack } from '../../platform/voice-page.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
@@ -19,7 +19,7 @@ const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
 // 样子和首页是同一套（模板和样式以首页那份为母版）。
 // 眼镜：向前滑下一行、向后滑上一行、单击进入、双击回上一层（第一层双击不拦，就是返回首页）。手机：点哪行进哪行，右上角 ‹ › 翻一屏。
 export default {
-  data: { tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
+  data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
   info: [],
 
   onLoad() { this.menu = createHistoryMenu(() => loadRecords()); },
@@ -44,12 +44,24 @@ export default {
   tapNext() { this.menu.page(1); this.refresh(); },
   tapPrev() { this.menu.page(-1); this.refresh(); },
 
-  onVoiceWakeup(event) { hear(event, () => ({ page: 'history' }), (e) => { if (e.type === 'goto') wx.navigateTo({ url: PAGES[e.page] }); }); },
+  onHide() { this.cancelVoice?.(); },
+  onUnload() { this.cancelVoice?.(); },
+  onVoiceWakeup(event) {
+    wakeOn(this, event, () => ({ page: 'history' }), (e) => {
+      if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
+      if (e.type !== 'screen') return false;
+      if (e.target === 'exit') return exitAgent();
+      if (e.target === 'home') return voiceBack(true);
+      if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
+      return false;
+    });
+  },
 
   onKeyUp(event) {
     const act = menuAction(event.code, this.menu.path());
     if (!act) return;
     event.preventDefault();
+    this.cancelVoice?.();
     if (act === 'enter') { this.enter(); return; }
     if (act === 'back') this.menu.back();
     else this.menu.move(act === 'next' ? 1 : -1);
@@ -103,6 +115,7 @@ export default {
     <view class="gap" style="height: {{gapF}}px"></view>
 
     <text class="foot">{{hint}}</text>
+    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
   </view>
 </page>
 
@@ -145,4 +158,5 @@ export default {
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
 .foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
 </style>

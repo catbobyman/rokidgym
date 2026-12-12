@@ -1,50 +1,82 @@
-// 平台接口：对话这条路的接线（docs/adr/0006）。被叫醒 → 听一句 → 模型挑一个调用 → 软件校验、执行 → 效果落地。
-// 这里只把几样平台能力（听、问模型、说、存）和规则（rules/tools.js、rules/commands.js）串起来，不做判断：
-// 能调哪些工具、调用合不合法、该不该做、说什么，都是规则定的。
-// 效果里存偏好记忆、放草稿、念那句话在这里做；去哪一页、对跟练会话做什么，交回给页面（跳转留在页面里，会话在跟练页手上）。
+// 平台接口：被叫醒 → 听一句 → 选工具 → 软件校验、执行 → 效果落地（docs/adr/0006）。
+// 存偏好记忆、放草稿、念那句话在这里做；跳转、操作跟练会话交回给页面。
 import { listenOnce } from './listen.js';
 import { pickCall } from './model.js';
 import { speak } from './speech.js';
 import { loadMemory, loadRecords, saveMemory } from './storage.js';
 import { currentDraft, setCurrentDraft } from './appstate.js';
 import { instructions, toolSpecs, checkCall } from '../rules/tools.js';
-import { run, replyOf, SAY } from '../rules/commands.js';
+import { quickCall, run, replyOf, SAY } from '../rules/commands.js';
 
-let busy = false;                                        // 一次只办一句；上一句还没办完时再叫醒，不理
+let active = null;                                        // 一次只办一句，取消后不必等宿主回调
+const ASR_SAY = {
+  silence: '没听到，再说一遍。',
+  permission: '麦克风权限未开启。',
+  microphone: '麦克风暂时用不了。',
+  network: '语音识别网络异常，请重试。',
+};
 
-// 页面的 onVoiceWakeup 里调。
-//   event  叫醒事件。拦下宿主的默认动作：这句话是说给本智能体的
-//   where  () => { page, session }：现在在哪一页；跟练页另给会话的状态。执行前会再问一次，因为等模型的那两秒里状态可能变了
-//   apply  (effect) => {}：页面落地 goto 和 session 这两种效果
-//   listening  可选：跟练提示在收音开始和结束时让出声音
+// 页面的 onVoiceWakeup 里同步调。where() 返回实时上下文；apply(effect) 落地页面效果，失败时可返回 false 或反馈短句。
+// listening 可选，仅在收音时暂停跟练口令。返回本句的取消函数；已有一句在处理时返回 undefined。
 export function hear(event, where, apply, listening) {
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
-  if (busy) return;
-  busy = true;
-  let muted = !!listening;
-  if (muted) listening(true);
-  const unmute = () => { if (muted) { muted = false; listening(false); } };
-  const done = (say) => { unmute(); busy = false; if (say) speak(say); };
-  const ctx = () => Object.assign({ memory: loadMemory(), records: loadRecords(), now: Date.now(), draft: currentDraft() }, where());
-  const started = listenOnce(async (text) => {
+  if (active) return;
+  let muted = false;
+  let stopListening, model;
+  const unmute = () => {
+    if (!muted) return;
+    muted = false;
+    try { listening(false); } catch (_) { /* 页面可能已卸载 */ }
+  };
+  const done = (say) => {
+    if (active !== cancel) return;
+    active = null;
+    if (stopListening) stopListening();
+    if (model) model.cancel();
+    stopListening = model = null;
     unmute();
-    console.log('对话 听到：' + text);
-    const asked = ctx();
-    const { call, text: said, err } = await pickCall(instructions(asked), text, toolSpecs(asked));
-    if (err) { console.log('对话 模型出错：' + err); done(SAY.offline); return; }
-    if (!call && replyOf(said)) { console.log('对话 回答：' + replyOf(said)); done(replyOf(said)); return; }   // 没调用工具、回了一句话：他在闲聊，念给他
-    const now = ctx();
-    const checked = checkCall(call, now);
-    console.log('对话 调用：' + JSON.stringify(call) + '　校验后：' + JSON.stringify(checked));
-    if (!checked) { done(SAY.unheard); return; }
-    const res = run(checked, now);
-    console.log('对话 结果：' + JSON.stringify({ ok: res.ok, say: res.say, effects: res.effects.map((e) => e.type) }));
-    for (const e of res.effects) {
-      if (e.type === 'saveMemory') saveMemory(e.memory);
-      else if (e.type === 'setDraft') setCurrentDraft(e.draft);
-      else { try { apply(e); } catch (error) { console.log('对话 落地出错：' + String((error && error.message) || error)); } }
-    }
-    done(res.ok ? res.say : res.say || SAY.cannot);
-  }, (why) => { console.log('对话 没听到：' + why); done(''); });
-  if (!started) { console.log('对话 开不了语音识别'); done(''); }
+    if (say) { try { speak(say); } catch (_) { /* 播报错误不影响下一句 */ } }
+  };
+  const cancel = () => done('');
+  active = cancel;
+  const ctx = () => Object.assign({ memory: loadMemory(), records: loadRecords(), now: Date.now(), draft: currentDraft() }, where());
+
+  const answer = async (text) => {
+    try {
+      unmute();
+      if (active !== cancel) return;
+      const asked = ctx();
+      let call = quickCall(text, asked), now = asked;
+      if (!call) {
+        model = pickCall(instructions(asked), text, toolSpecs(asked));
+        const result = await model.result;
+        if (active !== cancel) return;
+        if (result.err) { done(SAY.offline); return; }
+        call = result.call;
+        const reply = !call && replyOf(result.text);
+        if (reply) { done(reply); return; }
+        now = ctx();
+      }
+      const checked = checkCall(call, now);
+      if (!checked) { done(SAY.unheard); return; }
+      const res = run(checked, now);
+      for (const e of res.effects) {
+        if (active !== cancel) return;
+        if (e.type === 'saveMemory') saveMemory(e.memory);
+        else if (e.type === 'setDraft') setCurrentDraft(e.draft);
+        else {
+          const outcome = apply(e);
+          if (outcome === false) { done(SAY.cannot); return; }
+          if (typeof outcome === 'string' && outcome) { done(outcome); return; }
+        }
+      }
+      done(res.say || (res.ok ? '' : SAY.cannot));
+    } catch (_) { done(SAY.cannot); }
+  };
+  try {
+    muted = !!listening;
+    if (muted) listening(true);
+    stopListening = listenOnce(answer, (why) => done(ASR_SAY[why] || SAY.offline));
+  } catch (_) { done(SAY.offline); }
+  return cancel;
 }
