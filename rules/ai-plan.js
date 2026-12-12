@@ -45,7 +45,8 @@ export function aiLevel(path, cond, moves, likes, kept) {
     result: true,
     note,                                                               // 排课器放宽了什么、排不满时的真实时长（原型里结果层没有这一行说明，先不显示）
     plan,
-    info: planRows(plan),                                               // 每个动作一行，只给人看（下面的详情块）；一屏放得下几行由 screenView 算
+    info: planRows(plan),                                               // 普通动作行只读，放不下时可展开明细
+    expandInfo: true,
     rows: [
       // 开始跟练带着这套方案通向跟练页；加入自拟方案 = 把它存成一套个人方案（页面做）；先不练 = 回条件层
       { id: 'start', icon: 'play', name: '开始跟练', main: true, go: 'train', plan },

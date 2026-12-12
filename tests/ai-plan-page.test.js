@@ -75,8 +75,23 @@ console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE4
   console.assert(names(page) === '开始跟练,加入自拟方案,先不练' && page.data.info.map((r) => r.text).join() === '上斜推胸,…还有 7 段' && page.data.rows.map((r) => r.icon).join('') === '\uE3D0\uE260\uE4F6', '结果层：有器械，胸的中等 5 个 + 借胸入门的 3 个；三行操作下面放不下 8 个动作，先给一行；三行是播放 / 文件夹 / 叉（照原型）: ' + page.data.info.map((r) => r.text).join());
   console.assert(page.menu.level().note === '加入了胸入门动作', '放宽了什么记在规则层的 note 里（原型里结果层不显示这一行说明）: ' + page.menu.level().note);
 
-  // ---- 「先不练」回条件层；再排一次，选中就在「开始跟练」上，单击去跟练页（动作在详情块里，不能选中）----
-  for (let i = 0; i < 2; i++) page.onKeyUp(key('ArrowUp'));          // 到「先不练」
+  // ---- 眼镜：普通动作不可选，滑到末尾的「…还有 7 段」再单击才展开 ----
+  const resultTitle = page.data.name;
+  for (let i = 0; i < 3; i++) page.onKeyUp(key('ArrowUp'));
+  console.assert(page.data.moreHot === true && page.data.rows.every((r) => !r.sel) && page.data.info.filter((r) => r.more).length === 1, '越过「先不练」只高亮展开入口');
+  page.onKeyUp(key('Enter'));
+  console.assert(page.data.context === '动作明细' && names(page) === '返回方案' && page.data.next === true, '单击展开明细，不开始跟练');
+  const segments = page.data.info.map((r) => r.text);
+  page.onKeyUp(key('ArrowUp'));
+  segments.push(...page.data.info.map((r) => r.text));
+  console.assert(segments.length === 8 && segments[0] === '上斜推胸' && page.data.next === false, '两屏能看完八段，含摘要已显示的第一段');
+  let canceledOnKey = false;
+  page.cancelVoice = () => { canceledOnKey = true; };
+  page.onKeyUp(key('Backspace'));
+  console.assert(page.data.name === resultTitle && page.data.moreHot === true && canceledOnKey, '双击取消语音、关闭明细，回原结果和展开入口');
+
+  // ---- 「先不练」回条件层；再排一次，选中就在「开始跟练」上，单击去跟练页 ----
+  page.onKeyUp(key('ArrowDown'));                                    // 展开入口往回到「先不练」
   e = key('Enter'); page.onKeyUp(e);
   console.assert(e.prevented && global.wx.navigated.length === 1 && page.data.name === 'AI 排课' && page.data.pos === '5 / 5', '点「先不练」：回到条件层，选中在「排课」上，不去跟练页');
   page.onKeyUp(key('Enter'));                                          // 再排一次
@@ -108,6 +123,24 @@ console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE4
   phone.tapRow(tap(4));                                                // 排课
   console.assert(phone.data.name === '胸30分钟' && phone.data.rows[0].sel === true && phone.data.pos === '1 / 3' && names(phone) === '开始跟练,加入自拟方案,先不练' && phone.data.info.map((r) => r.text).join() === '俯卧撑,…还有 4 段' && phone.data.rows.map((r) => r.icon).join('') === '\uE3D0\uE260\uE4F6', '点了「排课」：进结果层（没器械：俯卧撑 4 个 + 借来的小燕飞，5 个动作；详情块先给一行）: ' + phone.data.info.map((r) => r.text).join());
   console.assert(phone.data.context.indexOf('18:30') >= 0 && phone.data.hint === '前后滑选中 · 单击确认', '排不满时真实时长在标题下面的概要里（原型里结果层没有单独的说明行）: ' + phone.data.context);
+
+  // ---- 手机：直接点开明细、用 ‹ › 翻页、点「返回方案」；手动操作取消语音 ----
+  let canceled = 0;
+  phone.cancelVoice = () => { canceled++; };
+  phone.tapMore();
+  console.assert(phone.data.context === '动作明细' && names(phone) === '返回方案' && phone.data.prev === false, '直接点「…还有 N 段」打开明细第一页');
+  console.assert(!phone.data.prev && !phone.data.next && phone.data.info[0].text === '俯卧撑' && phone.data.hint === '双击返回', '一屏能看完的明细不提示翻页');
+  page.tapRow(tap(4));                                                // 前面已退回条件层，重新打开八段方案
+  page.tapMore();
+  let canceledOnPage = 0;
+  page.cancelVoice = () => { canceledOnPage++; };
+  page.tapNext();
+  console.assert(page.data.prev === true && page.data.next === false && canceledOnPage === 1, '手机能翻到最后一页，并取消语音');
+  page.tapPrev();
+  console.assert(page.data.prev === false && page.data.info[0].text === '上斜推胸' && canceledOnPage === 2, '翻回第一页也取消语音');
+  page.tapRow(tap(0));
+  phone.tapRow(tap(0));
+  console.assert(phone.data.name === '胸30分钟' && phone.data.rows[0].sel === true && phone.data.hasMore && canceled === 2, '返回原方案和焦点；点按明细时取消语音');
 
   // ---- 加入自拟方案：存成一套个人方案，回首页（并让首页直接打开自拟方案那一层）；那一行变成已加入。先不练：回条件层 ----
   const navBefore = global.wx.backs;

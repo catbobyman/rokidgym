@@ -143,4 +143,13 @@ console.assert(iv.info.map((r) => r.text).join() === '动作1,动作2,动作3,�
 iv = screenView(Object.assign({}, withInfo, { infoMax: 3 }), 0, false);
 console.assert(iv.info.map((r) => r.text).join() === '动作1,动作2,…还有 20 段', '层上可以写 infoMax');
 console.assert(screenView(tree([]), 0, false).info.length === 0, '没有详情块的层 info 是空的');
+const withVoice = createMenu(() => ({ ...tree(['list']), voiceMode: true }));
+withVoice.select(11);
+const lastWindow = withVoice.draw().rows.map((r) => r.id).join();
+withVoice.move(1);
+const voiceView = withVoice.draw();
+console.assert(voiceView.voiceModeHot && voiceView.rows.every((r) => !r.sel) && voiceView.rows.map((r) => r.id).join() === lastWindow && voiceView.prev && !voiceView.next, '移到语音按钮保留上一屏方案和正确的翻页方向');
+console.assert(withVoice.enter().go === 'voice', '单击语音焦点只触发语音，不进入上一方案');
+withVoice.move(-1);
+console.assert(withVoice.draw().rows.at(-1).sel, '从语音按钮反向滑回最后一行');
 console.done('menu.test.js');

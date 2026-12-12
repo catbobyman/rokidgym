@@ -20,6 +20,15 @@ const ASR_SAY = {
 // listening 可选，仅在收音时暂停跟练口令。返回本句的取消函数；已有一句在处理时返回 undefined。
 export function hear(event, where, apply, listening) {
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
+  return turn(where, apply, listenOnce, listening);
+}
+
+// 语音模式已有转写：只办这一句，不再开麦。
+export function submitVoiceText(text, where, apply, onDone) {
+  return turn(where, apply, (answer) => { answer(text); }, null, onDone);
+}
+
+function turn(where, apply, begin, listening, onDone) {
   if (active) return;
   let muted = false;
   let stopListening, model;
@@ -36,6 +45,7 @@ export function hear(event, where, apply, listening) {
     stopListening = model = null;
     unmute();
     if (say) { try { speak(say); } catch (_) { /* 播报错误不影响下一句 */ } }
+    if (onDone) onDone();
   };
   const cancel = () => done('');
   active = cancel;
@@ -76,7 +86,7 @@ export function hear(event, where, apply, listening) {
   try {
     muted = !!listening;
     if (muted) listening(true);
-    stopListening = listenOnce(answer, (why) => done(ASR_SAY[why] || SAY.offline));
+    stopListening = begin(answer, (why) => done(ASR_SAY[why] || SAY.offline));
   } catch (_) { done(SAY.offline); }
   return cancel;
 }

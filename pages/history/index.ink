@@ -10,7 +10,7 @@ import { loadRecords } from '../../platform/storage.js';
 import { menuAction, screenView } from '../../rules/menu.js';
 import { createHistoryMenu } from '../../rules/history.js';
 import { playablePlans } from '../../rules/plan-edit.js';
-import { wakeOn, exitAgent, voiceBack } from '../../platform/voice-page.js';
+import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
@@ -23,7 +23,17 @@ export default {
   info: [],
 
   onLoad() { this.menu = createHistoryMenu(() => loadRecords()); },
-  onShow() { this.menu.select(this.menu.sel()); this.refresh(); },
+  onShow() {
+    showVoicePage(this, () => ({ page: 'history' }), (e) => {
+      if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
+      if (e.type !== 'screen') return false;
+      if (e.target === 'exit') return exitAgent();
+      if (e.target === 'home') return voiceBack(true);
+      if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
+      return false;
+    });
+    this.menu.select(this.menu.sel()); this.refresh();
+  },
 
   refresh() { this.setData(screenView(this.menu.level(), this.menu.sel(), true)); },
 
@@ -40,22 +50,13 @@ export default {
     this.refresh();
   },
 
-  tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
-  tapNext() { this.menu.page(1); this.refresh(); },
-  tapPrev() { this.menu.page(-1); this.refresh(); },
+  tapRow(e) { this.cancelVoice?.(); this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
+  tapNext() { this.cancelVoice?.(); this.menu.page(1); this.refresh(); },
+  tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
 
-  onHide() { this.cancelVoice?.(); },
-  onUnload() { this.cancelVoice?.(); },
-  onVoiceWakeup(event) {
-    wakeOn(this, event, () => ({ page: 'history' }), (e) => {
-      if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
-      if (e.type !== 'screen') return false;
-      if (e.target === 'exit') return exitAgent();
-      if (e.target === 'home') return voiceBack(true);
-      if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
-      return false;
-    });
-  },
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
+  onVoiceWakeup(event) { wakeOn(this, event); },
 
   onKeyUp(event) {
     const act = menuAction(event.code, this.menu.path());
@@ -116,6 +117,7 @@ export default {
 
     <text class="foot">{{hint}}</text>
     <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
+    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
   </view>
 </page>
 

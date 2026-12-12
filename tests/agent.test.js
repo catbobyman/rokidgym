@@ -55,26 +55,154 @@ const open = async (name, query) => {
   page.onLoad(query); page.onShow();
   return page;
 };
-const wake = () => ({ keyword: 'leqi', prevented: false, preventDefault() { this.prevented = true; } });
+const wake = (keyword = 'leqi') => ({ keyword, prevented: false, preventDefault() { this.prevented = true; } });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 // 叫醒一页，说一句话，模型挑 call（null 是不调用），等它办完
 // 跟练页一进来先数 3、2、1（这时暂停、跳过都不认）：把会话拨到数完以后
 const begin = (page) => { page.say(page.session.tick(Date.now() + 4000)); return page; };
-const say = async (page, text, call) => { heard = text; pick = call; asked = null; spoken.length = 0; const e = wake(); page.onVoiceWakeup(e); await settle(); return e; };
+const say = async (page, text, call) => { page.onShow(); heard = text; pick = call; asked = null; spoken.length = 0; const e = wake(); page.onVoiceWakeup(e); await settle(); return e; };
+
+// 模拟宿主把语音助手键送到前台页：没有说唤醒词，也不走镜腿的普通按键处理。
+async function assist(page, text, training = false) {
+  page.onShow();
+  heard = text; pick = null; asked = null; spoken.length = 0; voiceOrder.length = 0;
+  const event = wake('clickAiAssist');
+  page.onVoiceWakeup(event);
+  console.assert(event.prevented && page.data.voiceListening, '语音键按下就显示正在听，不等模型');
+  console.assert(voiceOrder.join() === (training ? '停播,开始收音' : '开始收音'), '语音键同步开始收音，跟练先停播: ' + voiceOrder);
+  page.onVoiceWakeup(wake('clickAiAssist'));
+  console.assert(voiceOrder.filter((step) => step === '开始收音').length === 1, '正在听时重复按键不会再开一轮收音');
+  if (training) {
+    page.say([{ type: 'announce', text: '收音期间到点的口令' }]);
+    await Promise.resolve();
+    console.assert(spoken.length === 0, '收音期间新的训练口令也不能播出');
+  }
+  await settle();
+  console.assert(!page.data.voiceListening && asked === null, '短指令不问模型，收音结束后清掉提示');
+}
+
+async function testVoiceMode() {
+  const Speech = global.SpeechRecognition;
+  const microphones = [];
+  global.SpeechRecognition = class {
+    start() { microphones.push(this); }
+    abort() { this.aborted = true; }
+  };
+  try {
+    const page = await open('index');
+    const press = (code) => page.onKeyUp({ code, preventDefault() {} });
+    console.assert(page.data.hasVoiceMode && page.data.rows[0].sel, '只在首页首屏右上角显示麦克风，默认仍选中开始跟练');
+    press('ArrowUp'); press('ArrowUp'); press('ArrowUp');
+    console.assert(page.data.voiceModeHot && page.data.rows.every((r) => !r.sel), '镜腿能滑到语音按钮，不提前进入方案');
+    press('Enter');
+    const mic = microphones[0];
+    console.assert(mic?.continuous === true && mic.interimResults === false, '用单击同步开始连续识别，只请求最终结果');
+    if (!mic) return;
+    const results = [];
+    const sayMode = (transcript) => {
+      results.push(Object.assign([{ transcript }], { isFinal: true }));
+      mic.onresult({ resultIndex: results.length - 1, results });
+    };
+    asked = null; pick = null; spoken.length = 0;
+    sayMode('系统方案'); sayMode('我刚才叫了健健'); sayMode('系统方案');
+    console.assert(page.data.name === 'Rokidgym' && asked === null && !spoken.length, '未单独说健健：连可识别的指令也不执行、不问模型');
+    sayMode(' 健健！');
+    console.assert(page.data.voiceModeHint === '请说指令', '单独说健健，提示说指令');
+    sayMode('系统方案');
+    console.assert(page.data.name === '系统方案' && page.data.voiceModeHint.includes('健健'), '第一句指令执行后重新等待健健');
+    sayMode('切到背部');
+    console.assert(page.data.context.startsWith('全身'), '一轮只听一句，不连着执行第二句');
+    sayMode('健健'); sayMode('切到背部');
+    console.assert(page.data.context.startsWith('背部') && microphones.length === 1, '第二轮复用同一个麦克风会话');
+    mic.onresult({ resultIndex: 0, results });
+    console.assert(page.data.context.startsWith('背部'), '重复送达的累计结果不重新执行');
+    const final = (transcript) => Object.assign([{ transcript }], { isFinal: true });
+    const batchStart = results.length;
+    results.push(...['健健', '切到上肢', '健健', '切到拉伸'].map(final));
+    mic.onresult({ resultIndex: batchStart, results });
+    console.assert(page.data.context.startsWith('上肢'), '宿主一次送来多句也只执行唤起后的第一句');
+    console.assert(!page.data.hasVoiceMode, '进入选方案后不再显示开关');
+    sayMode('健健'); sayMode('切到背部');
+    sayMode('健健'); sayMode('选背部激活');
+    console.assert(page.data.name === '背部激活' && !page.data.hasVoiceMode && !mic.aborted, '确认页没有开关，收音不因内部菜单切换而中止');
+    sayMode('健健'); sayMode('开始这套训练');
+    console.assert(nav.pop() === '/pages/train/index', '语音开练进入跟练页');
+    sayMode('健健');
+    page.onHide();
+    sayMode('健健');                                                 // 页面交接过程中也不能预热下一页
+    const training = begin(await open('train'));
+    sayMode('暂停一下');
+    console.assert(!training.session.state.paused, '上一页唤起但没说完的指令不跨页');
+    training.onVoiceWakeup(wake());
+    console.assert(!training.data.hasVoiceMode && microphones.length === 1 && !mic.aborted, '跟练没有开关，也不叠开第二次收音');
+    sayMode('健健');
+    console.assert(training.listening && training.data.voiceModeHint === '请说指令', '在跟练唤起时暂停训练播报');
+    sayMode('暂停一下');
+    console.assert(training.session.state.paused && !training.listening && training.data.voiceModeHint.includes('健健'), '跟练由当前页处理，待唤起时恢复播报');
+    training.onHide(); page.onShow();
+    sayMode('健健'); sayMode('回首页');
+    console.assert(page.data.name === 'Rokidgym' && page.data.hasVoiceMode && page.data.voiceModeOn, '回首屏能关闭同一个全局会话');
+    page.tapVoiceMode();
+    sayMode('健健'); sayMode('系统方案');
+    console.assert(mic.aborted && !page.data.voiceModeOn && page.data.name === 'Rokidgym', '关闭后释放麦克风，不处理迟到的指令');
+    page.tapVoiceMode();
+    microphones.at(-1).onend();
+    console.assert(!page.data.voiceModeOn && page.data.voiceModeHint.includes('重新开启'), '宿主结束时提示重新开启，不偷偷重启');
+    page.tapVoiceMode();
+    const lastMic = microphones.at(-1);
+    const lastResults = [final('健健')];
+    const setTimer = global.setTimeout;
+    let expire;
+    global.setTimeout = (fn) => { expire = fn; };
+    try { lastMic.onresult({ resultIndex: 0, results: lastResults }); }
+    finally { global.setTimeout = setTimer; }
+    expire();
+    lastResults.push(final('切到拉伸'));
+    lastMic.onresult({ resultIndex: 1, results: lastResults });
+    console.assert(page.data.name === 'Rokidgym' && page.data.voiceModeHint.includes('健健'), '等指令超时后必须重新唤起');
+
+    const Model = global.LanguageModel;
+    let replyModel;
+    global.LanguageModel = { create: async () => ({
+      addEventListener(_, receive) { this.receive = receive; },
+      prompt() { return new Promise((resolve) => { replyModel = () => { this.receive({ functionName: 'open_screen', arguments: '{"target":"library"}' }); resolve(''); }; }); },
+      destroy() {},
+    }) };
+    try {
+      const next = lastResults.length;
+      lastResults.push(final('健健'), final('我想看看有哪些训练动作'));
+      lastMic.onresult({ resultIndex: next, results: lastResults });
+      await Promise.resolve();
+      console.assert(page.data.voiceModeHint === '处理中…' && typeof replyModel === 'function', '需要模型的指令处理期间显示状态');
+      const navCount = nav.length;
+      page.onHide(); training.onShow();
+      replyModel?.();
+      await settle();
+      console.assert(nav.length === navCount && !lastMic.aborted && training.data.voiceModeOn && training.data.voiceModeHint.includes('健健'), '切页取消旧模型结果，但不关麦也不跳页面');
+      const { default: application } = await import('../app.js');
+      application.onHide();
+      console.assert(microphones.length === 3 && lastMic.aborted && !training.data.voiceModeOn, '整个应用退后台时释放麦克风');
+      page.onShow();
+      console.assert(microphones.length === 3 && !page.data.voiceModeOn, '回首页不自动重开收音');
+    } finally { global.LanguageModel = Model; }
+  } finally { global.SpeechRecognition = Speech; }
+}
 
 (async () => {
+  await testVoiceMode();
   // 语音打开已有方案的菜单，选中只到确认页，明确开练才跳转。
   const voiceMenu = await open('index');
   await say(voiceMenu, '点击系统方案', null);
   console.assert(voiceMenu.data.name === '系统方案', '语音打开系统方案，不是重新排课');
-  await say(voiceMenu, '切到背部', null);
+  await assist(voiceMenu, '切到背部');
   console.assert(voiceMenu.data.context === '背部 · 3 套方案', '说类别就是确认切换');
   await say(voiceMenu, '选背部激活', null);
   console.assert(voiceMenu.data.name === '背部激活' && nav.length === 0, '语音选方案只到确认页');
   await say(voiceMenu, '开始这套训练', null);
   console.assert(nav.pop() === '/pages/train/index' && app.globalData.plan?.name === '背部激活', '说开始才用确认页上的方案开练');
   const flow = begin(await open('train'));
-  await say(flow, '暂停一下', null);
+  await Promise.resolve();                                           // 让模拟合成完成，开练口令进入播放器
+  await assist(flow, '暂停一下', true);
   console.assert(flow.session.state.paused && asked === null, '明确暂停不等待模型');
   await say(flow, '继续练', null);
   console.assert(!flow.session.state.paused && asked === null, '明确继续不等待模型');

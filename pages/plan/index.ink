@@ -9,7 +9,7 @@ import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/ap
 import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
-import { wakeOn, exitAgent, voiceBack } from '../../platform/voice-page.js';
+import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { library: '/pages/library/index?pick=1' };
@@ -31,6 +31,15 @@ export default {
   },
   // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
   onShow() {
+    showVoicePage(this, () => ({ page: 'plan' }), (e) => {
+      if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
+      if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
+      if (e.type !== 'screen') return false;
+      if (e.target === 'exit') return exitAgent();
+      if (e.target === 'home') return voiceBack(true);
+      if (e.target === 'back') { if (this.editing || this.menu.path().length) this.back(); else voiceBack(); return; }
+      return false;
+    });
     this.saved = loadPlans().some((p) => p.id === this.draft.id);
     if (this.fromPicker) {                                           // 从动作库回来：选中停在「选动作」上，接着挑或往下走
       this.menu.select(this.menu.level().rows.findIndex((r) => r.id === 'add'));
@@ -88,19 +97,9 @@ export default {
   },
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。已经在工作台上了，新排的那份直接换上来，不用跳页；说开始就开练
-  onHide() { this.cancelVoice?.(); },
-  onUnload() { this.cancelVoice?.(); },
-  onVoiceWakeup(event) {
-    wakeOn(this, event, () => ({ page: 'plan' }), (e) => {
-      if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
-      if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
-      if (e.type !== 'screen') return false;
-      if (e.target === 'exit') return exitAgent();
-      if (e.target === 'home') return voiceBack(true);
-      if (e.target === 'back') { if (this.editing || this.menu.path().length) this.back(); else voiceBack(); return; }
-      return false;
-    });
-  },
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
+  onVoiceWakeup(event) { wakeOn(this, event); },
   reload() { this.fromPicker = false; this.onLoad(); },            // 工作台上换了一套：从头来（选中回第一行，不在调数值）
   toEdit() { while (this.menu.back()); this.refresh(); },           // 回到「编辑方案」那一层
   exit() { setCurrentDraft(null); wx.navigateBack(); },
@@ -109,13 +108,13 @@ export default {
   adjust(d) { this.editing.value = stepValue(this.editing.field, this.editing.value, d); this.refresh(); },
   confirm() { this.editing = null; this.refresh(); },               // 手机点「确认」：正在调的那一项本来就在选中上
 
-  tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
-  tapNext() { this.menu.page(1); this.refresh(); },
-  tapPrev() { this.menu.page(-1); this.refresh(); },
-  tapLess() { if (this.editing) this.adjust(-1); },
-  tapMore() { if (this.editing) this.adjust(1); },
-  tapCancel() { if (this.editing) this.back(); },
-  tapConfirm() { if (this.editing) { this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value; this.confirm(); } },
+  tapRow(e) { this.cancelVoice?.(); this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
+  tapNext() { this.cancelVoice?.(); this.menu.page(1); this.refresh(); },
+  tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
+  tapLess() { this.cancelVoice?.(); if (this.editing) this.adjust(-1); },
+  tapMore() { this.cancelVoice?.(); if (this.editing) this.adjust(1); },
+  tapCancel() { this.cancelVoice?.(); if (this.editing) this.back(); },
+  tapConfirm() { this.cancelVoice?.(); if (this.editing) { this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value; this.confirm(); } },
 
   onKeyUp(event) {
     const act = draftKey(event.code, this.menu.path(), !!this.editing);
@@ -186,6 +185,7 @@ export default {
 
     <text class="foot">{{hint}}</text>
     <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
+    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
   </view>
 </page>
 

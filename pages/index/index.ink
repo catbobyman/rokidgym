@@ -11,7 +11,8 @@ import { setCurrentDraft, setCurrentPlan, takeOpenPath } from '../../platform/ap
 import { menuAction } from '../../rules/menu.js';
 import { createHomeMenu, voiceChoices, voiceChoice } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
-import { wakeOn, exitAgent } from '../../platform/voice-page.js';
+import { wakeOn, showVoicePage, hideVoicePage, toggleVoiceMode, exitAgent } from '../../platform/voice-page.js';
+import { iconOf } from '../../data/icons.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', library: '/pages/library/index', plan: '/pages/plan/index', history: '/pages/history/index' };
@@ -34,9 +35,11 @@ export default {
 
   onLoad() {
     this.adjust = null;                                           // 个人资料里正在调的那一项 { field, value }（null = 没在调）
-    this.menu = createHomeMenu(() => loadPlans(), undefined, () => loadProfile(), () => this.adjust);
+    this.menu = createHomeMenu(() => loadPlans(), undefined, () => loadProfile(), () => this.adjust, true);
+    this.setData({ voiceIcon: iconOf('microphone'), voiceModeOn: false, voiceModeHint: '' });
   },
   onShow() {
+    showVoicePage(this, () => this.voiceContext(), (e) => this.voiceEffect(e));
     const pending = takeOpenPath();                        // 别的页面让首页直接打开某一层（AI 排课的结果加入自拟方案以后）
     if (pending) this.menu.open(pending);
     this.refresh();
@@ -49,8 +52,9 @@ export default {
   },
 
   // 进入选中的那一行：去别的页面、进下一层、回上一层，或者什么也不发生
-  enter() {
+  enter(manual = false) {
     const menu = this.menu;
+    if (manual) this.cancelVoice?.();
     if (menu.level().fields) {                                        // 个人信息：单击一项 = 开始调 / 确认；性别单击直接换
       const row = menu.row();
       const cur = normalizeProfile(loadProfile());
@@ -66,6 +70,7 @@ export default {
       return;
     }
     const res = this.menu.enter();
+    if (res && res.go === 'voice') { this.tapVoiceMode(); return; }
     if (res && res.go === 'back') { this.menu.back(); this.refresh(); return; }      // 「返回换方案」：回上一层，选中还原
     if (res && res.go) {                            // 方案行带着方案去跟练页；「编辑方案」带着方案去排课页；「AI 排课」去排课页，「动作库」去动作库页
       if (res.go === 'plan') setCurrentDraft(manualDraft(res.plan, loadPlans()));
@@ -77,25 +82,25 @@ export default {
   },
 
   tapRow(e) { this.cancelVoice?.(); this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
-  // 个人资料里正在调那一项：前后滑加减一档，单击确认存下来，双击取消
+  // 个人资料里正在调的那一项：前后滑加减一档，单击确认存下来，双击取消
   weigh(d) { this.adjust = { field: this.adjust.field, value: stepProfile(this.adjust.field, this.adjust.value, d) }; this.refresh(); },
   tapNext() { this.cancelVoice?.(); this.menu.page(1); this.refresh(); },
   tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
-  tapTab(e) { this.cancelVoice?.(); this.menu.pickTab(Number(e.currentTarget.dataset.i)); this.refresh(); },      // 手机点顶部的分类标签
+  tapTab(e) { this.cancelVoice?.(); this.menu.pickTab(Number(e.currentTarget.dataset.i)); this.refresh(); },     // 手机点顶部的分类标签
   tapMore() { this.cancelVoice?.(); this.menu.more(); this.refresh(); },
+  tapVoiceMode() { if (this.data.hasVoiceMode) toggleVoiceMode(this); },
 
-  onHide() { this.cancelVoice?.(); },
-  onUnload() { this.cancelVoice?.(); },
-  onVoiceWakeup(event) {
-    wakeOn(this, event, () => {
-      const path = this.menu.path();
-      const choices = voiceChoices(path, loadPlans());
-      return { page: 'home', confirmPlan: !!this.menu.level().rows.find((r) => r.id === 'begin'),
-        selecting: path[1] === 'personal' || path[1] === 'presets', selectionLabels: choices.flatMap((c) => c.names) };
-    }, (e) => {
-      if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
-      return e.type === 'screen' ? this.voiceNav(e) : false;
-    });
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
+  onVoiceWakeup(event) { wakeOn(this, event); },
+  voiceContext() {
+    const path = this.menu.path(), choices = voiceChoices(path, loadPlans());
+    return { page: 'home', confirmPlan: !!this.menu.level().rows.find((r) => r.id === 'begin'),
+      selecting: path[1] === 'personal' || path[1] === 'presets', selectionLabels: choices.flatMap((c) => c.names) };
+  },
+  voiceEffect(e) {
+    if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
+    return e.type === 'screen' ? this.voiceNav(e) : false;
   },
   voiceNav({ target, label }) {
     const menu = this.menu, path = menu.path();
@@ -129,10 +134,14 @@ export default {
   onKeyUp(event) {
     const menu = this.menu;
     const act = menuAction(event.code, menu.path());
+    if (act === 'enter') {
+      event.preventDefault();
+      this.enter(true);
+      return;
+    }
     if (act || event.code === 'Backspace') this.cancelVoice?.();
     if (!act) return;                               // 不处理的键（第一层的双击）不拦，交给系统
     event.preventDefault();
-    if (act === 'enter') { this.enter(); return; }
     if (this.adjust !== null) {                                       // 正在调体重：前后滑加减、双击取消
       if (act === 'back') { this.adjust = null; this.refresh(); return; }
       this.weigh(act === 'next' ? 1 : -1);
@@ -153,6 +162,12 @@ export default {
         <text class="pos">{{pos}}</text>
         <text class="tap" ink:if="{{prev}}" bindtap="tapPrev">‹</text>
         <text class="tap" ink:if="{{next}}" bindtap="tapNext">›</text>
+        <view class="voice-control" ink:if="{{hasVoiceMode}}" bindtap="tapVoiceMode">
+          <view class="voice-focus" ink:if="{{voiceModeHot}}"></view>
+          <text class="ic">{{voiceIcon}}</text>
+          <text class="voice-label" ink:if="{{voiceModeOn}}">开</text>
+          <text class="voice-label" ink:else>语音</text>
+        </view>
       </view>
     </view>
 
@@ -220,7 +235,8 @@ export default {
     <view class="gap" style="height: {{blockGap}}px"></view>
     <view class="gap" style="height: {{gapF}}px"></view>
 
-    <text class="foot">{{hint}}</text>
+    <text class="foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}} · {{hint}}</text>
+    <text class="foot" ink:else>{{hint}}</text>
     <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
   </view>
 </page>
@@ -239,6 +255,9 @@ export default {
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */
+.voice-control { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: center; width: 56px; height: 23px; flex-shrink: 0; color: #40FF5E; }
+.voice-focus { position: absolute; left: 0; top: 0; width: 54px; height: 21px; border: 1px solid #40FF5E; }
+.voice-label { display: block; font-size: 12px; line-height: 23px; }
 .gap { display: block; width: 100%; flex-shrink: 0; }
 .hero { display: flex; flex-direction: column; align-items: flex-start; width: 100%; flex-shrink: 0; }
 .name { display: block; width: 100%; font-weight: bold; color: #40FF5E; }

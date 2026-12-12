@@ -86,7 +86,10 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
 }
 
 // 首页的菜单。自己排的方案每次问一遍（存完新的回来能看到）
-export const createHomeMenu = (getMine, getPresets, getProfile, getAdjust) => createMenu((path, view) => menuLevel(path, getMine(), getPresets && getPresets(), getProfile && getProfile(), getAdjust ? getAdjust() : null, view));
+export const createHomeMenu = (getMine, getPresets, getProfile, getAdjust, voiceMode = false) => createMenu((path, view) => {
+  const level = menuLevel(path, getMine(), getPresets && getPresets(), getProfile && getProfile(), getAdjust ? getAdjust() : null, view);
+  return voiceMode && path.length === 0 ? { ...level, voiceMode: true } : level;
+});
 
 const spokenName = (name) => String(name).toLowerCase().replace(/\s/g, '');
 export function voiceChoices(path, mine, presets = builtInPlans()) {

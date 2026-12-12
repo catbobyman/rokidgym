@@ -15,7 +15,7 @@ import { manualDraft } from '../../rules/plan-edit.js';
 import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/storage.js';
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
-import { wakeOn, exitAgent } from '../../platform/voice-page.js';
+import { wakeOn, showVoicePage, hideVoicePage, exitAgent } from '../../platform/voice-page.js';
 
 const READY_SEC = 3;                               // 开练前先数这么多秒（屏幕正中只有数字）
 // 行上的 go 写的是页面名，地址只在这里写
@@ -79,12 +79,28 @@ export default {
   },
 
   // 切走：只停语音。定时器照跑——文档说页面不可见时 setData 无效，跑了也没副作用；会话按真实时间补算，回来倒计时会追上
-  onHide() { this.hidden = true; this.cancelVoice?.(); this.trainingSpeech.stop(); },
+  onHide() { this.hidden = true; hideVoicePage(this); this.trainingSpeech.stop(); },
   // 回来：恢复语音
-  onShow() { this.hidden = false; },
+  onShow() {
+    showVoicePage(this, () => ({ page: 'train', session: this.session.state, plan: this.plan,
+      hasNextExercise: this.session.hasNextExercise(), canSwitchSide: this.session.canSwitchSide() }), (e) => {
+      if (e.type === 'session' && e.action === 'exit-agent') {
+        this.keep(true);
+        this.trainingSpeech.stop();
+        return exitAgent();
+      }
+      if (e.type === 'session') this.perform(e.action);
+      else if (e.type === 'goto' && e.page === 'train') this.swap();
+      else return false;
+    }, (active) => {
+      this.listening = active;
+      if (active) this.trainingSpeech.stop();
+    });
+    this.hidden = false;
+  },
   // 首次显示完会触发一次（平台文档：onLoad → onShow → onReady）。万一 onShow 被意外抢在前面，这里兜底把语音恢复
   onReady() { this.hidden = false; },
-  onUnload() { this.cancelVoice?.(); this.keep(true); if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; this.trainingSpeech.stop(); },
+  onUnload() { hideVoicePage(this); this.keep(true); if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; this.trainingSpeech.stop(); },
 
   // 会话给的事件 → 语音 + 刷新屏幕
   say(events) {
@@ -143,29 +159,14 @@ export default {
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。
   // 控制这一次跟练的，做不做由 rules/commands.js 按会话现在的状态定，和镜腿是同一份规矩。
   // 说了想换一套练的：新排的那套直接在这一页开练（swap）
-  onVoiceWakeup(event) {
-    wakeOn(this, event, () => ({ page: 'train', session: this.session.state, plan: this.plan,
-      hasNextExercise: this.session.hasNextExercise(), canSwitchSide: this.session.canSwitchSide() }), (e) => {
-      if (e.type === 'session' && e.action === 'exit-agent') {
-        this.keep(true);
-        this.trainingSpeech.stop();
-        return exitAgent();
-      }
-      if (e.type === 'session') this.perform(e.action);
-      else if (e.type === 'goto' && e.page === 'train') this.swap();
-      else return false;
-    }, (active) => {
-      this.listening = active;
-      if (active) this.trainingSpeech.stop();
-    });
-  },
+  onVoiceWakeup(event) { wakeOn(this, event); },
 
   // 手机：点那一排操作。点了做对应操作该做的事
   tapToggle() { this.cancelVoice?.(); this.act('Enter'); },
   tapSkip() { this.cancelVoice?.(); this.act('ArrowUp'); },
   tapBack() { this.cancelVoice?.(); this.act('ArrowDown'); },
   // 手机：点练完那一屏的行（完成 / 查看记录）
-  tapRow(e) { this.doneSel = Number(e.currentTarget.dataset.i); this.enterDone(); },
+  tapRow(e) { this.cancelVoice?.(); this.doneSel = Number(e.currentTarget.dataset.i); this.enterDone(); },
   // 练完那一屏：进选中的那行
   enterDone() {
     if (this.doneSel === 1) wx.navigateTo({ url: PAGES.history });
@@ -281,6 +282,7 @@ export default {
     <text class="foot">{{hint}}</text>
     </view>
     <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
+    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
     <text class="voice-status" ink:if="{{voiceMessage}}">{{voiceMessage}}</text>
   </view>
 </page>

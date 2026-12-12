@@ -1,5 +1,7 @@
 // 平台接口：听一句话，只接最终结果（interimResults 保持 false，见 docs/aiui-rules.md 第 6 节）。
 // start() 必须在用户交互中同步调用；Studio 已验证 onVoiceWakeup 可以启动。
+import { voiceInput, WAKE_HINT } from '../rules/voice-mode.js';
+
 const TIMEOUT_MS = 6000;
 export const canListen = () => typeof SpeechRecognition !== 'undefined';
 
@@ -44,4 +46,85 @@ export function listenOnce(onText, onNothing) {
     if (started && typeof started.then === 'function') Promise.resolve(started).catch(fail);
   } catch (e) { fail(e); }
   return () => finish();
+}
+
+// 一次交互只开一个持续会话；宿主结束后不自动重开。submit 返回这条指令的取消函数。
+export function createVoiceMode(submit, show) {
+  let current = null;
+  const waiting = (s) => { s.phase = 'wake'; show(true, WAKE_HINT); };
+  const clearCommand = (s) => {
+    clearTimeout(s.timer);
+    const cancel = s.cancel;
+    s.cancel = null;
+    s.turn = null;
+    if (cancel) cancel();
+  };
+  const stop = (message = '') => {
+    const s = current;
+    if (!s) return;
+    current = null;
+    clearCommand(s);
+    try { s.rec?.abort(); } catch (_) { /* 宿主可能已结束 */ }
+    show(false, message);
+  };
+  const failure = (event) => failureKind(event) === 'permission' ? '麦克风权限未开启。' : '收音不可用，请重新开启语音。';
+  return {
+    isOn: () => current !== null,
+    stop,
+    start() {
+      if (current) return;
+      if (!canListen()) { show(false, '当前设备不支持语音收音。'); return; }
+      const s = { phase: 'wake', seen: 0 };
+      current = s;
+      const fail = (event) => { if (current === s) stop(failure(event)); };
+      try {
+        const rec = s.rec = new SpeechRecognition();
+        rec.lang = 'zh-CN';
+        rec.continuous = true;
+        rec.interimResults = false;
+        rec.onerror = fail;
+        rec.onend = () => { if (current === s) stop('收音已结束，请重新开启语音。'); };
+        rec.onresult = ({ results, resultIndex }) => {
+          if (current !== s || !results) return;
+          for (let i = Math.max(s.seen, resultIndex || 0); i < results.length; i++) {
+            const result = results[i];
+            if (result?.isFinal === false) break;
+            s.seen = i + 1;
+            const text = String(result?.[0]?.transcript || '').trim();
+            const input = voiceInput(s.phase, text);
+            if (input === 'wake') {
+              clearTimeout(s.timer);
+              s.phase = 'command';
+              show(true, '请说指令');
+              s.timer = setTimeout(() => { if (current === s) waiting(s); }, TIMEOUT_MS);
+            } else if (input === 'command') {
+              clearTimeout(s.timer);
+              s.phase = 'busy';
+              s.seen = results.length;                 // 同批剩余语音不再作为新的一轮唤起
+              show(true, '处理中…');
+              const id = s.turn = {};
+              const done = () => {
+                if (current !== s || s.turn !== id) return;
+                s.turn = s.cancel = null;
+                waiting(s);
+              };
+              const cancel = submit(text, done);
+              if (!cancel) done();
+              else if (s.turn === id) s.cancel = cancel;
+              return;
+            }
+          }
+        };
+        waiting(s);
+        const started = rec.start();
+        if (started && typeof started.then === 'function') Promise.resolve(started).catch(fail);
+      } catch (e) { fail(e); }
+    },
+    cancelCommand() {
+      const s = current;
+      if (!s || s.phase === 'wake') return;
+      clearCommand(s);
+      waiting(s);
+    },
+  };
 }

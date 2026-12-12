@@ -1,18 +1,64 @@
-import { hear } from './agent.js';
+import { hear, submitVoiceText } from './agent.js';
+import { createVoiceMode } from './listen.js';
 import { speak } from './speech.js';
 import { setOpenPath } from './appstate.js';
 
-// 只有正在收音的页面显示提示；切走时注销这次对话。
-export function wakeOn(page, event, where, apply, listening) {
-  const cancel = hear(event, where, apply, (active) => {
-    if (listening) listening(active);
+let foreground = null, modeOn = false, modeHint = '';
+const showMode = () => {
+  if (!foreground) return;
+  const { page, listening } = foreground;
+  if (listening) listening(modeOn && modeHint === '请说指令');
+  page.setData({ voiceModeOn: modeOn, voiceModeHint: modeHint });
+};
+const mode = createVoiceMode((text, done) => foreground && submitVoiceText(text, foreground.where, foreground.apply, done),
+  (on, hint) => { modeOn = on; modeHint = !on && hint.includes('重新开启') ? hint.replace('请重新开启语音', '请回首页重新开启语音') : hint; showMode(); });
+
+// 页面切换只交接指令，不新开识别。App 退后台才关闭整个模式。
+export function showVoicePage(page, where, apply, listening) {
+  if (foreground) hideVoicePage(foreground.page);
+  else mode.cancelCommand();                       // 页面交接的间隙听到的唤起不带到下一页
+  const entry = { page, where, apply, listening, cancel: null };
+  foreground = entry;
+  page.cancelVoice = () => {
+    if (entry.cancel) entry.cancel();
+    if (foreground === entry) mode.cancelCommand();
+  };
+  showMode();
+}
+
+export function hideVoicePage(page) {
+  page.cancelVoice?.();
+  if (foreground?.page === page) {
+    if (foreground.listening) foreground.listening(false);
+    foreground = null;
+  }
+}
+
+export function toggleVoiceMode(page) {
+  if (foreground?.page !== page) return;
+  if (mode.isOn()) mode.stop();
+  else { page.cancelVoice?.(); mode.start(); }
+}
+
+export function stopVoiceMode() {
+  mode.stop();
+  if (foreground) hideVoicePage(foreground.page);
+}
+
+export function wakeOn(page, event) {
+  if (foreground?.page !== page) return;
+  if (mode.isOn()) { event?.preventDefault?.(); return; }
+  const entry = foreground;
+  const cancel = hear(event, entry.where, entry.apply, (active) => {
+    if (entry.listening) entry.listening(active);
     page.setData({ voiceListening: active });
   });
-  if (cancel) page.cancelVoice = cancel;
+  if (cancel) entry.cancel = cancel;
 }
 
 export function exitAgent() {
   if (typeof wx.exitMiniProgram !== 'function') return '这台眼镜暂不支持语音退出，请双击镜腿。';
+  mode.stop();
   wx.exitMiniProgram({ fail: () => speak('退出没成功，请双击镜腿。') });
 }
 

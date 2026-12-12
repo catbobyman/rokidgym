@@ -42,14 +42,17 @@ export function createMenu(levelOf, onPick) {
   const level = () => levelOf(m.path, m);
   const tabs = () => level().tabs || [];                 // 这一层有分类标签时，滑到头再滑焦点才去标签上
   const toRows = () => { m.zone = 'rows'; m.infoPage = null; };
-  const summary = () => screenView(level(), m.zone === 'rows' ? m.sel : -1, true);
+  const summary = (current = level()) => screenView(current, m.zone === 'rows' ? m.sel : -1, true, m.zone === 'voice' ? m.sel : undefined);
   const draw = () => {
     if (m.infoPage === null) {
-      const view = summary(), moreHot = m.zone === 'more';
-      return { ...view, moreHot, hint: moreHot ? '单击查看动作明细' : view.hint };
+      const current = level(), view = summary(current), moreHot = m.zone === 'more', voiceModeHot = m.zone === 'voice';
+      return { ...view, moreHot, hasVoiceMode: !!current.voiceMode, voiceModeHot,
+        hint: moreHot ? '单击查看动作明细' : voiceModeHot ? '单击切换语音模式' : view.hint };
     }
-    return screenView({ ...level(), context: '动作明细', expandInfo: false, infoPage: m.infoPage,
-      rows: [{ id: 'close-info', name: '返回方案', icon: 'arrow-left' }], hint: '前后滑翻页 · 双击返回' }, 0, true);
+    const current = level();
+    const view = screenView({ ...current, context: '动作明细', expandInfo: false, infoPage: m.infoPage,
+      rows: [{ id: 'close-info', name: '返回方案', icon: 'arrow-left' }] }, 0, true);
+    return { ...view, hasVoiceMode: !!current.voiceMode, voiceModeHot: false, hint: view.prev || view.next ? '前后滑翻页 · 双击返回' : '双击返回' };
   };
   const more = () => { if (m.infoPage === null && summary().hasMore) m.infoPage = 0; };
   const infoStep = (d) => { if (draw()[d > 0 ? 'next' : 'prev']) m.infoPage += d; };
@@ -67,6 +70,17 @@ export function createMenu(levelOf, onPick) {
     move(d) {
       if (m.infoPage !== null) { infoStep(d); return; }
       const current = level(), n = current.rows.length, tabCount = (current.tabs || []).length;
+      if (m.zone === 'voice') {
+        if (n > 0 && (d < 0 || !tabCount)) {
+          m.sel = d < 0 ? n - 1 : 0;
+          m.zone = d < 0 && summary().hasMore ? 'more' : 'rows';
+        }
+        return;
+      }
+      if (current.voiceMode && (n === 0 || (d > 0 && m.zone === 'rows' && m.sel === n - 1 && !summary().hasMore))) {
+        m.zone = 'voice';
+        return;
+      }
       if (tabCount) {
         const at = m.zone === 'tabs' ? m.nav : tabCount + m.sel;
         const next = Math.max(0, Math.min(tabCount + n - 1, at + d));
@@ -75,7 +89,11 @@ export function createMenu(levelOf, onPick) {
         return;
       }
       if (current.expandInfo && summary().hasMore) {
-        if (m.zone === 'more') { toRows(); m.sel = d > 0 ? 0 : n - 1; return; }
+        if (m.zone === 'more') {
+          if (current.voiceMode && d > 0) m.zone = 'voice';
+          else { toRows(); m.sel = d > 0 ? 0 : n - 1; }
+          return;
+        }
         if ((d > 0 && m.sel === n - 1) || (d < 0 && m.sel === 0)) { m.zone = 'more'; return; }
       }
       m.sel = moveSel(m.sel, d, n);
@@ -89,6 +107,7 @@ export function createMenu(levelOf, onPick) {
     // 这一行本身（有 pick 而 onPick 没给，或者有 go：go 说去做什么，plan / rhythm 等是带给页面的东西）、null（这一行点了没反应）
     enter() {
       if (m.infoPage !== null) { m.infoPage = null; return; }
+      if (m.zone === 'voice') return { go: 'voice' };
       if (m.zone === 'more') { more(); return; }
       if (m.zone === 'tabs') { m.tab = m.nav; toRows(); m.sel = 0; return 'tab'; }      // 焦点在分类标签上：单击 = 切到亮框所在的分类，选中从第一行开始
       const row = level().rows[m.sel];
@@ -152,10 +171,10 @@ function rowHeight(r, level, home, metaW) {
 // 模板里不做比较，只看这些开关。info 是这一层下面的详情块（确认方案下面的每个动作），只给人看、不能选中，不占 rows；
 // 屏幕只有这么高，放得下几行就放几行（层上写了 infoMax 就不超过它），放不下的并成最后一行「…还有 N 段」。
 // 层上带 tabs 时，标签行放在大标题和列表之间（原样带给页面，高度算进这一屏）。sel 给 -1 = 焦点不在行上（在分类标签上），列表里没有选中的行。
-export function screenView(level, sel, showHint) {
+export function screenView(level, sel, showHint, anchor = sel) {
   const size = windowSize(level);
   const rows = level.rows || [];
-  const from = Math.max(0, Math.min(sel - 2, rows.length - size));
+  const from = Math.max(0, Math.min(anchor - 2, rows.length - size));
   const home = !!level.home;
   const metaW = level.metaW || PX.metaW;
   const gap = level.gap === undefined ? PX.gap : level.gap;
@@ -209,7 +228,7 @@ export function screenView(level, sel, showHint) {
     showHint: !!showHint, hint: level.hint || '前后滑选中 · 单击确认',
     blockGap: gap,
     gapT: third + (more > 0 ? 1 : 0), gapB: third + (more > 1 ? 1 : 0), gapF: third,
-    prev: paged ? start > 0 : rows.length > size && sel > 0,
-    next: paged ? start + max < all.length : rows.length > size && sel < rows.length - 1,
+    prev: paged ? start > 0 : rows.length > size && anchor > 0,
+    next: paged ? start + max < all.length : rows.length > size && anchor < rows.length - 1,
   };
 }

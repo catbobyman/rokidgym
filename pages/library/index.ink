@@ -10,7 +10,7 @@ import { MOVES } from '../../data/moves.js';
 import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
-import { wakeOn, exitAgent, voiceBack } from '../../platform/voice-page.js';
+import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 
 // 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
 // 不用先进入分类；名称是一屏 5 行的列表，视图是一屏 3 × 2 张的图墙；最下面是数量和 上一页 / 下一页 / 完成。
@@ -35,14 +35,8 @@ export default {
     this.demo = undefined;                                           // 详情里看的是哪个动作（列表里的标识）
     this.right = false;                                              // 详情里看的是不是另一边的示范
   },
-  onShow() { this.draw(); },
-
-  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改。
-  // 挑动作时只开放只读的历史查询，不让语音换掉正在编辑的草稿。
-  onHide() { this.cancelVoice?.(); },
-  onUnload() { this.cancelVoice?.(); },
-  onVoiceWakeup(event) {
-    wakeOn(this, event, () => ({ page: 'library', recordOnly: this.picking }), (e) => {
+  onShow() {
+    showVoicePage(this, () => ({ page: 'library', recordOnly: this.picking }), (e) => {
       if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: '/pages/plan/index' }); return; }
       if (e.type !== 'screen') return false;
       if (e.target === 'exit') return exitAgent();
@@ -50,7 +44,14 @@ export default {
       if (e.target === 'back') { if (this.inDetail()) this.leaveDetail(); else voiceBack(); return; }
       return false;
     });
+    this.draw();
   },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改。
+  // 挑动作时只开放只读的历史查询，不让语音换掉正在编辑的草稿。
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
+  onVoiceWakeup(event) { wakeOn(this, event); },
 
   inDetail() { return this.demo !== undefined; },
   count() { return pickerMoves(this.p, this.list).length; },
@@ -95,20 +96,22 @@ export default {
   first() { const n = this.p.mode === 'grid' ? 6 : 5; return Math.floor(this.p.focus / n) * n; },
   pickAt(i) { this.p.focus = i; this.p.zone = 'moves'; return pickerMoves(this.p, this.list)[i]; },
   tapRow(e) {                                                      // 详情里点行 = 选中它并进去；列表里点行 = 看这个动作
+    this.cancelVoice?.();
     const i = Number(e.currentTarget.dataset.i);
     if (this.inDetail()) { this.detailMenu.select(i); this.enterDetail(); return; }
     this.openDetail(this.pickAt(this.first() + i).id);
   },
-  tapCard(e) { this.openDetail(this.pickAt(this.first() + Number(e.currentTarget.dataset.n) - 1).id); },
+  tapCard(e) { this.cancelVoice?.(); this.openDetail(this.pickAt(this.first() + Number(e.currentTarget.dataset.n) - 1).id); },
   tapChip(e) {
+    this.cancelVoice?.();
     this.p.nav = Number(e.currentTarget.dataset.i);
     this.p.zone = 'nav';
     if (pickerKey(this.p, this.count(), 'Enter') === 'done') wx.navigateBack();
     else this.draw();
   },
-  tapPickerPrev() { pickerPage(this.p, this.count(), -1); this.draw(); },
-  tapPickerNext() { pickerPage(this.p, this.count(), 1); this.draw(); },
-  tapDone() { wx.navigateBack(); },
+  tapPickerPrev() { this.cancelVoice?.(); pickerPage(this.p, this.count(), -1); this.draw(); },
+  tapPickerNext() { this.cancelVoice?.(); pickerPage(this.p, this.count(), 1); this.draw(); },
+  tapDone() { this.cancelVoice?.(); wx.navigateBack(); },
 
   onKeyUp(event) {
     const code = event.code;
@@ -280,6 +283,7 @@ export default {
     <text class="foot">{{hint}}</text>
     </view>
     <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
+    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
   </view>
 </page>
 <style>

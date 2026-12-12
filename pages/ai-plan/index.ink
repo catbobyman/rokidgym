@@ -7,11 +7,11 @@
 <script setup>
 import { loadMemory, saveMemory, loadRecords, loadPlans, savePlans } from '../../platform/storage.js';
 import { setCurrentPlan, setOpenPath } from '../../platform/appstate.js';
-import { menuAction, screenView } from '../../rules/menu.js';
+import { menuAction } from '../../rules/menu.js';
 import { createAiMenu } from '../../rules/ai-plan.js';
 import { defaults, likesOf, notePick } from '../../rules/memory.js';
 import { manualDraft, persist } from '../../rules/plan-edit.js';
-import { wakeOn, exitAgent, voiceBack } from '../../platform/voice-page.js';
+import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
@@ -39,19 +39,8 @@ export default {
       kept: () => this.kept,
     });
   },
-  onShow() { this.refresh(); },
-
-  refresh() {
-    const menu = this.menu;
-    menu.select(menu.sel());                                        // 行变少时，把选中拉回范围内
-    this.setData(screenView(menu.level(), menu.sel(), true));
-  },
-
-  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改
-  onHide() { this.cancelVoice?.(); },
-  onUnload() { this.cancelVoice?.(); },
-  onVoiceWakeup(event) {
-    wakeOn(this, event, () => ({ page: 'ai-plan' }), (e) => {
+  onShow() {
+    showVoicePage(this, () => ({ page: 'ai-plan' }), (e) => {
       if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
       if (e.type !== 'screen') return false;
       if (e.target === 'exit') return exitAgent();
@@ -59,7 +48,19 @@ export default {
       if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
       return false;
     });
+    this.refresh();
   },
+
+  refresh() {
+    const menu = this.menu;
+    if (menu.zone() === 'rows') menu.select(menu.sel());            // 不抢走明细展开入口上的焦点
+    this.setData(menu.draw());
+  },
+
+  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
+  onVoiceWakeup(event) { wakeOn(this, event); },
 
   // 进入选中的那一行：选了一个值（菜单自己会回到条件层）、进了下一层、去跟练页、加入自拟方案，或者什么也不发生
   enter() {
@@ -82,9 +83,10 @@ export default {
   },
 
   // 手机：点哪行就选中哪行并进入
-  tapRow(e) { this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
-  tapNext() { this.menu.page(1); this.refresh(); },
-  tapPrev() { this.menu.page(-1); this.refresh(); },
+  tapRow(e) { this.cancelVoice?.(); this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
+  tapNext() { this.cancelVoice?.(); this.menu.page(1); this.refresh(); },
+  tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
+  tapMore() { this.cancelVoice?.(); this.menu.more(); this.refresh(); },
 
   onKeyUp(event) {
     const menu = this.menu;
@@ -146,7 +148,12 @@ export default {
     <view class="gap" style="height: 4px" ink:if="{{hasInfo}}"></view>
     <view class="info" ink:if="{{hasInfo}}">
       <view ink:for="{{info}}" ink:key="i" class="fact">
-        <view class="fact-row">
+        <view class="fact-row" ink:if="{{item.more}}" bindtap="tapMore">
+          <view class="more-band" ink:if="{{moreHot}}"></view>
+          <text class="fact-open">{{item.text}}</text>
+          <text class="fact-open">查看明细 ›</text>
+        </view>
+        <view class="fact-row" ink:else>
           <text class="fact-t">{{item.text}}</text>
           <text class="fact-m">{{item.meta}}</text>
         </view>
@@ -160,6 +167,7 @@ export default {
 
     <text class="foot">{{hint}}</text>
     <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
+    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
   </view>
 </page>
 
@@ -197,7 +205,9 @@ export default {
 /* 详情块（选项下面只给人看的每个动作）：一行名字 + 右栏，下面一根细线 */
 .info { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
 .fact { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
-.fact-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.fact-row { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 28px; flex-shrink: 0; }
+.more-band { position: absolute; left: 0; top: 0; width: 100%; height: 28px; background-color: #112514; }
+.fact-open { display: block; font-size: 13px; line-height: 28px; color: #40FF5E; }
 .fact-t, .fact-m { display: block; font-size: 13px; line-height: 28px; color: #8FC397; flex-shrink: 0; }
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
