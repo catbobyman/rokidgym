@@ -21,17 +21,18 @@ const quietly = (fn) => { try { fn(); } catch (_) { /* 音频失败时画面继�
 // 跟练不使用助手的共享播报队列。新段落进来时，旧音频、迟到的合成结果都作废。
 export function createTrainingSpeech() {
   let current = null;
-  function clear() {
+  function clear(cancelSpeak = false) {
     const previous = current;
     current = null;
     if (!previous) return;
     quietly(() => previous.task?.abort());
     quietly(() => previous.player?.stop());
     quietly(() => previous.player?.destroy());
+    if (cancelSpeak && previous.usedSpeak && available() && typeof speechSynthesis.cancel === 'function') quietly(() => speechSynthesis.cancel());
   }
 
   function play(events) {
-    clear();
+    clear(true);
     const started = Date.now();
     const next = (i) => {
       const e = events[i];
@@ -55,7 +56,15 @@ export function createTrainingSpeech() {
         } catch (_) { end(); }
         return;
       }
-      if (!available() || typeof speechSynthesis.synthesize !== 'function' || typeof SpeechAudioPlayer !== 'function') { end(); return; }
+      // 没有流式合成也能念：退回普通播报，按句排队（两条间隔用和流式一样的时长）。
+      // Color 上普通播报是通的（聊天回复就走这条路），流式接口不一定有。
+      if (!available()) { end(); return; }
+      if (typeof speechSynthesis.synthesize !== 'function' || typeof SpeechAudioPlayer !== 'function') {
+        request.usedSpeak = true;
+        quietly(() => speak(e.text));
+        setTimeout(() => { if (current === request) end(); }, clip ? 650 : 2200);
+        return;
+      }
       (async () => {
         const u = new SpeechSynthesisUtterance(e.text);
         u.lang = 'zh-CN';
@@ -71,5 +80,5 @@ export function createTrainingSpeech() {
     };
     next(0);
   }
-  return { play, stop: clear };
+  return { play, stop: () => clear(true) };
 }

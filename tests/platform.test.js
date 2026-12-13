@@ -62,6 +62,13 @@ console.assert(spoken.length === 3, '两次 speak 一次 cancel 都调到了平�
 console.assert(spoken[0][1] === 'enqueue' && spoken[1][1] === 'immediate', '预告排队，读数插队');
 console.assert(spoken[0][2] === 'zh-CN' && spoken[0][3] === 1.3, '语音设成中文、语速 1.3: ' + JSON.stringify(spoken[0]));
 
+// 没有流式合成（synthesize / SpeechAudioPlayer）时，跟练播报退回普通 speak，不能一声不响
+spoken.length = 0;
+const training = speech.createTrainingSpeech();
+training.play([{ type: 'start', text: '开始' }, { type: 'announce', text: '第1组，波比跳，20秒。' }]);
+console.assert(spoken.length === 1 && spoken[0][0] === '开始', '没有流式合成时，跟练播报退回普通语音: ' + JSON.stringify(spoken));
+training.stop();
+
 // ---- 偏好记忆：一张表，存在本机 ----
 console.assert(storage.loadMemory() === null, '没存过记忆时读到 null（规则层会当成一张空表）');
 storage.saveMemory({ signals: [{ at: 1, slug: 'push-up', delta: -1 }], level: null, gear: true, exclude: { jump: false, lunge: false, slugs: [] } });

@@ -123,7 +123,7 @@ async function testVoiceMode() {
     sayMode(' 健健！');
     console.assert(page.data.voiceModeHint === '请说指令', '单独说健健，提示说指令');
     sayMode('系统方案');
-    console.assert(page.data.name === '系统方案' && page.data.voiceModeHint === '请说指令', '说过健健后指令直接执行，指令窗口保持打开');
+    console.assert(page.data.name === '系统方案' && page.data.voiceModeHint.includes('系统方案') && page.data.voiceModeHint.includes('请说指令'), '说过健健后指令直接执行，指令窗口保持打开');
     sayMode('切到背部');
     console.assert(page.data.context.startsWith('背部'), '窗口内不用再说健健，直接说下一条指令');
     const setTimer2 = global.setTimeout;
@@ -207,7 +207,7 @@ async function testVoiceMode() {
       lastResults.push(final('健健'), final('我想看看有哪些训练动作'));
       lastMic.onresult({ resultIndex: next, results: lastResults });
       await Promise.resolve();
-      console.assert(page.data.voiceModeHint === '处理中…' && typeof replyModel === 'function', '需要模型的指令处理期间显示状态');
+      console.assert(page.data.voiceModeHint.includes('处理中…') && typeof replyModel === 'function', '需要模型的指令处理期间显示状态');
       const navCount = nav.length;
       page.onHide(); training.onShow();
       replyModel?.();

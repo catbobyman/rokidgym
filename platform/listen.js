@@ -55,10 +55,12 @@ export function listenOnce(onText, onNothing) {
 // 宿主（Studio 模拟器就是这样）每说完一句就结束一次会话：模式还开着就接着开下一句，
 // 连续三次一句都没听到才放弃，免得宿主立刻结束时空转。submit 返回这条指令的取消函数。
 // holdWindow() 决定说完一句以后还留不留着指令状态：菜单页留 5 分钟；会自己播报的跟练页不留，免得口令被收音。
+const clip = (text, n = 12) => { const t = String(text || '').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
 export function createVoiceMode(submit, show, holdWindow = () => true) {
   let current = null;
   const dropTimer = (s) => { clearTimer(s.timer); s.timer = undefined; };
-  const waiting = (s) => { dropTimer(s); s.phase = 'wake'; show(true, WAKE_HINT); };
+  // said 是刚识别出来的那句，放在提示行最前面，让用户看见识别结果
+  const waiting = (s, said = '') => { dropTimer(s); s.phase = 'wake'; show(true, said + WAKE_HINT); };
   // 说过「健健」：给一句话的时间说指令，没说就收回
   const expectCommand = (s) => {
     dropTimer(s);
@@ -81,14 +83,15 @@ export function createVoiceMode(submit, show, holdWindow = () => true) {
     try { s.rec?.abort(); } catch (_) { /* 宿主可能已结束 */ }
     show(false, message);
   };
-  // 提示都显示在顶部的亮色状态条里，所以不超过十个字。
+  // 提示显示在底部的提示行里（普通排版），带上识别结果时会更长一点。
   const failure = (event) => failureKind(event) === 'permission' ? '麦克风权限未开启。' : '收音失败，请回首页重开';
   // 说完一句：菜单页把指令状态再留 5 分钟（每说一句重新计时），跟练页回到等唤起
-  const afterCommand = (s) => {
-    if (!holdWindow()) { waiting(s); return; }
+  const afterCommand = (s, heard = '') => {
+    const said = heard ? '听到「' + clip(heard) + '」 · ' : '';
+    if (!holdWindow()) { waiting(s, said); return; }
     dropTimer(s);
     s.phase = 'command';
-    show(true, '请说指令');
+    show(true, said + '请说指令');
     s.timer = setTimeout(() => { if (current === s) waiting(s); }, COMMAND_WINDOW_MS);
   };
   const arm = (s) => {
@@ -122,12 +125,12 @@ export function createVoiceMode(submit, show, holdWindow = () => true) {
             dropTimer(s);
             s.phase = 'busy';
             s.seen = results.length;                 // 同批剩余语音不再作为新的一轮唤起
-            show(true, '处理中…');
+            show(true, '听到「' + clip(text) + '」 · 处理中…');
             const id = s.turn = {};
             const done = () => {
               if (current !== s || s.turn !== id) return;
               s.turn = s.cancel = null;
-              afterCommand(s);
+              afterCommand(s, text);
             };
             const cancel = submit(text, done);
             if (!cancel) done();
