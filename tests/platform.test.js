@@ -66,7 +66,7 @@ console.assert(spoken[0][2] === 'zh-CN' && spoken[0][3] === 1.3, '语音设成�
 spoken.length = 0;
 const training = speech.createTrainingSpeech();
 training.play([{ type: 'start', text: '开始' }, { type: 'announce', text: '第1组，波比跳，20秒。' }]);
-console.assert(spoken.length === 1 && spoken[0][0] === '开始', '没有流式合成时，跟练播报退回普通语音: ' + JSON.stringify(spoken));
+console.assert(spoken.length === 1 && spoken[0][0] === '开始', '跟练播报走普通语音（眼镜上验证过能出声）: ' + JSON.stringify(spoken));
 training.stop();
 
 // ---- 偏好记忆：一张表，存在本机 ----

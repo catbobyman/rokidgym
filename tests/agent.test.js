@@ -33,7 +33,7 @@ global.LanguageModel = {
   },
 };
 global.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-global.speechSynthesis = { speak: (u) => spoken.push(u.text), async synthesize(u) { return { text: u.text, abort() {} }; } };
+global.speechSynthesis = { speak: (u) => spoken.push(u.text), cancel: () => voiceOrder.push('停播'), async synthesize(u) { return { text: u.text, abort() {} }; } };
 const voiceOrder = [];
 global.SpeechAudioPlayer = class {
   constructor(task) { this.task = task; this.audioPlayer = { onEnded() {}, onError() {} }; }

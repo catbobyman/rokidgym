@@ -1,6 +1,5 @@
 {
   "pages": [
-    "pages/keylog/index",
     "pages/index/index",
     "pages/train/index",
     "pages/ai-plan/index",

@@ -15,68 +15,35 @@ export function stop() {
   if (available() && typeof speechSynthesis.cancel === 'function') speechSynthesis.cancel();
 }
 
-const CLIPS = { 3: 'three', 2: 'two', 1: 'one', '开始': 'start' };
 const quietly = (fn) => { try { fn(); } catch (_) { /* 音频失败时画面继续计时 */ } };
 
-// 跟练不使用助手的共享播报队列。新段落进来时，旧音频、迟到的合成结果都作废。
+// 跟练播报全部走普通 speak()：聊天回复在眼镜上验证过能出声；流式合成、AudioPlayer、预录音频
+// 在 Color 上要么不存在、要么不回调，会把整段播报卡住，一声不响。
+// 一次进来的几句按顺序排队念；读数句短一点，预告句留长一点再进下一句。
+// 新一段进来时把上一段还没念完的取消掉。
 export function createTrainingSpeech() {
   let current = null;
   function clear(cancelSpeak = false) {
     const previous = current;
     current = null;
     if (!previous) return;
-    quietly(() => previous.task?.abort());
-    quietly(() => previous.player?.stop());
-    quietly(() => previous.player?.destroy());
-    if (cancelSpeak && previous.usedSpeak && available() && typeof speechSynthesis.cancel === 'function') quietly(() => speechSynthesis.cancel());
+    if (cancelSpeak && available() && typeof speechSynthesis.cancel === 'function') quietly(() => speechSynthesis.cancel());
   }
 
   function play(events) {
     clear(true);
-    const started = Date.now();
     const next = (i) => {
       const e = events[i];
       if (!e || !e.text) return;
-      const clip = (e.type === 'count' || e.type === 'start') && CLIPS[e.text];
-      const request = { player: null, task: null };
-      const fresh = () => current === request && Date.now() - started < (clip ? 650 : 2200);
-      const end = () => {
-        if (current !== request) return;
-        clear();
-        next(i + 1);
-      };
+      const request = {};
       current = request;
-      if (clip && typeof AudioPlayer === 'function') {
-        try {
-          const p = request.player = new AudioPlayer();
-          p.onCanplay(() => { if (fresh()) quietly(() => p.play()); else end(); });
-          p.onEnded(end);
-          p.onError(end);
-          p.src = `/assets/training-voice/${clip}.ogg`;
-        } catch (_) { end(); }
-        return;
-      }
-      // 没有流式合成也能念：退回普通播报，按句排队（两条间隔用和流式一样的时长）。
-      // Color 上普通播报是通的（聊天回复就走这条路），流式接口不一定有。
-      if (!available()) { end(); return; }
-      if (typeof speechSynthesis.synthesize !== 'function' || typeof SpeechAudioPlayer !== 'function') {
-        request.usedSpeak = true;
-        quietly(() => speak(e.text));
-        setTimeout(() => { if (current === request) end(); }, clip ? 650 : 2200);
-        return;
-      }
-      (async () => {
-        const u = new SpeechSynthesisUtterance(e.text);
-        u.lang = 'zh-CN';
-        u.rate = 1.3;
-        const task = await speechSynthesis.synthesize(u);
-        request.task = task;
-        if (!fresh()) { quietly(() => task.abort()); end(); return; }
-        const p = request.player = new SpeechAudioPlayer(task);
-        p.audioPlayer.onEnded(end);
-        p.audioPlayer.onError(end);
-        p.play();
-      })().catch(end);
+      quietly(() => speak(e.text));
+      const short = e.type === 'count' || e.type === 'start';
+      setTimeout(() => {
+        if (current !== request) return;
+        current = null;
+        next(i + 1);
+      }, short ? 650 : 2200);
     };
     next(0);
   }
