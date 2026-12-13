@@ -11,7 +11,7 @@ import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
-import { showDiag, diag } from '../../platform/diag.js';
+import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
 import { letSystemHandle } from '../../rules/input.js';
 
 // 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
@@ -30,6 +30,7 @@ export default {
     cue: '', spriteCls: 'sprite hidden', spriteStyle: '' },
 
   onLoad(query = {}) {
+    diagLoad();
     this.list = catalog(MOVES);                                      // 数据是动作库 data/moves.js，只放已经有动画的（hasSprite）
     this.picking = query.pick === '1';                               // 从排课页「选动作」进来：手里有草稿
     this.draft = this.picking ? currentDraft() : null;
@@ -51,8 +52,8 @@ export default {
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改。
   // 挑动作时只开放只读的历史查询，不让语音换掉正在编辑的草稿。
-  onHide() { diag(this, '隐藏'); hideVoicePage(this); },
-  onUnload() { diag(this, '卸载'); hideVoicePage(this); },
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
 
   inDetail() { return this.demo !== undefined; },
@@ -115,7 +116,8 @@ export default {
   tapPickerNext() { this.cancelVoice?.(); pickerPage(this.p, this.count(), 1); this.draw(); },
   tapDone() { this.cancelVoice?.(); wx.navigateBack(); },
 
-  onKeyUp(event) { diag(this, '键 ' + event.code + (event.repeat ? ' 重复' : ''));
+  onKeyDown(event) { diagKey(this, 'down', event); },
+  onKeyUp(event) { diagKey(this, 'up', event);
     const code = event.code;
     if (this.inDetail()) {
       const act = menuAction(code, ['detail']);                       // 详情只有一层：双击 = 回列表（path 给一项，menuAction 才把双击当成返回）

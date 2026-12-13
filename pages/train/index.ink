@@ -16,7 +16,7 @@ import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent } from '../../platform/voice-page.js';
-import { showDiag, diag } from '../../platform/diag.js';
+import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
 import { letSystemHandle } from '../../rules/input.js';
 
 const READY_SEC = 3;                               // 开练前先数这么多秒（屏幕正中只有数字）
@@ -40,7 +40,7 @@ export default {
     spriteCls: 'sprite hidden', spriteStyle: '', bigText: '', timeText: '',
     tag: '', nameSize: 23, nameH: 27, hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, blockGap: 10, prev: false, next: false },
 
-  onLoad() {
+  onLoad() { diagLoad();
     this.hidden = false;
     this.listening = false;
     this.trainingSpeech = createTrainingSpeech();
@@ -81,7 +81,7 @@ export default {
   },
 
   // 切走：只停语音。定时器照跑——文档说页面不可见时 setData 无效，跑了也没副作用；会话按真实时间补算，回来倒计时会追上
-  onHide() { diag(this, '隐藏'); this.hidden = true; hideVoicePage(this); this.trainingSpeech.stop(); },
+  onHide() { this.hidden = true; hideVoicePage(this); this.trainingSpeech.stop(); },
   // 回来：恢复语音
   onShow() { showDiag(this);
     showVoicePage(this, () => ({ page: 'train', session: this.session.state, plan: this.plan,
@@ -102,7 +102,7 @@ export default {
   },
   // 首次显示完会触发一次（平台文档：onLoad → onShow → onReady）。万一 onShow 被意外抢在前面，这里兜底把语音恢复
   onReady() { this.hidden = false; },
-  onUnload() { diag(this, '卸载'); hideVoicePage(this); this.keep(true); if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; this.trainingSpeech.stop(); },
+  onUnload() { hideVoicePage(this); this.keep(true); if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; this.trainingSpeech.stop(); },
 
   // 会话给的事件 → 语音 + 刷新屏幕
   say(events) {
@@ -175,7 +175,8 @@ export default {
     else this.exit();
   },
 
-  onKeyUp(event) { diag(this, '键 ' + event.code + (event.repeat ? ' 重复' : ''));
+  onKeyDown(event) { diagKey(this, 'down', event); },
+  onKeyUp(event) { diagKey(this, 'up', event);
     const a = trainKey(this.session.state, event.code, this.doneSel);
     if (!a) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击，别的拦掉
     event.preventDefault();

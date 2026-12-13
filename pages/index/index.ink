@@ -12,7 +12,7 @@ import { menuAction } from '../../rules/menu.js';
 import { createHomeMenu, voiceChoices, voiceChoice } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, toggleVoiceMode, exitAgent } from '../../platform/voice-page.js';
-import { showDiag, diag } from '../../platform/diag.js';
+import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
 import { letSystemHandle } from '../../rules/input.js';
 import { iconOf } from '../../data/icons.js';
 
@@ -35,7 +35,7 @@ const PAGES = { train: '/pages/train/index', 'ai-plan': '/pages/ai-plan/index', 
 export default {
   data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], info: [], tabs: [], hasTabs: false, gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
 
-  onLoad() {
+  onLoad() { diagLoad();
     this.adjust = null;                                           // 个人资料里正在调的那一项 { field, value }（null = 没在调）
     this.menu = createHomeMenu(() => loadPlans(), undefined, () => loadProfile(), () => this.adjust, true);
     this.setData({ voiceIcon: iconOf('microphone'), voiceModeOn: false, voiceModeHint: '' });
@@ -92,8 +92,8 @@ export default {
   tapMore() { this.cancelVoice?.(); this.menu.more(); this.refresh(); },
   tapVoiceMode() { if (this.data.hasVoiceMode) toggleVoiceMode(this); },
 
-  onHide() { diag(this, '隐藏'); hideVoicePage(this); },
-  onUnload() { diag(this, '卸载'); hideVoicePage(this); },
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
   voiceContext() {
     const path = this.menu.path(), choices = voiceChoices(path, loadPlans());
@@ -133,7 +133,8 @@ export default {
     this.refresh();
   },
 
-  onKeyUp(event) { diag(this, '键 ' + event.code + (event.repeat ? ' 重复' : ''));
+  onKeyDown(event) { diagKey(this, 'down', event); },
+  onKeyUp(event) { diagKey(this, 'up', event);
     const menu = this.menu;
     const act = menuAction(event.code, menu.path());
     if (act === 'enter') {

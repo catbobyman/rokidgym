@@ -11,7 +11,7 @@ import { menuAction, screenView } from '../../rules/menu.js';
 import { createHistoryMenu } from '../../rules/history.js';
 import { playablePlans } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
-import { showDiag, diag } from '../../platform/diag.js';
+import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
 import { letSystemHandle } from '../../rules/input.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
@@ -24,7 +24,7 @@ export default {
   data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
   info: [],
 
-  onLoad() { this.menu = createHistoryMenu(() => loadRecords()); },
+  onLoad() { diagLoad(); this.menu = createHistoryMenu(() => loadRecords()); },
   onShow() { showDiag(this);
     showVoicePage(this, () => ({ page: 'history' }), (e) => {
       if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
@@ -56,11 +56,12 @@ export default {
   tapNext() { this.cancelVoice?.(); this.menu.page(1); this.refresh(); },
   tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
 
-  onHide() { diag(this, '隐藏'); hideVoicePage(this); },
-  onUnload() { diag(this, '卸载'); hideVoicePage(this); },
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
 
-  onKeyUp(event) { diag(this, '键 ' + event.code + (event.repeat ? ' 重复' : ''));
+  onKeyDown(event) { diagKey(this, 'down', event); },
+  onKeyUp(event) { diagKey(this, 'up', event);
     const act = menuAction(event.code, this.menu.path());
     if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }
     event.preventDefault();

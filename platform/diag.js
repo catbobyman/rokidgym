@@ -1,9 +1,22 @@
-// 临时诊断（2026-12-13 加，眼镜上验完就删）：Color 上滑动不对，模拟器里复现不了；绝对定位的浮层在眼镜上又看不到。
-// 顶栏中间用普通排版显示最近一条事件：先证明装的是新包，再看眼镜实际送来的按键，和页面的隐藏、卸载。
-const MARK = '诊断版 1213';
-let last = MARK;
+// 临时诊断（2026-12-13 加，眼镜上验完就删）：Color 上一次滑动会送来两个方向键（滑动时一个，松手时一个反方向的），
+// 两次抵消，表现成「切不过去、动了又弹回」。这里把最近的按键序列画在顶栏中间（普通排版，眼镜上能看到），
+// 用来确认松手那个键有没有对应的按下。行首 V2 是这一版的标记，# 后面是页面被加载过几次。
+const NAMES = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R', Enter: 'E', Backspace: 'B' };
+let events = [];
+let loads = 0;
 let current = null;
-const put = (page) => { try { page.setData({ diag: last }); } catch (_) { /* 页面可能已卸载 */ } };
-// 页面一显示就接管诊断行，并重置成版本标记；别的页面之后迟到的事件不记
-export function showDiag(page) { current = page; last = MARK; put(page); }
-export function diag(page, text) { if (page !== current) return; last = String(text).slice(0, 24); put(page); }
+const put = () => {
+  if (!current) return;
+  try { current.setData({ diag: 'V2·' + loads + ' ' + events.join(' ') }); } catch (_) { /* 页面可能已卸载 */ }
+};
+// 页面一显示就接管诊断行；别的页面之后迟到的事件不记
+export function showDiag(page) { current = page; events = ['S']; put(); }
+export function diagLoad() { loads++; }
+// type 是 'down'（按下，记成小写）或 'up'（抬起，记成大写）；认识的方向键和确认、返回各用一个字母，别的键记前三个字符
+export function diagKey(page, type, event) {
+  if (page !== current) return;
+  const name = NAMES[event.code] || '?' + String(event.code).slice(0, 3);
+  events.push((type === 'down' ? name.toLowerCase() : name.toUpperCase()) + (event.repeat ? '*' : ''));
+  while (events.length > 8) events.shift();
+  put();
+}

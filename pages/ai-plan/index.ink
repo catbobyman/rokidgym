@@ -12,7 +12,7 @@ import { createAiMenu } from '../../rules/ai-plan.js';
 import { defaults, likesOf, notePick } from '../../rules/memory.js';
 import { manualDraft, persist } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
-import { showDiag, diag } from '../../platform/diag.js';
+import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
 import { letSystemHandle } from '../../rules/input.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
@@ -31,7 +31,7 @@ const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
 export default {
   data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
 
-  onLoad() {
+  onLoad() { diagLoad();
     const mem = loadMemory(), records = loadRecords();
     this.kept = false;                                               // 这一套结果已经加入过自拟方案
     this.menu = createAiMenu({
@@ -60,8 +60,8 @@ export default {
   },
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改
-  onHide() { diag(this, '隐藏'); hideVoicePage(this); },
-  onUnload() { diag(this, '卸载'); hideVoicePage(this); },
+  onHide() { hideVoicePage(this); },
+  onUnload() { hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
 
   // 进入选中的那一行：选了一个值（菜单自己会回到条件层）、进了下一层、去跟练页、加入自拟方案，或者什么也不发生
@@ -90,7 +90,8 @@ export default {
   tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
   tapMore() { this.cancelVoice?.(); this.menu.more(); this.refresh(); },
 
-  onKeyUp(event) { diag(this, '键 ' + event.code + (event.repeat ? ' 重复' : ''));
+  onKeyDown(event) { diagKey(this, 'down', event); },
+  onKeyUp(event) { diagKey(this, 'up', event);
     const menu = this.menu;
     const act = menuAction(event.code, menu.path());
     if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击（交给系统返回首页），别的拦掉
