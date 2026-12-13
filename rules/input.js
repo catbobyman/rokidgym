@@ -17,23 +17,15 @@ export function dirOf(code) {
 export const letSystemHandle = (code) => code === 'Backspace';
 
 // 眼镜上实测：向前滑，按住时页面收到 ArrowUp，一松手又收到一个 ArrowDown，两次方向相抵（向后滑反之）。
-// 滑动在眼镜上没有按下事件（只有单击有），所以分两种宿主：
-//  - 发按下事件的宿主（模拟器、网页预览）：方向键的抬起必须有同码的按下才算一次滑动，没有按下的抬起是补送的，丢掉；
-//  - 不发按下事件的宿主（眼镜）：松手补送的那个键紧挨着上一次滑动、方向相反；中间隔了别的键就说明是另一次滑动。
-const held = new Set();
-let sawSwipeDown = false;
+// 不管宿主发不发按下事件（官方文档建议用 onKeyDown，眼镜也可能发），都只看抬起：
+// 紧挨着上一次滑动、方向相反的那个抬起是松手补送的，丢掉；中间隔了别的键就说明是另一次滑动。
+// 代价：不发补送键的宿主（模拟器键盘）上，紧跟着的反方向键会被误丢一次，再按一次就好。
 let prevDir = 0;                                            // 上一个按键事件的方向（0 = 不是方向键）
 let prevHandled = false;                                    // 上一个方向键算不算滑动（false = 当成补送的丢了）
-export function keyDown(event) {
-  if (!dirOf(event.code)) return;
-  held.add(event.code);
-  sawSwipeDown = true;
-}
 // true = 这次抬起是松手补送的反方向键，不当作滑动
 export function echoKey(event) {
   const dir = dirOf(event.code);
   if (!dir) { prevDir = 0; prevHandled = false; return false; }
-  if (sawSwipeDown) return !held.delete(event.code);
   const echo = prevHandled && prevDir === -dir;
   prevDir = dir;
   prevHandled = !echo;

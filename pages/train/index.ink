@@ -16,7 +16,7 @@ import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent } from '../../platform/voice-page.js';
-import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
+import { letSystemHandle, echoKey } from '../../rules/input.js';
 
 const READY_SEC = 3;                               // 开练前先数这么多秒（屏幕正中只有数字）
 // 行上的 go 写的是页面名，地址只在这里写
@@ -174,7 +174,6 @@ export default {
     else this.exit();
   },
 
-  onKeyDown(event) { keyDown(event); },
   onKeyUp(event) {
     if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
     const a = trainKey(this.session.state, event.code, this.doneSel);
