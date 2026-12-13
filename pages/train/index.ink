@@ -197,7 +197,11 @@ export default {
 <page>
   <view class="{{padCls}}">
     <view class="{{barCls}}">
-      <text class="tag">{{barTag}}</text>
+      <view class="voice-chip" ink:if="{{voiceModeHint}}">
+        <text class="voice-chip-ic">{{voiceIcon}}</text>
+        <text class="voice-chip-tx">{{voiceModeHint}}</text>
+      </view>
+      <text class="tag" ink:else>{{barTag}}</text>
       <text class="tag">{{barRight}}</text>
     </view>
 
@@ -246,8 +250,7 @@ export default {
         <view class="key" style="width: 143px" bindtap="tapSkip"><view class="kpad"></view><text class="kic">{{iconSkip}}</text><view class="ksp"></view><text class="ktx">跳过本组</text></view>
       </view>
       <view class="gap" style="height: 14px"></view>
-      <text class="foot-r voice-foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
-      <text class="foot-r" ink:else>{{hint}}</text>
+      <text class="foot-r">{{hint}}</text>
     </view>
 
     <view class="{{doneCls}}">
@@ -306,6 +309,9 @@ export default {
 .bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
 /* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
 .tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
+.voice-chip { display: flex; flex-direction: row; align-items: center; height: 21px; padding: 0 8px; background-color: #40FF5E; border-radius: 2px; max-width: 220px; overflow: hidden; }
+.voice-chip-ic { display: block; font-family: 'Rokidgym Icons', sans-serif; font-size: 14px; line-height: 21px; color: #002008; margin-right: 6px; }
+.voice-chip-tx { display: block; font-size: 12px; line-height: 21px; font-weight: bold; color: #002008; white-space: nowrap; }
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */

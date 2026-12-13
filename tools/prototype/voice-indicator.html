@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>语音提示可见性 · 原型</title>
+<style>
+  @font-face { font-family: 'Rokidgym Icons'; src: url('../../assets/fonts/rokidgym-icons.ttf'); }
+  @font-face { font-family: 'Rokidgym Mono'; src: url('../../assets/fonts/rokidgym-mono.ttf'); }
+  :root { --green: #40FF5E; --gray: #8FC397; --dim: #72A47A; --dark: #002008; --band: #112514; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 26px 30px 44px; background: #161616; color: #e6e6e6;
+         font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 700; }
+  .lead { color: #9a9a9a; font-size: 13px; line-height: 1.6; margin-bottom: 22px; }
+  .lead b { color: var(--green); font-weight: 600; }
+  .variant { margin-bottom: 26px; }
+  .vhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .vname { font-size: 16px; font-weight: 700; color: #fff; }
+  .vtag { font: 11px/18px 'Rokidgym Mono'; color: var(--dark); background: var(--green);
+          border-radius: 2px; padding: 0 6px; }
+  .vdesc { font-size: 13px; color: #9a9a9a; }
+  .states { display: flex; gap: 18px; align-items: flex-start; }
+  .state { width: 480px; }
+  .state-label { font-size: 12px; color: #b9b9b9; margin-bottom: 6px; letter-spacing: .04em; }
+  .screen { width: 480px; height: 352px; background: #000; color: var(--gray);
+            overflow: hidden; position: relative; }
+  .inner { height: 100%; padding: 12px 10px 8px; display: flex; flex-direction: column; }
+  .bar { display: flex; align-items: center; justify-content: space-between; height: 23px; flex-shrink: 0; }
+  .tag { font: 12px/23px 'Rokidgym Mono'; color: var(--gray); }
+  .right { display: flex; align-items: center; gap: 6px; }
+  .pos { font: 700 12px/23px 'Rokidgym Mono'; color: var(--gray); }
+  .arrow { font: 12px/23px 'Rokidgym Mono'; color: var(--dim); }
+  .voice { display: flex; align-items: center; justify-content: center; gap: 3px;
+           width: 56px; height: 23px; border: 1px solid transparent; }
+  .voice.on { border-color: var(--green); }
+  .voice .ic { font-family: 'Rokidgym Icons'; font-size: 16px; color: var(--green); }
+  .voice .lab { font: 700 12px/21px 'Rokidgym Mono'; color: var(--green); }
+  .title { margin-top: 8px; font-weight: 700; font-size: 35px; line-height: 41px; color: var(--green); }
+  .ctx { margin-top: 2px; font-size: 12px; line-height: 18px; color: var(--gray); }
+  .rows { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; }
+  .row.sel { background: var(--green); color: var(--dark); }
+  .row .ic { font-family: 'Rokidgym Icons'; font-size: 18px; }
+  .row .tx { font-size: 15px; font-weight: 700; }
+  .row .meta { margin-left: auto; font-size: 11px; opacity: .75; }
+  .foot { margin-top: auto; height: 20px; font-size: 12px; line-height: 20px; color: var(--dim); }
+
+  /* A：顶栏状态签 */
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 21px; padding: 0 8px;
+          background: var(--green); color: var(--dark); border-radius: 2px;
+          font-size: 12px; font-weight: 700; white-space: nowrap; max-width: 326px; overflow: hidden; }
+  .chip .ic { font-family: 'Rokidgym Icons'; font-size: 14px; }
+
+  /* B：独立状态条（顶栏下面一整条） */
+  .banner { display: flex; align-items: center; gap: 8px; height: 24px; margin: 0 -10px;
+            padding: 0 10px; background: var(--green); color: var(--dark);
+            font-size: 13px; font-weight: 700; flex-shrink: 0; margin-top: 4px; }
+  .banner .ic { font-family: 'Rokidgym Icons'; font-size: 15px; }
+  .compact .title { font-size: 30px; line-height: 34px; margin-top: 4px; }
+  .compact .rows { margin-top: 8px; gap: 6px; }
+  .compact .row { height: 38px; }
+
+  /* C：底部指令条（替换导航提示） */
+  .voicebar { display: flex; align-items: center; gap: 8px; height: 22px; margin: 0 -10px -8px;
+              padding: 0 10px; background: var(--green); color: var(--dark);
+              font-size: 13px; font-weight: 700; flex-shrink: 0; }
+  .voicebar .ic { font-family: 'Rokidgym Icons'; font-size: 15px; }
+</style>
+</head>
+<body>
+  <h1>语音提示可见性 · 原型</h1>
+  <div class="lead">
+    480 × 352，眼镜实际尺寸。亮绿实心块 = 语音状态。三种方案都用<b>普通排版</b>（绝对定位的浮层在眼镜上画不出来）。
+    先选结构，颜色和字号后面再调。
+  </div>
+
+  <!-- A -->
+  <section class="variant">
+    <div class="vhead">
+      <span class="vname">A · 顶栏状态签</span><span class="vtag">A</span>
+      <span class="vdesc">左上角的「训练 / 今天」换成亮绿实心签，布局完全不动，状态常驻在视线最先扫到的位置。</span>
+    </div>
+    <div class="states">
+      <div class="state">
+        <div class="state-label">① 等待唤醒</div>
+        <div class="screen"><div class="inner">
+          <div class="bar">
+            <span class="chip"><span class="ic">&#xE326;</span>说「健健」</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="foot">前后滑选中 · 单击确认</div>
+        </div></div>
+      </div>
+      <div class="state">
+        <div class="state-label">② 指令窗口</div>
+        <div class="screen"><div class="inner">
+          <div class="bar">
+            <span class="chip"><span class="ic">&#xE326;</span>请说指令</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="foot">前后滑选中 · 单击确认</div>
+        </div></div>
+      </div>
+      <div class="state">
+        <div class="state-label">③ 识别结果 / 处理中</div>
+        <div class="screen"><div class="inner">
+          <div class="bar">
+            <span class="chip"><span class="ic">&#xE326;</span>听到「系统方案」</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="foot">前后滑选中 · 单击确认</div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- B -->
+  <section class="variant">
+    <div class="vhead">
+      <span class="vname">B · 独立状态条</span><span class="vtag">B</span>
+      <span class="vdesc">顶栏下面加一整条亮绿条，最显眼；内容整体下移一点，行距收紧来让出高度。</span>
+    </div>
+    <div class="states">
+      <div class="state">
+        <div class="state-label">① 等待唤醒</div>
+        <div class="screen compact"><div class="inner">
+          <div class="bar">
+            <span class="tag">训练 / 今天</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="banner"><span class="ic">&#xE326;</span>语音已开 · 说「健健」唤起</div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="foot">前后滑选中 · 单击确认</div>
+        </div></div>
+      </div>
+      <div class="state">
+        <div class="state-label">② 指令窗口</div>
+        <div class="screen compact"><div class="inner">
+          <div class="bar">
+            <span class="tag">训练 / 今天</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="banner"><span class="ic">&#xE326;</span>请说指令 · 5 分钟内有效</div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="foot">前后滑选中 · 单击确认</div>
+        </div></div>
+      </div>
+      <div class="state">
+        <div class="state-label">③ 识别结果 / 处理中</div>
+        <div class="screen compact"><div class="inner">
+          <div class="bar">
+            <span class="tag">训练 / 今天</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="banner"><span class="ic">&#xE326;</span>听到「系统方案」 · 处理中…</div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="foot">前后滑选中 · 单击确认</div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- C -->
+  <section class="variant">
+    <div class="vhead">
+      <span class="vname">C · 底部指令条</span><span class="vtag">C</span>
+      <span class="vdesc">底部导航提示换成整宽亮绿条，不占新行；视线落点固定，但位置在屏幕下缘。</span>
+    </div>
+    <div class="states">
+      <div class="state">
+        <div class="state-label">① 等待唤醒</div>
+        <div class="screen"><div class="inner">
+          <div class="bar">
+            <span class="tag">训练 / 今天</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="voicebar"><span class="ic">&#xE326;</span>语音已开 · 说「健健」唤起</div>
+        </div></div>
+      </div>
+      <div class="state">
+        <div class="state-label">② 指令窗口</div>
+        <div class="screen"><div class="inner">
+          <div class="bar">
+            <span class="tag">训练 / 今天</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="voicebar"><span class="ic">&#xE326;</span>请说指令 · 5 分钟内有效</div>
+        </div></div>
+      </div>
+      <div class="state">
+        <div class="state-label">③ 识别结果 / 处理中</div>
+        <div class="screen"><div class="inner">
+          <div class="bar">
+            <span class="tag">训练 / 今天</span>
+            <span class="right"><span class="pos">1 / 3</span><span class="arrow">‹</span><span class="arrow">›</span>
+              <span class="voice on"><span class="ic">&#xE326;</span><span class="lab">开</span></span></span>
+          </div>
+          <div class="title">Rokidgym</div>
+          <div class="ctx">全身力量循环 · 17:40</div>
+          <div class="rows">
+            <div class="row sel"><span class="ic">&#xE3D0;</span><span class="tx">开始跟练</span><span class="meta">08:45</span></div>
+            <div class="row"><span class="ic">&#xE260;</span><span class="tx">方案与动作</span></div>
+            <div class="row"><span class="ic">&#xE3B4;</span><span class="tx">个人资料</span></div>
+          </div>
+          <div class="voicebar"><span class="ic">&#xE326;</span>听到「系统方案」 · 处理中…</div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+</body>
+</html>

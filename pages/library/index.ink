@@ -142,7 +142,11 @@ export default {
   <view class="{{padCls}}">
     <view class="{{pickerCls}}">
       <view class="ptop">
-        <text class="ptitle">{{title}}</text>
+        <view class="voice-chip" ink:if="{{voiceModeHint}}">
+          <text class="voice-chip-ic">{{voiceIcon}}</text>
+          <text class="voice-chip-tx">{{voiceModeHint}}</text>
+        </view>
+        <text class="ptitle" ink:else>{{title}}</text>
           <view class="chips tabs">
       <view class="chipbox" ink:for="{{tabs}}" ink:key="i" data-i="{{item.i}}" bindtap="tapChip">
         <view class="ring" style="border-color: {{item.ring}}">
@@ -282,8 +286,7 @@ export default {
     <view class="gap" style="height: {{blockGap}}px"></view>
     <view class="gap" style="height: {{gapF}}px"></view>
 
-    <text class="foot voice-foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
-    <text class="foot" ink:else>{{hint}}</text>
+    <text class="foot">{{hint}}</text>
     </view>
   </view>
 </page>
@@ -327,7 +330,6 @@ export default {
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
 .foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
-.voice-foot { color: #40FF5E; font-weight: bold; }
 /* 动作库页自己的部分：双视图（名称 / 视图）和动作详情。写在列表样式后面，隐藏规则更要靠后 */
 .root.tight { padding: 10px 19px; }                                 /* 这一页上下留白 10（原型里这两屏的数） */
 .picker, .detail { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
@@ -339,6 +341,9 @@ export default {
 /* 双视图：标题和两种看法一行，类别一行，中间是列表或图墙，最下面是数量和翻页 */
 .ptop { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 30px; flex-shrink: 0; }
 .ptitle { display: block; font-size: 19px; line-height: 26px; font-weight: bold; color: #40FF5E; }
+.voice-chip { display: flex; flex-direction: row; align-items: center; height: 21px; padding: 0 8px; background-color: #40FF5E; border-radius: 2px; max-width: 300px; overflow: hidden; }
+.voice-chip-ic { display: block; font-family: 'Rokidgym Icons', sans-serif; font-size: 14px; line-height: 21px; color: #002008; margin-right: 6px; }
+.voice-chip-tx { display: block; font-size: 12px; line-height: 21px; font-weight: bold; color: #002008; white-space: nowrap; }
 .chips { display: flex; flex-direction: row; align-items: center; width: 100%; height: 30px; flex-shrink: 0; }
 .tabs { width: 96px; justify-content: flex-end; }
 .pnav { width: 160px; justify-content: flex-end; }

@@ -2,18 +2,19 @@ import { hear, submitVoiceText } from './agent.js';
 import { createVoiceMode } from './listen.js';
 import { speak } from './speech.js';
 import { setOpenPath } from './appstate.js';
+import { iconOf } from '../data/icons.js';
 
 let foreground = null, modeOn = false, modeHint = '';
 const showMode = () => {
   if (!foreground) return;
   const { page, listening } = foreground;
   if (listening) listening(modeOn && modeHint === '请说指令');
-  page.setData({ voiceModeOn: modeOn, voiceModeHint: modeHint });
+  page.setData({ voiceIcon: iconOf('microphone'), voiceModeOn: modeOn, voiceModeHint: modeHint });
 };
 const mode = createVoiceMode((text, done) => foreground && submitVoiceText(text, foreground.where, foreground.apply, done),
   (on, hint) => { modeOn = on; modeHint = hint; showMode(); },
   () => !foreground?.listening);                  // 菜单页保留 5 分钟指令窗口；跟练页要播报口令，说完一句就等唤起
-// 状态（说「健健」唤起 / 请说指令 / 处理中 / 收音失败的原因）显示在当前页面的底部提示行里（普通排版，眼镜上看得见）
+// 状态（说「健健」唤起 / 请说指令 / 处理中 / 收音失败的原因）显示在顶栏左侧的实心签里（普通排版，眼镜上看得见）
 
 // 页面切换只交接指令，不新开识别。App 退后台才关闭整个模式。
 export function showVoicePage(page, where, apply, listening) {
