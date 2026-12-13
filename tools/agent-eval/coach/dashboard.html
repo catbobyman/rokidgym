@@ -10,7 +10,7 @@ details{border-top:1px solid #2c433a}pre{overflow-wrap:anywhere;white-space:pre-
 @media(max-width:660px){summary{grid-template-columns:36px 1fr 43px}summary span:nth-child(3){grid-area:2/2;color:#acc6b8}pre{overflow-wrap:anywhere}}
 </style>
 <h1>Rokidgym　交互回放</h1>
-<p>六页业务脚本离线运行。识别、时钟、存储和播报由测试环境模拟。L 为连续十句及下次排课，Q 为本地短令，X 含故障注入，V 为新增口语。展开可查调用和最终状态。</p>
+<p>六页业务脚本离线运行。识别、时钟、存储和播报由测试环境模拟。L 为连续十句及下次排课，Q 为模拟工具调用，X 含故障注入，V 为新增口语。旧档中缺失的短令用测试调用回放，标记为 injected，未纳入模型命中率。展开可查调用和最终状态。</p>
 <button id="run">运行回放</button><button id="filter">仅看未通过</button><button id="routes">模型偏差</button><button id="save" disabled>导出明细</button>
 <div id="stats" role="status">等待运行</div><div id="rows"></div>
 <script type="importmap">/*MODULES*/</script>

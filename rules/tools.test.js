@@ -16,9 +16,9 @@ for (const page of ['library','ai-plan','history','index','train','plan']) {
 const draft = {blocks:[{}]};
 console.assert(names({page:'plan',draft}).includes('plan_start,plan_edit,plan_save'), '有草稿才能保存');
 console.assert(!names({page:'ai-plan',draft}).includes('plan_start') && names({page:'ai-plan',visiblePlan:draft}).includes('plan_start'), '可见结果才可开练');
-console.assert(names(TRAIN).includes('training,progress,encourage,adjust_sets') && !names(TRAIN).includes('open_screen'),'跟练工具按阶段开放');
+console.assert(names(TRAIN).includes('training,progress,encourage,adjust_sets') && names(TRAIN).includes('open_screen'),'跟练工具按阶段开放');
 console.assert(names({page:'train',session:{phase:'rest'}}).includes('extend_rest') && !names({page:'train',session:{phase:'work'}}).includes('extend_rest'),'只在休息时追加休息');
-console.assert(!checkCall({name:'open_screen',args:{target:'start'}},{page:'library'}),'非首页不能伪装打开选课入口');
+console.assert(checkCall({name:'open_screen',args:{target:'start'}},{page:'library'}),'动作库也能打开选课入口');
 console.assert(!checkCall({name:'record_repeat',args:{index:1.5}},HOME) && !checkCall({name:'profile',args:{weight:'  '}},HOME),'非法数字不会误用默认值');
 console.assert(!checkCall({name:'demo',args:{op:'add'}},{page:'library'}),'浏览模式不改草稿');
 

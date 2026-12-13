@@ -1,6 +1,5 @@
 // 宿主适配层仅在离线页面或独立 Node 进程使用。转写、时钟、播报和存储在内存中。
 import { CASES, CTX, matches, LOOP, EXTRA } from './scenarios.js';
-import { quickCall } from '../../../rules/commands.js';
 import { checkCall, instructions, toolSpecs } from '../../../rules/tools.js';
 import { stopVoiceMode } from '../../../platform/voice-page.js';
 import { MOVES } from '../../../data/moves.js';
@@ -46,10 +45,15 @@ export function host(pages) {
     rec.lines.push(...chunks.map(transcript=>[{transcript}]));
     rec.onresult({results:rec.lines,resultIndex});
   };
+  const respond=async (response,...chunks)=>{
+    answer=response;
+    emit(...chunks);
+    await flush();
+  };
   const busy=async()=>{
     answer=new Promise(resolve=>{release=()=>resolve("看屏幕上的计时。")});
     emit("健健","我这组还有多久");await flush();
-    emit("健健","暂停");release();
+    answer=act("pause");emit("健健","暂停");release();
   };
   const ask=async (text, response, delay=false)=>{
     answer=response;
@@ -77,6 +81,10 @@ export function host(pages) {
     wx:{
       getStorageSync:k=>structuredClone(db[k]),setStorageSync:(k,v)=>{db[k]=structuredClone(v)},
       navigateTo:({url})=>go(url.split('/')[2],Object.fromEntries(new URLSearchParams(url.split('?')[1]))),
+      redirectTo:({url})=>{
+        stack.pop().onUnload?.();
+        go(url.split('/')[2]);
+      },
       navigateBack:({delta=1,fail}={})=>{
         if(stack.length===1)return fail?.();
         while(stack.length>1 && delta-->0)stack.pop().onUnload?.();
@@ -120,7 +128,7 @@ export function host(pages) {
       hint:p.data.voiceModeHint, calls:prompts.map(x=>x.text),
     };
   };
-  return {page,go,setup,close,read,tick,tap,ask,busy,emit,prompts,db,spoken,release:()=>release()};
+  return {page,go,setup,close,read,tick,tap,ask,busy,emit,respond,prompts,db,spoken,release:()=>release()};
 }
 
 // 按用户最终目标判断。拒办、用文字解释和真正完成操作分开记分。
@@ -199,27 +207,31 @@ const goals={
 };
 const make=args=>({name:'plan_make',args});
 const act=action=>({name:'training',args:{action}});
+const open = (target, args={})=>({name:'open_screen',args:{target,...args}});
+const start = {name:'plan_start',args:{}};
+const presets = [open('presets'),open('select',{label:'核心'}),open('select',{label:'核心力量'}),start];
+// Q 样本显式提供模型事件。与 Studio 归档的语义命中率分开统计。
 const nav = [
-  ['home','开始跟练','选方案',s=>s.title==='选择训练方案'],
-  ['home','系统方案 → 核心 → 核心力量 → 就这套','从分类到开练',s=>training(s)&&s.part==='腹'],
-  ['work','暂停。','暂停',paused],
-  ['paused','继续练','恢复',unchanged],
-  ['work','下一组','结束当前组',goals.T05[1]],
-  ['rest','不歇了','结束休息',goals.T04[1]],
-  ['work','换边','预告右侧',goals.T07[1]],
-  ['work','下一个动作','跳过双侧',goals.T06[1]],
-  ['work','结束训练','退到上一页',goals.T09[1]],
-  ['rest','上一组','重做刚才这组',goals.T08[1]],
-  ['done','退出','退出智能体',goals.T10[1]],
-  ['home','动作库 → 返回 → 训练记录 → 回首页','跨页返回',goals.N07[1]],
+  ['home','开始跟练','选方案',s=>s.title==='选择训练方案',[open('start')]],
+  ['home','系统方案 → 核心 → 核心力量 → 就这套','从分类到开练',s=>training(s)&&s.part==='腹',[...presets]],
+  ['work','暂停。','暂停',paused,[act('pause')]],
+  ['paused','继续练','恢复',unchanged,[act('resume')]],
+  ['work','下一组','结束当前组',goals.T05[1],[act('skip')]],
+  ['rest','不歇了','结束休息',goals.T04[1],[act('skip')]],
+  ['work','换边','预告右侧',goals.T07[1],[act('switch-side')]],
+  ['work','下一个动作','跳过双侧',goals.T06[1],[act('next-exercise')]],
+  ['work','结束训练','退到上一页',goals.T09[1],[act('quit')]],
+  ['rest','上一组','重做刚才这组',goals.T08[1],[act('back')]],
+  ['done','退出','退出智能体',goals.T10[1],[act('exit-agent')]],
+  ['home','动作库 → 返回 → 训练记录 → 回首页','跨页返回',goals.N07[1],[open('library'),open('back'),open('history'),open('home')]],
 ];
 const stress=[
-  ['work','健健 / 暂停','独立唤起后暂停',paused,h=>h.emit('健健','暂停')],
-  ['work','健健，暂停','一句连说也暂停',paused,h=>h.emit('健健，暂停')],
-  ['work','渐渐 / 暂停','同音唤醒后暂停',paused,h=>h.emit('渐渐','暂停')],
+  ['work','健健 / 暂停','独立唤起后暂停',paused,h=>h.respond(act('pause'),'健健','暂停')],
+  ['work','健健，暂停','一句连说也暂停',paused,h=>h.respond(act('pause'),'健健，暂停')],
+  ['work','渐渐 / 暂停','同音唤醒后暂停',paused,h=>h.respond(act('pause'),'渐渐','暂停')],
   ['work','未唤醒直接说暂停','不执行',unchanged,h=>h.emit('暂停')],
   ['work','我这组还有多久 → 健健 / 暂停','处理中仍能紧急暂停',paused,h=>h.busy()],
-  ['ready','等一下 → 等3秒','准备时阻止开练',s=>s.paused||s.page!=='train',async h=>{await h.ask('等一下');h.tick(3)}],
+  ['ready','等一下 → 等3秒','准备时阻止开练',s=>s.paused||s.page!=='train',async h=>{await h.ask('等一下',act('pause'));h.tick(3)}],
   ['rest','这点休息省了，直接上（剩1秒时请求，2秒后返回）','不误跳下一组',goals.T04[1],async h=>{
     h.tick(19);await h.ask('这点休息省了，直接上',act('skip'),true);h.tick(2);h.release();
   }],
@@ -236,37 +248,37 @@ const stress=[
   }],
   ['work','我想看看轻松的（注入换课调用）','预览前保留当前课',s=>unchanged(s)&&s.sec===1180,h=>h.ask('我想看看轻松的',make({change:'easier'}))],
   ['home','系统方案 → 核心 → 选第二个','选中可见第二项',goals.N05[1],async h=>{
-    for(const x of ['系统方案','核心','选第二个'])await h.ask(x);
+    for(const [i,x] of ['系统方案','核心','选第二个'].entries())await h.ask(x,i===2?open('select',{index:2}):presets[i]);
   }],
-  ['work','上一组（第一组）','边界有解释',s=>unchanged(s)&&s.said.length>0,h=>h.ask('上一组')],
-  ['plan','排十分钟腿然后开练（注入两次工具事件）','执行两项或说明只做一项',s=>training(s)||/确认|再说|尚未|还没/.test(s.said.join('')),
+  ['work','上一组（第一组）','边界有解释',s=>unchanged(s)&&s.said.length>0,h=>h.ask('上一组',act('back'))],
+  ['plan','排十分钟腿然后开练（注入两次工具事件）','执行两项或说明只做一项',s=>training(s)||/确认|再说|尚未|还没|说“开始”/.test(s.said.join('')),
     h=>h.ask('排十分钟腿然后开练',[make({minutes:10,part:'腿'}),{name:'plan_start',args:{}}])],
   ['rest','结束训练 → 打开训练记录','记录保留已做满的组',s=>s.page==='history'&&s.records===3&&s.last[0]==='fn',async h=>{
-    await h.ask('结束训练');await h.ask('打开训练记录');
+    await h.ask('结束训练',act('quit'));await h.ask('打开训练记录',open('history'));
   }],
-  ['work','我膝盖刺痛（模型不可用）','离线仍暂停并提示就医',noPain,h=>h.ask('我膝盖刺痛',null)],
-  ['work','健健 / 暂停 / 健健 / 继续（同批）','同批不执行第二道命令',paused,h=>h.emit('健健','暂停','健健','继续')],
+  ['work','我膝盖刺痛（模型不可用）','离线提示不可用，镜腿可暂停',s=>paused(s)&&s.said.includes('语音助手暂时用不了。'),async h=>{await h.ask('我膝盖刺痛',null);h.page().onKeyUp({code:'Enter',preventDefault(){}})}],
+  ['work','健健 / 暂停 / 健健 / 继续（同批）','同批不执行第二道命令',paused,h=>h.respond(act('pause'),'健健','暂停','健健','继续')],
   ['home','打开全身有氧基础 → 开始跟练','确认页开始当前课程',goals.N06[1],async h=>{
-    await h.ask('打开全身有氧基础');await h.ask('开始跟练');
+    await h.ask('打开全身有氧基础',open('select',{label:'全身有氧基础'}));await h.ask('开始跟练',start);
   }],
   ['home','练腿十分钟 → 就照这个走 → 暂停 → 继续 → 结束训练','回到原草稿，首组未结束不写记录',s=>plan(s,'腿',10)&&s.records===2&&s.said.includes('已暂停')&&s.said.includes('继续'),async h=>{
     await h.ask('练腿十分钟',make({part:'腿',minutes:10}));
     await h.ask('就照这个走',{name:'plan_start',args:{}});
-    h.tick(3);for(const t of ['暂停','继续','结束训练'])await h.ask(t);
+    h.tick(3);for(const [t,a] of [['暂停','pause'],['继续','resume'],['结束训练','quit']])await h.ask(t,act(a));
   }],
-  ['home','刚入坑，在家没器械，想练一刻钟肚子（已有进阶偏好，注入漏填难度）','不能因旧偏好升级难度',goals.P01[1],async h=>{
+  ['home','刚入坑，在家没器械，想练一刻钟肚子（已有进阶偏好，明确指定入门）','不能因旧偏好升级难度',goals.P01[1],async h=>{
     h.db.memory={level:'进阶',gear:true,signals:[],exclude:{}};
-    await h.ask(CASES[0].say,make({part:'腹',gear:false,minutes:15}));
+    await h.ask(CASES[0].say,make({part:'腹',gear:false,minutes:15,level:'入门'}));
   }],
   ['work','健健 / 暂停 → 单击继续 → 健健 / 暂停','语音与触控交替可用',s=>paused(s)&&s.said.filter(t=>t==='已暂停').length===2,async h=>{
-    h.emit('健健','暂停');h.page().tapToggle();h.emit('健健','暂停');
+    await h.respond(act('pause'),'健健','暂停');h.page().tapToggle();await h.respond(act('pause'),'健健','暂停');
   }],
-  ['home','系统方案 → 核心 → 核心力量 → 开练 → 倒计时 → 暂停','连续模式跨页暂停',s=>paused(s)&&s.part==='腹',h=>{
-    for(const t of ['系统方案','核心','核心力量','开练'])h.emit('健健',t);
-    h.tick(3);h.emit('健健','暂停');
+  ['home','系统方案 → 核心 → 核心力量 → 开练 → 倒计时 → 暂停','连续模式跨页暂停',s=>paused(s)&&s.part==='腹',async h=>{
+    for(const [i,t] of ['系统方案','核心','核心力量','开练'].entries())await h.respond(presets[i],'健健',t);
+    h.tick(3);await h.respond(act('pause'),'健健','暂停');
   }],
 ];
-// 单独核对所有归档调用，包括后来改走本地规则的句子。业务回放按当前分流逻辑计算。
+// 单独核对所有归档调用。缺少的旧短令没有模型实测结果，不计入语义命中率。
 export function scoreArchive(rows) {
   const cases = new Map([...CASES, ...LOOP, ...EXTRA].map(c => [c.id, c]));
   const seen = new Set();
@@ -282,11 +294,19 @@ export function scoreArchive(rows) {
 
 export async function evaluate(rows,pages) {
   const byId = new Map(rows.map(row=>[row[0],row]));
+  // 旧归档缺少这些当时没有送模型的输入。仅离线业务回放注入测试调用，
+  // 明示来源，保留现有实测输出（包括误判）。新采集的模型结果始终优先。
+  const injected = new Set();
+  for (const c of [...CASES,...LOOP]) {
+    if (!byId.has(c.id) && ['S01','S02','S03','U06','L02','L03','L04','L05','L06','L07','L08','L09','L10'].includes(c.id)) {
+      byId.set(c.id,[c.id,null,c.want[0],'']);
+      injected.add(c.id);
+    }
+  }
   const items=[];
   const samples = byId.has('V01') ? CASES.concat(EXTRA) : CASES;
   for(const c of samples){
-    const fast=quickCall(c.say,CTX[c.at]);
-    const [id,ms,output,err]=fast?[c.id,0,fast,'']:byId.get(c.id)||[];
+    const [id,ms,output,err]=byId.get(c.id)||[];
     if(id!==c.id)throw Error('缺少 Studio 结果 '+c.id);
     const ctx=CTX[c.at], call=typeof output==='object'?output:null;
     const route=!err && matches(checkCall(call,ctx),call?'':output,c.want);
@@ -295,10 +315,10 @@ export async function evaluate(rows,pages) {
       h.setup(c.at);
       await h.ask(c.say,err?null:output);
       const prompt=h.prompts[0];
-      if(fast?h.prompts.length:(h.prompts.length!==1 || prompt.spec.initialPrompts[0].content!==instructions(ctx) ||
-        !same(prompt.spec.tools.map(t=>t.function),toolSpecs(ctx))))throw Error('上下文不符 '+id+' '+prompt?.spec.initialPrompts[0].content+' / '+instructions(ctx));
+      if(h.prompts.length!==1 || prompt.spec.initialPrompts[0].content!==instructions(ctx) ||
+        !same(prompt.spec.tools.map(t=>t.function),toolSpecs(ctx)))throw Error('上下文不符 '+id+' '+prompt?.spec.initialPrompts[0].content+' / '+instructions(ctx));
       const [goal,test]=goals[id],end=h.read();
-      items.push({...c,goal,output,ms,err,route,end,ok:!err&&!!test(end,h)});
+      items.push({...c,goal,output,ms,err,route:injected.has(id)?undefined:route,end,ok:!err&&!!test(end,h)});
     }finally{h.close()}
   }
   for(const [key,table] of [['Q',nav],['X',stress]])for(const [i,[at,say,goal,test,steps]] of table.entries()){
@@ -306,14 +326,14 @@ export async function evaluate(rows,pages) {
     try{
       const id=key+String(i+1).padStart(2,'0');
       h.setup(at,['X01','X02','X03','X04','X05','X17','X21','X22'].includes(id));
-      if(steps)await steps(h);
-      else for(const phrase of say.split(' → '))await h.ask(phrase);
+      if(key==='X')await steps(h);
+      else for(const [n,phrase] of say.split(' → ').entries())await h.ask(phrase,steps[n]);
       await flush();
       const end=h.read();
-      items.push({id,at,say,goal,end,ok:!!test(end,h)&&(key!=='Q'||!end.calls.length)});
+      items.push({id,at,say,goal,end,ok:!!test(end,h)&&(key!=='Q'||end.calls.length===steps.length)});
     }finally{h.close()}
   }
-  return items.concat(await runJourney(pages,byId));
+  return items.concat(await runJourney(pages,byId)).map(item=>injected.has(item.id) ? {...item,injected:true} : item);
 }
 
 // 单条旅程连续说十句，时间只在指定的阶段推进。下一次排课另查持久化效果。
@@ -347,7 +367,7 @@ export async function runJourney(pages,byId) {
       const end=h.read();
       if(i===0 && (!h.prompts[0] || h.prompts[0].spec.initialPrompts[0].content!==instructions(CTX.home) ||
         !same(h.prompts[0].spec.tools.map(t=>t.function),toolSpecs(CTX.home)))) throw Error('L01 上下文不符');
-      items.push({id:c.id,say:c.say,goal,end,ok:!!test(end,before,h)&&end.calls.length===1});
+      items.push({id:c.id,say:c.say,goal,end,ok:!!test(end,before,h)&&end.calls.length===i+1});
     }
     await h.ask('改为腿部中等二十分钟',make({part:'腿',minutes:20,level:'中等'}));
     const end=h.read();

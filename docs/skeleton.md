@@ -29,12 +29,12 @@ pages/                  界面：每一屏长什么样、怎么操作。一个�
   library/                动作库页
   plan/                   自己排（排课页）：编辑方案 → 调数值 / 整套节奏
   history/                训练记录页：记录的列表 → 一条记录（再练一次）
-  synctest/               同步测试页（临时，票 23 拿掉）
+  navigate.js             六页共用的页面跳转接线
 rules/                 规则：产品自己的规矩。不碰设备，都能在电脑上测
-  voice-mode.js           唤起、同批指令取舍、暂停和疼痛报告
-  shortcuts.js            把明确的短令转换为工具调用
+  voice-mode.js           唤起和同批识别结果分句
+  screens.js              导航目标、首页路径及跟练进度保护
   tools.js                按页面与会话阶段裁剪工具和校验参数
-  turn.js                 阶段快照、迟到结果、换课确认和否定规则
+  turn.js                 阶段快照和迟到结果保护
   commands.js             把工具调用转成反馈和待执行操作
   coach-plan.js           创建与编辑草稿、命名保存、排除偏好
   training-adjust.js      本次训练的剩余进度、调整组数、换动作
@@ -71,6 +71,7 @@ data/                  数据：内容，不是逻辑
 tests/                 跨页面、查结构、查页面本身的测试
   pages-structure.test.js 查每个页面的结构合不合法，查三条禁令
   flow.test.js            查页面之间的跳转流
+  navigation.test.js      六页语音互跳、草稿、记录与暂停恢复
   coach-loop.test.js      六页交互和真实模型输出的离线回归
   interrupt.test.js       累计转写、跨会话打断、迟到结果
   home-page.test.js       首页的页面测试：把页面的脚本段放到假的平台上真跑

@@ -5,6 +5,7 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
 import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, refreshDraft, stepValue } from '../../rules/plan-edit.js';
@@ -35,11 +36,11 @@ export default {
   // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
   onShow() {
     showVoicePage(this, () => this.voiceContext(), (e) => {
+      if (e.type === 'route') { setCurrentDraft(this.draft); return navigate(this, e); }
       if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
       if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(e.hint); return; }
       if (e.type !== 'screen') return false;
       if (e.target === 'exit') return exitAgent();
-      if (e.target === 'home') return voiceBack(true);
       if (e.target === 'back') { if (this.editing || this.menu.path().length) this.back(); else voiceBack(); return; }
       return false;
     });

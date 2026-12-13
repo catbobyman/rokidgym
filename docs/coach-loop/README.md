@@ -2,7 +2,11 @@
 
 2026-12-13 · 分支 `codex/coach-loop` · 开发起点 `d3af1ab` · 旧版评测起点 `d19a00d`
 
-**结论**　保留宿主模型，把它用于识别开放式口语和提取参数。软件掌握当前页面、正在练的组、时钟、约束、操作权限和记录。明确的短令、暂停和疼痛报告可在拿到转写后直接处理。一个模型请求最多执行一项操作，中途换整套需要用户明确确认。
+**全局导航更新**　以下报告保留旧版实测数据。现版所有指令都由模型识别，六页都提供 `open_screen`。离开跟练时会话暂停，回到跟练后由用户继续。模拟识别文本已在 Studio 验证六页之间的 30 个有向组合。回跟练的五条路径使用同一暂停会话。
+
+**旧归档兼容性**　现版回放旧归档得到 119/121。T06 的模型调用是跳一组，S04 是鼓励，均与原目标不符，程序不再按原话纠偏。下方 `score.mjs` 对这两项报错并以非零状态退出。旧归档缺少的 13 个调用仅在离线执行测试中注入，标记为 `injected`，不计入模型命中率。`npm test` 检查旧归档的偏差，并单独验证正确工具调用下的执行结果。
+
+**原版结论**　保留宿主模型，把它用于识别开放式口语和提取参数。软件掌握当前页面、正在练的组、时钟、约束、操作权限和记录。明确的短令、暂停和疼痛报告可在拿到转写后直接处理。一个模型请求最多执行一项操作，中途换整套需要用户明确确认。
 
 ## 一次实际回放的旅程
 
@@ -39,7 +43,7 @@
 
 ### 代码路径
 
-[连续唤起](../../platform/listen.js) → [前台页面和阶段](../../platform/voice-page.js) → [对话处理](../../platform/agent.js) → [短令](../../rules/shortcuts.js) 或 [模型](../../platform/model.js) → [工具表与校验](../../rules/tools.js) → [过期指令和范围校验](../../rules/turn.js) → [业务执行](../../rules/commands.js) → [方案](../../rules/coach-plan.js) 或 [跟练会话](../../rules/session.js)。存储、播报和跳转在平台与页面落地。训练时拒绝用自由文本代替进度和操作结果。
+[连续唤起](../../platform/listen.js) → [前台页面和阶段](../../platform/voice-page.js) → [对话处理](../../platform/agent.js) → [模型](../../platform/model.js) → [工具表与校验](../../rules/tools.js) → [过期指令和范围校验](../../rules/turn.js) → [业务执行](../../rules/commands.js) → [方案](../../rules/coach-plan.js) 或 [跟练会话](../../rules/session.js)。存储、播报和跳转在平台与页面落地。训练时拒绝用自由文本代替进度和操作结果。
 
 ## 怎么读分数
 
@@ -85,4 +89,4 @@ aix list /tmp/rokidgym.aix
 
 在 Chrome 打开生成的 HTML，点击「运行回放」。可筛选失败项、查看模型偏差或导出明细。归档位于 [第一批](studio.json) 和 [追加批](extra.json)，每行依次为编号、毫秒数、调用或文本、错误。句表见 [scenarios.js](../../tools/agent-eval/coach/scenarios.js)，断言和内存宿主见 [replay.js](../../tools/agent-eval/coach/replay.js)。
 
-如需在获准的 Studio 环境另测，使用 `node tools/agent-eval/coach/prepare.mjs /tmp/coach-probe` 创建独立探测目录，另用新目录和末尾选项 `--extra` 生成第二批。目录必须尚未创建。脚本会跳过当前已能本机处理的语句，所以重测首批为 56 条。导入独立目录后单击开始，保留控制台 `FIELDALL` 输出为新的 JSON，勿覆盖旧归档。提示、工具表或宿主模型变化后应重新采样。
+如需在获准的 Studio 环境另测，使用 `node tools/agent-eval/coach/prepare.mjs /tmp/coach-probe` 创建独立探测目录，另用新目录和末尾选项 `--extra` 生成第二批。目录必须尚未创建。现版首批共 70 条，所有样本都要经过模型。导入独立目录后单击开始，保留控制台 `FIELDALL` 输出为新的 JSON，勿覆盖旧归档。提示、工具表或宿主模型变化后应重新采样。

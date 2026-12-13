@@ -4,11 +4,10 @@ import { listenOnce } from './listen.js';
 import { pickCall } from './model.js';
 import { speak } from './speech.js';
 import { loadMemory, loadRecords, loadPlans, saveMemory, savePlans } from './storage.js';
-import { currentDraft, setCurrentDraft } from './appstate.js';
+import { currentDraft, setCurrentDraft, suspendedTraining } from './appstate.js';
 import { instructions, toolSpecs, checkCall } from '../rules/tools.js';
-import { quickCall, run, replyOf, SAY } from '../rules/commands.js';
-import { stageOf, staleReason, swapAnswer, clarifyPlan, controlForStage } from '../rules/turn.js';
-import { urgentAction } from '../rules/voice-mode.js';
+import { run, replyOf, SAY } from '../rules/commands.js';
+import { stageOf, staleReason } from '../rules/turn.js';
 
 // 仅 Studio 文字预览输出逐轮日志。不要把上下文、历史记录或完整草稿写进日志。
 let serial = 0;
@@ -47,7 +46,6 @@ export function hear(event, where, apply, listening) {
 
 // 语音模式已有转写：只办这一句，不再开麦。
 export function submitVoiceText(text, where, apply, onDone, origin) {
-  if (urgentAction(text)) active?.();
   return turn(where, apply, (answer) => { answer(text); }, null, onDone, origin);
 }
 
@@ -75,11 +73,10 @@ function turn(where, apply, begin, listening, onDone, origin) {
   // 自己发起的跳转可能同步触发 onHide，此时仍应播完已执行操作的反馈。
   const cancel = () => { if (!applying) done('', '本轮已取消'); };
   active = cancel;
-  const ctx = (urgent = false) => {
-    const page = where();      // 跟练可能补算刚完成的一组，再读取记录。
-    // 紧急指令不依赖历史、草稿或偏好加载。
-    if (urgent && page.page === 'train') return { now: Date.now(), ...page };
-    return { memory: loadMemory(), records: loadRecords(), plans: loadPlans(), now: Date.now(), draft: currentDraft(), ...page };
+  const ctx = () => {
+    const page = where();
+    return { memory:loadMemory(), records:loadRecords(), plans:loadPlans(), now:Date.now(),
+      draft:currentDraft(), suspended:!!suspendedTraining(), ...page };
   };
 
   const answer = async (text) => {
@@ -87,45 +84,33 @@ function turn(where, apply, begin, listening, onDone, origin) {
       unmute();
       if (active !== cancel) return;
       trace('用户输入', text);
-      const asked = ctx(urgentAction(text)), stage = started || stageOf(asked);
-      const choice = asked.page === 'train' && swapAnswer(text);
+      const asked = ctx(), stage = started || stageOf(asked);
       const proposal = pending;
+      asked.pendingSwap = !!proposal && proposal.owner === where && proposal.id === stage.id && asked.now < proposal.expires;
       if (proposal) discardProposal(proposal.owner);
-      let res, command;
-      if (choice) {
-        if (!proposal || proposal.owner !== where || proposal.id !== asked.sessionId || asked.now >= proposal.expires || asked.session.done) {
+      model = pickCall(instructions(asked), text, toolSpecs(asked));
+      const result = await model.result;
+      if (active !== cancel) return;
+      if (result.err) { trace('模型异常', result.err); done(SAY.offline); return; }
+      trace(asked.page + ' · 模型输出', result.call || result.text || '无有效输出');
+      const reply = !result.call && replyOf(result.text);
+      if (reply) { done(asked.page === 'train' ? '请说训练指令。' : reply); return; }
+      const command = checkCall(result.call, asked);
+      if (!command) { done(SAY.unheard); return; }
+      const now = ctx(), stale = staleReason(stage, now, command);
+      if (stale) { done(stale); return; }
+      trace('执行工具', command);
+      let res;
+      if (command.name === 'confirm_swap') {
+        if (!asked.pendingSwap || now.now >= proposal.expires || now.session.done) {
           done('没有待确认的换课。'); return;
         }
-        if (choice === 'no') { done('保留原方案。'); return; }
+        if (!command.args.accept) { done('保留原方案。'); return; }
         res = proposal.result;
-        trace('确认换课', '采用预览方案');
       } else {
-        let call = quickCall(text, asked), now = asked;
-        const local = !!call;
-        if (!local) {
-          model = pickCall(instructions(asked), text, toolSpecs(asked));
-          const result = await model.result;
-          if (active !== cancel) return;
-          if (result.err) { trace('模型异常', result.err); done(SAY.offline); return; }
-          trace(asked.page + ' · 模型输出', result.call || result.text || '无有效输出');
-          call = clarifyPlan(result.call, text);
-          const reply = !call && replyOf(result.text);
-          // 跟练期间只允许业务产生的反馈，避免自由文本猜进度或虚报成功。
-          if (reply) { done(asked.page === 'train' ? '请说训练指令。' : reply); return; }
-          now = ctx();
-        }
-        const checked = checkCall(call, asked);
-        if (!checked) { done(SAY.unheard); return; }
-        const stale = staleReason(stage, now, checked);
-        if (stale) { done(stale); return; }
-        const control = controlForStage(checked, text, stageOf(now));
-        if (control.say) { done(control.say); return; }
-        command = control.call;
-        trace(local ? asked.page + ' · 本地指令' : '执行工具', command);
-        res = run(command, now, text);
-        if (res.ok && checked.name === 'plan_make') {
+        res = run(command, now);
+        if (res.ok && command.name === 'plan_make') {
           if (now.page === 'train' && !now.session.done) {
-            // 不触碰当前草稿、偏好、会话和记录。只在下一次明确确认后提交同一份候选。
             const expires = now.now + 20000;
             const candidate = res.effects.find(e => e.type === 'setDraft').draft;
             pending = { owner:where, id:stage.id, expires, result:res, apply };
@@ -133,7 +118,7 @@ function turn(where, apply, begin, listening, onDone, origin) {
             done(res.say.replace(/。$/, '') + '，要结束当前训练请说“确认换课”。');
             return;
           }
-          if (/(开练|开始练|开始训练|开始跟练)/.test(text)) res.say = res.say.replace(/。$/, '') + '，还没开练，请说“开始”。';
+          if (now.page !== 'train') res.say = res.say.replace(/。$/, '') + '，说“开始”跟练。';
         }
       }
       for (const e of res.effects) {

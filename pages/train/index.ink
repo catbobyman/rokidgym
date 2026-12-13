@@ -5,12 +5,13 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { defaultPlan } from '../../rules/builtin-plans.js';
 import { MOVES } from '../../data/moves.js';
 import { createSession, trainKey } from '../../rules/session.js';
 import { trainView } from '../../rules/train-view.js';
 import { createTrainingSpeech } from '../../platform/speech.js';
-import { currentPlan, setCurrentPlan, currentDraft, setCurrentDraft } from '../../platform/appstate.js';
+import { currentPlan, setCurrentPlan, currentDraft, setCurrentDraft, suspendedTraining, setSuspendedTraining } from '../../platform/appstate.js';
 import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/storage.js';
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
@@ -44,7 +45,21 @@ export default {
     this.shown = false;                              // 首屏的开场口令等 onShow 再念：onLoad 时音频还没准备好
     this.pending = null;
     this.trainingSpeech = createTrainingSpeech();
-    this.begin(currentPlan() || defaultPlan());      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身有氧基础」
+    const saved = suspendedTraining();
+    if (saved) {
+      setSuspendedTraining(null);
+      this.session = saved.session;
+      this.plan = this.session.plan;
+      // 另选了方案也不能静默替换未结束的跟练。先让用户明确结束旧会话。
+      const another = currentPlan() !== this.plan;
+      setCurrentPlan(this.plan);
+      this.at = saved.at;
+      this.doneSel = 0;
+      this.apply();
+      this.pending = another
+        ? [{type:'announce', text:'上次跟练还在暂停，双击结束后再开新方案。'}]
+        : [{type:'pause', text:'已暂停'}];
+    } else this.begin(currentPlan() || defaultPlan());
     this.startTimer();
   },
 
@@ -82,11 +97,20 @@ export default {
     this.timer = setInterval(() => this.say(this.session.tick()), 1000);
   },
 
+  suspendTraining() {
+    this.trainingSpeech.stop();
+    this.session.pause();
+    this.apply();
+    this.keep(true);
+    setSuspendedTraining({session:this.session, at:this.at});
+  },
+
   // 切走：只停语音。定时器照跑——文档说页面不可见时 setData 无效，跑了也没副作用；会话按真实时间补算，回来倒计时会追上
   onHide() { this.hidden = true; hideVoicePage(this); this.trainingSpeech.stop(); },
   // 回来：恢复语音
   onShow() {
     showVoicePage(this, () => this.voiceContext(), (e) => {
+      if (e.type === 'route') return navigate(this, e);
       if (e.type === 'proposal') {
         this.proposal = e.hint ? e : null;
         this.apply();

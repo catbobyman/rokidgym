@@ -2,7 +2,6 @@ import { hear, submitVoiceText, discardProposal } from './agent.js';
 import { createVoiceMode } from './listen.js';
 import { stageOf } from '../rules/turn.js';
 import { speak } from './speech.js';
-import { setOpenPath } from './appstate.js';
 import { iconOf } from '../data/icons.js';
 
 let foreground = null, modeOn = false, modeHint = '', modePhase = 'wake';
@@ -74,13 +73,6 @@ export function exitAgent() {
   wx.exitMiniProgram({ fail: () => speak('退出没成功，请双击镜腿。') });
 }
 
-export function voiceBack(home = false) {
-  if (home) setOpenPath([]);
-  wx.navigateBack({ delta: home ? 99 : 1, fail: () => {
-    if (home) {
-      setOpenPath(null);
-      if (typeof wx.redirectTo === 'function') wx.redirectTo({ url: '/pages/index/index', fail: () => speak('现在回不了首页。') });
-      else speak('现在回不了首页。');
-    } else speak('已经没有上一页了。');
-  } });
+export function voiceBack() {
+  wx.navigateBack({delta:1, fail:() => speak('已经没有上一页了。')});
 }

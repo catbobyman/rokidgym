@@ -3,7 +3,6 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CASES, CTX, LOOP, EXTRA } from './scenarios.js';
-import { quickCall } from '../../../rules/commands.js';
 import { checkCall } from '../../../rules/tools.js';
 import assert from 'node:assert/strict';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -22,7 +21,7 @@ writeFileSync(resolve(out,'app.json'), JSON.stringify({pages:['pages/index/index
 mkdirSync(resolve(out,'pages/index'),{recursive:true});
 const template = readFileSync(resolve(root,'tools/agent-probe/pages/index/index.ink'),'utf8');
 const script = readFileSync(new URL('./probe.js',import.meta.url),'utf8');
-const keys = samples.filter(c=>!quickCall(c.say,CTX[c.at])).map(c=>c.id);
+const keys = samples.map(c=>c.id);
 writeFileSync(resolve(out,'ids.js'), 'export const IDS = ' + JSON.stringify(keys) + ';');
 console.log('模型样本',keys.length,keys.join(' '));
 writeFileSync(resolve(out,'pages/index/index.ink'),template.replace(/<script setup>[\s\S]*?<\/script>/, () => '<script setup>\n'+script+'\n</script>'));

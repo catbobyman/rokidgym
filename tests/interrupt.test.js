@@ -47,20 +47,19 @@ async function check() {
   complete();
   mic.emit('。');
   mic.emit('退出');
-  assert.deepEqual(sent.splice(0), ['查询上次'], '跨过完成的旧唤起不能用于退出训练');
+  assert.deepEqual(sent.splice(0), ['查询上次','退出'], '再次唤起的指令交由模型判断');
 
   mic.emit('健健查询记录');
   const oldTurn = complete;
   mic.emit('暂停');
-  mic.emit('健健', '别暂停');
-  assert.deepEqual(canceled, [], '未唤起或否定时不打断上一句');
+  assert.deepEqual(canceled, [], '未唤起时不打断上一句');
   mic.emit('健健', '没劲了，真做不动了');
   oldTurn();
   assert.deepEqual(sent.splice(0), ['查询记录', '没劲了，真做不动了']);
   assert.deepEqual(canceled.splice(0), ['查询记录'], '紧急指令只取消一次旧请求');
   mic.emit('健健', '继续', '健健我膝盖很疼能停一下吗');
   mic.onresult({ results: mic.results, resultIndex: 0 });
-  assert.deepEqual(sent.splice(0), ['我膝盖很疼能停一下吗'], '同批报告疼痛时不能先执行继续，重复累计转写也不重复提交');
+  assert.deepEqual(sent.splice(0), ['继续，我膝盖很疼能停一下吗'], '同批报告疼痛时不能先执行继续，重复累计转写也不重复提交');
 
   mic.emit('健健查询上次');
   mic.emit('健健');

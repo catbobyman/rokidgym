@@ -1,18 +1,19 @@
-// 模型和本地指令共用同一张工具表及执行器。只生成效果，不碰页面或存储。
+// 模型选择工具，软件校验和执行。只生成效果，不碰页面或存储。
 import { trainKey } from './session.js';
-import { replanIntent } from './shortcuts.js';
+import { openScreen } from './screens.js';
 import { checkCall, visible } from './tools.js';
 import { executeRecordAction } from './personal-records.js';
 import { allowedMove, alternateMove, moveSlug, planMake, editPlan, savePlan, preference } from './coach-plan.js';
 export { readback } from './coach-plan.js';
-export { quickCall } from './shortcuts.js';
+// 旧版离线评测脚本仍用此接口筛选样本，所有输入均需模型。
+export const quickCall = () => null;
 
 const refuse = say => ({ ok: false, say, effects: [] });
 const effect = e => ({ ok: true, say: '', effects: [e] });
 const session = (action, args = {}) => effect({ type: 'session', action, ...args });
 const NOT_DONE = refuse('');
 const KEY_OF = { skip: 'ArrowUp', back: 'ArrowDown' };
-function training({action}, ctx) {
+function training({action, phase}, ctx) {
   const s = ctx.session;
   if (!s) return NOT_DONE;
   if (action === 'quit') return session('exit');
@@ -24,6 +25,7 @@ function training({action}, ctx) {
   if (action === 'next-exercise') return ctx.hasNextExercise ? session(action) : refuse('没有下一个动作了。');
   if (action === 'switch-side') return ctx.canSwitchSide ? session(action) : refuse('这个动作现在不能换边。');
   if (action === 'back' && s.phase === 'work' && s.block === 0 && s.set === 1) return refuse('已经是第一组了。');
+  if (action === 'skip' && phase && phase !== s.phase) return refuse(phase === 'rest' ? '现在不在休息。' : '这组已经结束。');
   const key = trainKey(s, KEY_OF[action]);
   return key ? session(key) : refuse(s.paused ? '请先继续训练。' : SAY.cannot);
 }
@@ -63,18 +65,6 @@ function recordReview(args, ctx) {
   }
   const comparison = delta === null ? '' : delta === 0 ? '，做满组数与上次同方案相同' : `，比上次同方案${delta > 0 ? '多' : '少'}做满${Math.abs(delta)}组`;
   return { ok: true, data: r, say: `${r.planName}，做满${r.sets.full}组，共${r.sets.total}组，用时${duration(r.seconds)}${r.kcal === null ? '' : `，约${r.kcal}千卡`}${comparison}。`, effects: [] };
-}
-function openScreen({ target, label, index }, ctx) {
-  if (target === 'select') {
-    if (index !== undefined) {
-      const shown = ctx.visibleLabels?.[index - 1];
-      if (!shown) return refuse('当前屏幕没有这套方案。');
-      return effect({type:'screen', target, index, label:shown});
-    }
-    if (!label?.trim()) return refuse('你要选哪一项？');
-  }
-  if (target === 'start' && (ctx.confirmPlan || visible(ctx))) return planStart({},ctx);
-  return effect({ type: 'screen', target, label });
 }
 function demo({op, move, right}, ctx) {
   const slug = moveSlug(move || ctx.currentMove);
@@ -116,14 +106,10 @@ export function replyOf(text) {
   return end > 0 ? cut.slice(0, end + 1) : cut;
 }
 
-export function run(raw, ctx, text = '') {
+export function run(raw, ctx) {
   const c = ctx || {};
   const call = checkCall(raw, c);
-  if (!call) return NOT_DONE;
-  if (call.name === 'plan_make') {
-    const intent = replanIntent(text);
-    if (intent === 'keep') return refuse('已保留原方案。');
-    return planMake(call.args, c, !!intent);
-  }
+  if (!call || call.name === 'confirm_swap') return NOT_DONE;
+  if (call.name === 'plan_make') return planMake(call.args, c, call.args.again);
   return RUN[call.name](call.args, c);
 }

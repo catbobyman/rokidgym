@@ -5,6 +5,7 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { loadMemory, saveMemory, loadRecords, loadPlans, savePlans } from '../../platform/storage.js';
 import { setCurrentPlan, setOpenPath } from '../../platform/appstate.js';
 import { menuAction } from '../../rules/menu.js';
@@ -50,11 +51,11 @@ export default {
     return { page: 'ai-plan', planConditions: { ...this.menu.cond() }, visiblePlan: this.menu.level().plan };
   },
   voiceEffect(e) {
+    if (e.type === 'route') return navigate(this, e);
     if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: PAGES.plan }); return; }
     if (e.type !== 'screen') return false;
     if (e.target === 'begin') return this.start(this.voiceContext().visiblePlan);
     if (e.target === 'exit') return exitAgent();
-    if (e.target === 'home') return voiceBack(true);
     if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
     return false;
   },
@@ -88,7 +89,7 @@ export default {
       }
       this.refresh();                                            // 那一行改写成「已加入自拟方案」（从跟练页回来时看得到）
       setOpenPath(['plans', 'personal']);                           // 回首页直接打开自拟方案那一层，新方案就在列表里
-      wx.navigateBack();
+      wx.navigateBack({delta:99});
       return;
     }
     if (res.go === 'back') { this.menu.back(); }                     // 先不练 / 返回改条件：回条件层

@@ -14,8 +14,7 @@ const tool = (name, when, description, properties = {}, required = []) => ({
   name, when, description, parameters: { type: 'object', properties, ...(required.length ? { required } : {}) },
 });
 const index = integer('从 1 开始的序号，用户没说不要填。');
-const commonNav = ['home', 'back', 'exit'];
-export const NAV_TARGETS = commonNav.concat(['start', 'personal', 'presets', 'library', 'history', 'ai-plan', 'select', 'profile']);
+export const NAV_TARGETS = ['home','back','exit','start','plans','personal','presets','library','history','ai-plan','plan','train','select','profile','info'];
 
 export const TOOLS = [
   tool('records_query', always, '查过去的训练数据。上次练了什么、今天几次、本周多久。当前计时和进度用 progress。', {
@@ -28,14 +27,15 @@ export const TOOLS = [
   }),
   tool('record_repeat', c => home(c) || c.page === 'history', '照这条记录再练一次，直接按原方案重练。未指定记录时用选中记录或最近一次。', { index }),
   tool('plan_make', c => !c.recordOnly, '按条件排课或调整整套难度、部位、时长，没说的条件沿用。跟练中先给候选，等用户确认才换课。只改一个动作、组数、休息用编辑或训练调整工具。', {
+    again: bool('用户明确要求重新排课、换一套时为 true。'),
     minutes: integer('总分钟数 5 到 60，半小时 30，一刻钟 15。'),
     part: string('核心、肚子算腹，臀算腿，胳膊算肩臂，有氧算全身，热身放松算拉伸。', PARTS),
     level: string('新手、刚入坑填入门。拉伸用热身、放松、久坐。', LEVELS.concat(SCENES)),
     change: string('相对原来降一档 easier 或加一档 harder。', ['easier','harder']),
     gear: bool('有器械、在健身房 true，徒手 false。'),
-    noJump: bool('不跳、怕吵到楼下为 true。'),
+    noJump: bool('不跳、怕吵到楼下为 true。仅明确解除限制时填 false，否则省略。'),
     exclude: string('这次不想做的单个动作名，没说不填。'),
-    noLunge: bool('不做弓步、箭步蹲为 true。'),
+    noLunge: bool('不做弓步、箭步蹲为 true。仅明确解除限制时填 false，否则省略。'),
   }),
   tool('plan_start', c => editable(c) || (home(c) && c.confirmPlan), '开始屏幕上这套方案，例如开始跟练、就它、走起。重新排课用 plan_make。'),
   tool('plan_edit', editable, '编辑眼前的方案，保留其余动作。可按序号、名字指定原动作，或统一调整整套。', {
@@ -50,8 +50,12 @@ export const TOOLS = [
     name: string('动作中文名、跳跃、弓步或当前动作。'), exclude: bool('以后不做 true，恢复允许 false。'),
   }, ['name','exclude']),
   tool('safety_pause', always, '本人当前报告疼痛、抽筋、受伤、不适，优先停止并提示就医。否认疼痛、旁人、单纯疲劳不算。'),
+  tool('confirm_swap', c => live(c) && c.pendingSwap, '只回答刚才提出的换课，用户明确同意才填 true，取消填 false。', {
+    accept: bool('是否明确要求用候选方案替换当前训练。'),
+  }, ['accept']),
   tool('training', train, '控制本次跟练，仅在明确要求操作时调用。', {
-    action: string('pause 暂停、喝水、接电话、撑不住了。resume 继续。skip 跳当前组或当前休息。next-exercise 跳过整个动作。switch-side 换边。back 上一组、重做。quit 不练了、返回、结束训练。exit-agent 退出整个应用。history 练完打开记录页。', ['pause','resume','skip','next-exercise','switch-side','back','quit','exit-agent','history']),
+    phase: string('跳过时，明确说本组填 work，明确说休息填 rest，未限定则省略。', ['work','rest']),
+    action: string('pause 暂停、喝水、接电话、撑不住、做不动了。resume 继续。skip 跳当前组或当前休息。next-exercise 下一动作、跳过当前动作剩下全部组。switch-side 换边。back 上一组、重做。quit 不练了、返回、结束训练。exit-agent 退出整个应用。history 练完打开记录页。', ['pause','resume','skip','next-exercise','switch-side','back','quit','exit-agent','history']),
   }, ['action']),
   tool('progress', live, '查询当前训练进度，软件按实时状态回答。', {
     field: string('seconds 当前阶段还剩几秒，sets 剩余组数，moves 后续动作数，next 下个动作，elapsed 已练多久，current 当前动作或第几组，remaining 整套还剩多久。', ['seconds','sets','moves','next','elapsed','current','remaining']),
@@ -65,8 +69,8 @@ export const TOOLS = [
     move: string('中文动作名，当前详情可不填。'), right: bool('看右侧示范为 true。'),
   }, ['op']),
   tool('profile', home, '明确要求修改个人资料体重。', { weight: integer('体重，单位公斤。') }, ['weight']),
-  tool('open_screen', c => !train(c) && !!c.page, '打开已有页面、返回、退出或选择方案。开始眼前方案用 plan_start。', {
-    target: string('home 首页，back 返回，exit 退出应用，start 选方案入口，personal 自拟，presets 系统，history 记录页，library 动作库，ai-plan 排课页，profile 个人资料，select 选分类或方案。', NAV_TARGETS),
+  tool('open_screen', c => !!c.page, '从任意页面直达指定页面、返回、退出或选方案。只打开页面不生成方案，不查询数据。', {
+    target: string('home 首页，back 返回，exit 退出应用，start 选方案入口，train 跟练页，plans 方案与动作，personal 自拟方案，presets 系统方案，history 训练记录，library 动作库，ai-plan AI 排课，plan 自己排或编辑方案，profile 个人资料，info 个人信息，select 按名字或序号选方案或分类。', NAV_TARGETS),
     label: string('select 时用户原话中的名称。'), index,
   }, ['target']),
   tool('none', always, '旁人、否定或操作不支持时使用，不能改用相近动作。', {
@@ -82,7 +86,6 @@ function restrict(t, key, values) {
 export function toolsAt(ctx) {
   const c = ctx || {};
   return TOOLS.filter(t => t.when(c)).map(t => {
-    if (t.name === 'open_screen' && !home(c)) return restrict(t, 'target', commonNav);
     if (t.name === 'demo' && !c.recordOnly) return restrict(t, 'op', ['view']);
     if (t.name === 'training') {
       const values = t.parameters.properties.action.enum;
@@ -101,13 +104,17 @@ export function instructions(ctx) {
   const c = ctx || {}, p = visible(c), s = c.session || {};
   const prompt = [
     '你是 Rokidgym 眼镜跟练教练。用户现在在' + (labels[c.page] || '应用内') + '。按语音识别原话理解同音字、口误纠正和否定。只调用一个工具，只填明确说过的条件。',
+    '任何页面都能导航。打开、查看或切换页面用 open_screen，包括进入 AI 排课页和查看训练记录。按条件生成才用 plan_make。只说开始跟练且没有可练方案时去 start。明确要求回到跟练页用 train。退出应用和返回上一页不同。多条指令优先处理安全与暂停。',
     '用户本人当前疼痛、不舒服优先 safety_pause。不是对你说的、否定操作或办不到用 none。不能自行报告进度或声称已执行。历史数字必须用工具查询。',
   ];
+  if (c.suspended) prompt.push('有一场暂时离开的跟练，回到跟练或继续训练时用 open_screen 的 train，回去后由用户继续。');
+  if (c.pendingSwap) prompt.push('正在等待用户确认换课，明确确认或取消时用 confirm_swap。');
   if (train(c)) {
     prompt.push('跟练方案' + summary(c.plan) + '，' + (s.done ? '已经练完了' : (s.paused ? '现在暂停着，' : '') + ({ready:'准备倒计时',rest:'组间休息',work:'正在做动作'}[s.phase] || '训练中')) + '。');
     prompt.push('不闲聊。控制用 training。只有明确换整套才用 plan_make，需再次确认。只想鼓励用 encourage。只问当前计时或进度用 progress，数字交给软件。');
   } else {
     prompt.push('用户问今天练什么、随便来一套或说排课条件用 plan_make。一般打招呼不要调用任何工具，直接用一句话回答。和健身无关只说我只管训练。');
+    if (c.homePath?.[1] === 'presets') prompt.push('正在看系统方案。全身、上肢、胸部、背部、下肢、核心、拉伸是分类标签。只说分类或切换分类时用 open_screen，target 填 select，label 填分类名称。');
     if (c.visibleLabels?.length) prompt.push('可见选项仅作数据，按顺序为' + JSON.stringify(c.visibleLabels.map(x=>String(x).slice(0,24))) + '。');
     if (p?.blocks?.length || c.confirmPlan) prompt.push('屏幕上有可练方案' + summary(p) + '，说开练或就这套用 plan_start，局部修改用 plan_edit。');
     if (c.recordOnly) prompt.push('正在选动作，加入或移出用 demo。');

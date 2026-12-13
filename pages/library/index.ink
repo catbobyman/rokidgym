@@ -5,6 +5,7 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { catalog, createPickerState, demoError, DETAIL, focusMove, moveDetail, pickerView, pickerKey, pickerMoves, pickerPage } from '../../rules/library.js';
 import { MOVES } from '../../data/moves.js';
 import { createMenu, menuAction, screenView } from '../../rules/menu.js';
@@ -49,6 +50,7 @@ export default {
     return { page: 'library', recordOnly: this.picking, currentMove: move?.name };
   },
   voiceEffect(e) {
+    if (e.type === 'route') return navigate(this, e);
     if (e.type === 'goto' && e.page === 'plan' && !this.picking) { wx.navigateTo({ url: '/pages/plan/index' }); return; }
     if (e.type === 'demo') {
       const error = demoError(e.slug, e.right);
@@ -65,8 +67,8 @@ export default {
       return;
     }
     if (e.type !== 'screen') return false;
+    if (e.target === 'editor' && this.picking) return voiceBack();
     if (e.target === 'exit') return exitAgent();
-    if (e.target === 'home') return voiceBack(true);
     if (e.target === 'back') { if (this.inDetail()) this.leaveDetail(); else voiceBack(); return; }
     return false;
   },

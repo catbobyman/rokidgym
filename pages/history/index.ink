@@ -5,6 +5,7 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { setCurrentPlan } from '../../platform/appstate.js';
 import { loadRecords } from '../../platform/storage.js';
 import { menuAction, screenView } from '../../rules/menu.js';
@@ -35,12 +36,12 @@ export default {
     return { page: 'history', selectedAt, visiblePlan };
   },
   voiceEffect(e) {
+    if (e.type === 'route') return navigate(this, e);
     if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: PAGES.plan }); return; }
     if (e.type !== 'screen') return false;
     if (e.target === 'begin') return this.selectedAt() === undefined ? '请先选一条记录。' : this.repeat();
     if (e.target === 'repeat') return this.repeat(e.index);
     if (e.target === 'exit') return exitAgent();
-    if (e.target === 'home') return voiceBack(true);
     if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
     return false;
   },

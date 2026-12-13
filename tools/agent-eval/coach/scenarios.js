@@ -2,7 +2,7 @@
 const held = { part: '腿', level: '中等', minutes: 20, blocks:[{}] };
 const train = (phase, paused = false) => ({ page: 'train', plan: held, session: { phase, paused, done: phase === 'done' } });
 export const CTX = {
-  home: { page: 'home' }, list: { page: 'home', selecting: true, visibleLabels:['全身有氧基础','HIIT 间歇','全身力量循环'] }, confirm: { page: 'home', confirmPlan: true, visiblePlan:{part:'全身',level:'入门',blocks:[{}]} },
+  home: { page: 'home' }, list: { page: 'home', homePath:['start','presets'], visibleLabels:['全身有氧基础','HIIT 间歇','全身力量循环'] }, confirm: { page: 'home', homePath:['start','presets','course-aerobic-base'], confirmPlan: true, visiblePlan:{part:'全身',level:'入门',blocks:[{}]} },
   plan: { page: 'plan', draft: { ...held, blocks: [{ slug: 'sumo-squat', sets: 3, workSec: 40, restSec: 20 }] } },
   work: train('work'), rest: train('rest'), paused: train('work', true), done: train('done'),
   library: { page: 'library' }, picker: { page: 'library', recordOnly: true },
