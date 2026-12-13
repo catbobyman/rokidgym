@@ -8,3 +8,13 @@
 /tools/
 /docs/
 /Rokidgym-firstfix/
+/rules/*.test.js
+# 工作树的 .git 是文件，目录规则不覆盖它。
+/.git
+/.gitignore
+/.claude/
+/CLAUDE.md
+/CODING_STANDARDS.md
+/GLOSSARY.md
+/README.md
+/package.json

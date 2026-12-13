@@ -59,6 +59,7 @@ global.getApp = () => app;
   // ---- 手机：点哪行进哪行 ----
   page.tapRow(tap(1));
   console.assert(page.data.name === '周日胸肩' && page.data.context === '1 / 2 组 · 用时 00:40 · 约 2 千卡', '点第二条进它的详情');
+  console.assert(page.voiceContext().selectedAt === 100 && page.voiceContext().visiblePlan.id === 'p1', '选中记录的时间与方案就是详情中的那次');
   page.tapRow(tap(0));
   console.assert(global.wx.navigated.length === 2 && app.globalData.plan.id === 'p1', '点再练一次');
 
@@ -68,6 +69,28 @@ global.getApp = () => app;
   gone.onShow();
   gone.onKeyUp(key('Enter'));
   console.assert(gone.data.name === '老方案' && global.wx.navigated.length === 2, '那套方案的动作都不在动作库里了：再练一次不跳页');
+
+  const effect = (target, index) => page.voiceEffect({ type: 'screen', target, index });
+  const before = global.wx.navigated.length;
+  console.assert(effect('repeat') && global.wx.navigated.length === before && !page.voiceContext().visiblePlan, '记录失效不能换练别的记录');
+  global.wx.store.records = [
+    makeRecord(100, plan('p1', '周日胸肩'), MOVES, { results: ['fn'], seconds: 40, finished: false, any: true }),
+    makeRecord(200, plan('p2', '全身入门'), MOVES, { results: ['ff'], seconds: 75, finished: true, any: true }),
+  ];
+  const { run } = require('../rules/commands.js');
+  const review = run({ name: 'record_review', args: { selected: true } }, { ...page.voiceContext(), records: global.wx.store.records });
+  console.assert(review.ok && review.data.planName === '周日胸肩', '复盘这条读取眼前记录，不默认复盘最近那次');
+  effect('repeat', 1);
+  console.assert(app.globalData.plan.id === 'p2', '明确序号时按记录列表从新到旧');
+  effect('repeat');
+  console.assert(app.globalData.plan.id === 'p1', '从详情页没有序号时重练所选项');
+  app.globalData.plan = null;
+  effect('begin');
+  console.assert(app.globalData.plan.id === 'p1', '详情页开始眼前方案');
+  effect('back');
+  console.assert(page.voiceContext().selectedAt === undefined && !page.voiceContext().visiblePlan && effect('begin'), '列表没有可直接开始的选中详情');
+  effect('repeat');
+  console.assert(app.globalData.plan.id === 'p2' && global.wx.navigated.length === before + 4, '列表未指明时重练最近一次');
 
   console.done('history-page.test.js');
 })().catch((e) => { console.error(e); process.exit(1); });

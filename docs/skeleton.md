@@ -31,6 +31,13 @@ pages/                  界面：每一屏长什么样、怎么操作。一个�
   history/                训练记录页：记录的列表 → 一条记录（再练一次）
   synctest/               同步测试页（临时，票 23 拿掉）
 rules/                 规则：产品自己的规矩。不碰设备，都能在电脑上测
+  voice-mode.js           唤起、同批指令取舍、暂停和疼痛报告
+  shortcuts.js            把明确的短令转换为工具调用
+  tools.js                按页面与会话阶段裁剪工具和校验参数
+  turn.js                 阶段快照、迟到结果、换课确认和否定规则
+  commands.js             把工具调用转成反馈和待执行操作
+  coach-plan.js           创建与编辑草稿、命名保存、排除偏好
+  training-adjust.js      本次训练的剩余进度、调整组数、换动作
   session.js              跟练会话（含开练前的准备倒计时）；跟练页「操作 → 动作」
   history.js              训练记录页：列表和一条记录各显示什么（一条记录只有一行「再练一次」）
   train-view.js           跟练页显示什么：把会话快照翻译成三个画面（准备 / 训练 / 练完）要显示的字段
@@ -52,9 +59,9 @@ platform/              平台接口：全项目只有这里调用平台的功能
   account.js              账号级存储：跟账号走（同步测试页在用，能不能跨设备读到还没实测）
   speech.js               让眼镜说话、停
   listen.js               收音：一次（listenOnce）和全局语音模式的持续会话（createVoiceMode，宿主一句一断时接着开下一句）
-  agent.js                被叫醒 → 听一句 → 选工具 → 执行 → 效果落地（和页面的交接在这一层）
+  agent.js                被叫醒 → 听一句 → 选工具 → 执行 → 效果落地，处理取消、换课确认和存储
   model.js                问大模型：只挑工具、不执行，一句话一个会话，超时或取消就销毁
-  voice-page.js           全局语音模式：当前页面的登记、开关、状态和指令提交
+  voice-page.js           全局语音模式的页面交接、开关、指令提交和用户打断
   personal-records.js     个人记录（账号接口）的只读入口，页面和智能体走同一个规则入口
   appstate.js             页面之间传：当前要练的方案、排到一半的草稿、让首页下次显示时直接打开哪一层
 data/                  数据：内容，不是逻辑
@@ -64,6 +71,8 @@ data/                  数据：内容，不是逻辑
 tests/                 跨页面、查结构、查页面本身的测试
   pages-structure.test.js 查每个页面的结构合不合法，查三条禁令
   flow.test.js            查页面之间的跳转流
+  coach-loop.test.js      六页交互和真实模型输出的离线回归
+  interrupt.test.js       累计转写、跨会话打断、迟到结果
   home-page.test.js       首页的页面测试：把页面的脚本段放到假的平台上真跑
   ai-plan-page.test.js    AI 排课页的页面测试
   train-page.test.js      跟练页的页面测试：定时器只起一个、按键分发、训练记录什么时候存
@@ -73,6 +82,7 @@ tests/                 跨页面、查结构、查页面本身的测试
   tap.js                  测试兜底，断言失败时退出码非 0
 assets/                动作动画图（平台规定的目录名）；fonts/ 里是图标字体和等宽数字字体（tools/gen_fonts.py 裁的，许可证在同目录 LICENSES/）
 tools/                 生成素材和数据的脚本（不上架）：gen_moves.py 动作数据和动画样式、gen_fonts.py 裁图标和等宽字体、subset_font.py 裁像素字体
+  agent-eval/coach/     合成句表、Studio 独立探测页生成器、Node 和浏览器回放
 docs/                  决策记录、工程配置、本文档（不上架）
 .scratch/              规格和票（不上架）
 app.json               有哪几屏，哪一屏是首页（给平台）

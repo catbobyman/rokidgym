@@ -42,6 +42,14 @@ export function catalog(moves = MOVES) {
 }
 const levelText = (m) => m.level + (m.gear ? ' · 器械' : '');
 
+// 指定侧时不能悄悄改放另一侧，也不把外部传来的标识直接拿去拼页面地址。
+export function demoError(slug, right) {
+  const move = typeof slug === 'string' && Object.prototype.hasOwnProperty.call(MOVES, slug) && MOVES[slug];
+  if (!move || !move.hasSprite) return '没找到这个动作示范。';
+  if (right && !move.spriteR) return '这个动作没有单独的右侧示范。';
+  return '';
+}
+
 // 动作详情：小人加要领，下面是操作。picking = 从排课页的「选动作」进来，第一行是 加入方案 / 移出方案；
 // 右侧示范：单侧的动作可以换成另一边的镜像图。
 // 这一屏上下留白 10、块之间隔 8、小人 110 高，是原型窄屏时的数（原型在 480 × 352 下用的是 190 的小人，这一屏放不下）。
@@ -77,6 +85,16 @@ const pageStart = (p) => Math.floor(p.focus / PICK_LIMIT[p.mode]) * PICK_LIMIT[p
 export const createPickerState = () => ({ mode: 'name', part: '全部', focus: 0, zone: 'moves', nav: 0 });
 // 这一项筛选下的动作。单侧的动作只选一次（进草稿时再拆成左右两段）
 export const pickerMoves = (p, list) => list.filter((m) => !m.side && (p.part === '全部' || m.part === p.part));
+
+// 语音点名的动作可能在另一分类。返回列表时要看得见刚才看的动作。
+export function focusMove(p, list, slug) {
+  const move = list.find((m) => m.id === slug);
+  if (!move || move.side) return false;
+  if (p.part !== '全部') p.part = move.part;
+  p.focus = pickerMoves(p, list).findIndex((m) => m.id === slug);
+  p.zone = 'moves';
+  return true;
+}
 
 // 按键决策（页面和测试用同一份）。改的是状态 p，返回 'moved' = 焦点动了 | { move } = 要看第几个动作的详情 | 'done' = 选完了 | 'back' = 离开这一页 | null = 不认识的键。
 // 顺序跟屏幕一致：两种看法 → 类别 → 当前页的动作（逐行从左到右）→ 可用的翻页键 → 完成。

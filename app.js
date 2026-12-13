@@ -4,5 +4,5 @@ import { stopVoiceMode } from './platform/voice-page.js';
 export default {
   onLaunch() { console.log('fitcoach launch'); },
   onHide() { stopVoiceMode(); },
-  globalData: { plan: null, draft: null },
+  globalData: { plan: null, draft: null, studioTextInput: false },
 };

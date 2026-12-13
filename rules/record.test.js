@@ -12,9 +12,9 @@ const rec = (results, extra) => makeRecord(AT, plan, MOVES, Object.assign({ resu
 // ---- 拼一条记录：方案的样子抄一份，连动作的名称和部位 ----
 const r = rec(['ffp', 'nn']);
 console.assert(r.at === AT && r.seconds === 412 && r.finished === false && r.results.join(' ') === 'ffp nn', '时刻、用时、未完成、每组的结果: ' + JSON.stringify(r));
-console.assert(JSON.stringify(r.plan) === JSON.stringify({ id: 'p1', name: '腿和胸', blocks: [
+console.assert(JSON.stringify(r.plan) === JSON.stringify({ id: 'p1', name: '腿和胸', part: '腿', level: '入门', blocks: [
   { slug: 'squat', name: '徒手深蹲', part: '腿', sets: 3, workSec: 30, restSec: 15, met: 3 },
-  { slug: 'push', name: '俯卧撑', part: '胸', sets: 2, workSec: 30, restSec: 15, met: 3 }] }), '方案的样子：标识、名字，每个动作带名称、部位、三个数和 MET: ' + JSON.stringify(r.plan));
+  { slug: 'push', name: '俯卧撑', part: '胸', sets: 2, workSec: 30, restSec: 15, met: 3 }] }), '方案的样子：标识、名字、部位、难度，每个动作带名称、部位、三个数和 MET: ' + JSON.stringify(r.plan));
 console.assert(Object.keys(r).sort().join() === 'at,finished,kcal,plan,profile,results,seconds' && r.profile.weight === 65 && r.profile.height === 170 && r.profile.age === 30 && r.profile.sex === 'male' && r.kcal > 0, '记录里有 at / seconds / finished / profile（当时的个人资料）/ kcal / plan / results: ' + Object.keys(r) + ' kcal=' + r.kcal);
 plan.blocks[0].sets = 9; plan.name = '改过了';
 console.assert(r.plan.blocks[0].sets === 3 && r.plan.name === '腿和胸', '原方案之后改了，不影响这条记录');
@@ -51,4 +51,8 @@ let many = []; for (let i = 1; i <= MAX_RECORDS + 5; i++) many = putRecord(many,
 console.assert(MAX_RECORDS === 50 && many.length === 50 && many[0].at === 6 && many[49].at === 55, '只留最近 50 条，最早的被挤掉: ' + many.length);
 console.assert(dropRecord(list, 1).map((x) => x.at).join() === '2' && dropRecord(list, 9).length === 2 && dropRecord(null, 1).length === 0, '删一条；没有这条就不动');
 
+const constraints = { minutes: 10, gear: false, noJump: true, exclude: ['deadlift'] };
+const preserved = makeRecord(AT, { ...plan, constraints, minutes: 10 }, MOVES, { any: true, results: ['ffn', 'nn'], seconds: 60, finished: false });
+constraints.exclude.push('push');
+console.assert(preserved.plan.constraints.exclude.join() === 'deadlift' && preserved.plan.constraints.noJump && preserved.plan.part === '腿' && preserved.plan.minutes === 10, '复练沿用原排课条件，不引用后续可变的排除表');
 console.done('record.test.js');

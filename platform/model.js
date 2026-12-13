@@ -5,7 +5,7 @@ export const canAsk = () => typeof LanguageModel !== 'undefined';
 // result 解析为 { call, text, err }；cancel() 丢弃结果并释放会话。
 export function pickCall(system, text, tools, timeoutMs = TIMEOUT_MS) {
   let session, timer, resolve;
-  let settled = false, call = null;
+  let settled = false, call = null, invalid = false;
   const result = new Promise((done) => { resolve = done; });
   const destroy = () => {
     const old = session;
@@ -30,12 +30,15 @@ export function pickCall(system, text, tools, timeoutMs = TIMEOUT_MS) {
         });
         if (settled) { destroy(); return; }
         session.addEventListener('toolcall', (event) => {
-          if (settled || call) return;
-          let args = event.arguments;
-          if (typeof args === 'string') { try { args = JSON.parse(args); } catch (_) { args = {}; } }
-          call = { name: event.functionName, args: args && typeof args === 'object' ? args : {} };
+          if (settled || call || invalid) return;
+          // 参数损坏时拒绝整句，不能把损坏的保存、换动作或重练请求解释为使用默认对象。
+          let args = event.arguments === undefined ? {} : event.arguments;
+          if (typeof args === 'string') { try { args = JSON.parse(args); } catch (_) { invalid = true; return; } }
+          if (!args || typeof args !== 'object' || Array.isArray(args)) { invalid = true; return; }
+          call = { name: event.functionName, args };
         });
-        finish('', await session.prompt(text));
+        const said = await session.prompt(text);
+        finish('', invalid ? '' : said);
       } catch (_) { finish('模型出错'); }
     })();
   }

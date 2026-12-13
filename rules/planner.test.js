@@ -40,10 +40,10 @@ console.assert(chest.blocks.length === 5 && chest.blocks.reduce((a, b) => a + b.
 // ---- 放宽到头还不够：有多少排多少，说出真实时长 ----
 const long = makePlan(cond(30, '胸', '入门'));
 console.assert(names(long) === '俯卧撑×5、上斜俯卧撑×5、跪姿俯卧撑×5、墙壁俯卧撑×5、小燕飞×5', '30 分钟入门的胸：胸入门徒手的 4 个 + 借来的小燕飞，全排满 5 组: ' + names(long));
-console.assert(planMinutes(long) === 19 && long.notes.join('；') === '加入了背的动作；动作不够，只排到 19 分钟', '只有这 5 个能排，如实说排到 19 分钟: ' + long.notes.join('；'));
+console.assert(planMinutes(long) === 19 && long.notes.join('；') === '加入了背的动作；动作不够，只排到 18 分 30 秒', '只有这 5 个能排，如实说排到 18 分 30 秒: ' + long.notes.join('；'));
 const max = makePlan(cond(60, '肩臂', '中等'));
 console.assert(max.blocks.length === 5 && max.blocks.every((b) => b.sets === 5) && planMinutes(max) === 21, '60 分钟中等肩臂、没器械：自己一类没有徒手的，借来 5 个全排满也只有 21 分钟: ' + planMinutes(max));
-console.assert(max.notes.join('；') === '加入了胸入门动作；加入了背入门动作；动作不够，只排到 21 分钟', '两步放宽都说明，再说排不满: ' + max.notes.join('；'));
+console.assert(max.notes.join('；') === '加入了胸入门动作；加入了背入门动作；动作不够，只排到 20 分 30 秒', '两步放宽都说明，再说排不满: ' + max.notes.join('；'));
 
 // ---- 拉伸：每个动作做一组就换，要几个动作按组数算 ----
 const cool = makePlan(cond(10, '拉伸', '放松'));
@@ -54,8 +54,8 @@ console.assert(names(cool).split('、').length === 15 && !cool.blocks.some((b) =
 console.assert(cool.blocks.filter((b) => b.slug === 'neck-side-stretch').map((b) => b.side + b.sets).join() === 'l1,r1', '拉伸里的单侧动作：左边一组、右边一组');
 console.assert(cool.blocks.slice(0, 4).map((b) => MOVES[b.slug].name + (b.side ? '·' + b.side : '')).join() === '颈部前侧拉伸,颈部侧向拉伸·l,颈部侧向拉伸·r,手臂横拉·l', '顺序：动作库的顺序，单侧的右边紧跟在左边后面: ' + names(cool).split('、').slice(0, 4).join());
 const thirty = makePlan(cond(30, '拉伸', '放松'));
-console.assert(thirty.blocks.length === 22 && thirty.notes.join() === '动作不够，只排到 15 分钟', '30 分钟拉伸放松：放松只有 15 个动作（7 个单侧的各两段 = 22 段），排满 15 分钟，不往别的场景借: ' + planMinutes(thirty));
-console.assert(makePlan(cond(10, '拉伸', '热身')).blocks.length === 5 && makePlan(cond(10, '拉伸', '热身')).notes.join() === '动作不够，只排到 3 分钟', '热身只有 4 个动作（5 段）：排不满（每段 30 秒），3 分钟');
+console.assert(thirty.blocks.length === 22 && thirty.notes.join() === '动作不够，只排到 14 分 30 秒', '30 分钟拉伸放松：放松只有 15 个动作（7 个单侧的各两段 = 22 段），排满 14 分 30 秒，不往别的场景借: ' + planMinutes(thirty));
+console.assert(makePlan(cond(10, '拉伸', '热身')).blocks.length === 5 && makePlan(cond(10, '拉伸', '热身')).notes.join() === '动作不够，只排到 2 分 20 秒', '热身只有 4 个动作（5 段）：末段不算休息，排到 2 分 20 秒');
 
 // ---- 单侧的力量动作：组数左右平分，总组数和时长不变 ----
 const legsAdv = makePlan(cond(20, '腿', '进阶', { gear: true }));

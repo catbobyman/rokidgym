@@ -3,7 +3,7 @@ require('../tests/tap.js');
 // 三件事：① 按条件筛动作（AI 排课和系统方案都靠它）：给部位、档位、有没有器械、要不要排除跳跃、不做的动作，返回符合条件的动作。
 //        ② 动作库页面：类别 → 这一类里的动作 → 动作详情，各显示什么。
 //        ③ 选动作（排课页进来）：名称 / 视图两种看法、按类别筛选、焦点在动作和顶部导航之间走、详情里加入或移出方案。
-const { findMoves, catalog, DETAIL, moveDetail, CATEGORY, createPickerState, pickerMoves, pickerNavigation, pickerKey, pickerPage, pickerView } = require('./library.js');
+const { findMoves, catalog, demoError, focusMove, DETAIL, moveDetail, CATEGORY, createPickerState, pickerMoves, pickerNavigation, pickerKey, pickerPage, pickerView } = require('./library.js');
 const { MOVES } = require('../data/moves.js');
 const { PARTS, LEVELS, SCENES } = require('../data/plans.js');
 
@@ -133,5 +133,13 @@ const gv = pickerView(g, list, draft, true);
 console.assert(gv.grid === true && gv.list === false && gv.tabs[1].on === true && gv.tabs[1].hot === true && gv.tabs[0].off === true, '视图看法：「视图」既是现在的看法、焦点又在它上面');
 console.assert(gv.c1.sel === false && gv.done.hot === false && pickerView(Object.assign(createPickerState(), { mode: 'grid' }), list, draft, true).c1.sel === true, '焦点回到动作上时第一张卡片选中');
 console.assert(pickerView(Object.assign(createPickerState(), { part: '腿' }), list, draft, true).count === '腿 3 个 · 已选 1 个' && pickerView(Object.assign(createPickerState(), { part: '腿' }), list, draft, true).c4.cls === 'card hidden', '筛了类别以后数量跟着变');
+
+console.assert(demoError('side-plank', true) === '' && demoError('plank', true) && demoError('unknown', false), '明确要求右侧示范时不能退化成普通示范');
+const focus = { ...createPickerState(), part: '胸', zone: 'nav' };
+const moves = catalog();
+console.assert(focusMove(focus, moves, 'side-plank') && focus.part === '腹' && focus.zone === 'moves' &&
+  pickerMoves(focus, moves)[focus.focus].slug === 'side-plank', '点名当前分类外的动作也能恢复对应焦点');
+const before = JSON.stringify(focus);
+console.assert(!focusMove(focus, moves, 'side-plank:r') && !focusMove(focus, moves, 'unknown') && JSON.stringify(focus) === before, '镜像和不存在的动作不能作为独立选项');
 
 console.done('library.test.js');
