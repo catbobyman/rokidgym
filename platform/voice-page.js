@@ -11,12 +11,14 @@ const showMode = () => {
   page.setData({ voiceModeOn: modeOn, voiceModeHint: modeHint });
 };
 const mode = createVoiceMode((text, done) => foreground && submitVoiceText(text, foreground.where, foreground.apply, done),
-  (on, hint) => { modeOn = on; modeHint = !on && hint.includes('重新开启') ? hint.replace('请重新开启语音', '请回首页重新开启语音') : hint; showMode(); });
+  (on, hint) => { modeOn = on; modeHint = hint; showMode(); });
+// 状态（说「健健」唤起 / 请说指令 / 处理中 / 收音失败的原因）显示在当前页面顶部的亮色状态条里
 
 // 页面切换只交接指令，不新开识别。App 退后台才关闭整个模式。
 export function showVoicePage(page, where, apply, listening) {
   if (foreground) hideVoicePage(foreground.page);
   else mode.cancelCommand();                       // 页面交接的间隙听到的唤起不带到下一页
+  if (!modeOn) modeHint = '';                       // 上一页留下的收音失败提示不带到这一页
   const entry = { page, where, apply, listening, cancel: null };
   foreground = entry;
   page.cancelVoice = () => {

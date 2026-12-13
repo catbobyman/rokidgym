@@ -1,4 +1,10 @@
 require('./tap.js');
+// Ink 0.20.1 的 clearTimeout 只收整数，传 undefined 会抛 TypeError（Node 里是空操作）。测试按真机的规矩来，没设防的清定时器在这里就会暴露
+const realClearTimeout = global.clearTimeout;
+global.clearTimeout = (id) => {
+  if (id === undefined) throw new TypeError("Error converting from js 'undefined' into type 'i32'");
+  return realClearTimeout(id);
+};
 // 对话这条路的接线测试：node tests/agent.test.js
 // 工具表和执行在 rules/tools.test.js、rules/commands.test.js 里测；这里测接得对不对：
 // 被叫醒 → 听一句 → 问模型 → 校验执行 → 效果落地（存记忆、放草稿、跳页、操作跟练会话、念那句话）。
@@ -83,6 +89,12 @@ async function assist(page, text, training = false) {
 
 async function testVoiceMode() {
   const Speech = global.SpeechRecognition;
+  try {                                                             // 设备没有语音识别：点了直接说原因，不假装开着
+    delete global.SpeechRecognition;
+    const bare = await open('index');
+    bare.tapVoiceMode();
+    console.assert(bare.data.voiceModeHint === '这台眼镜不支持语音收音' && !bare.data.voiceModeOn, '没有语音识别的设备：直接说出原因，不假装开着');
+  } finally { global.SpeechRecognition = Speech; }
   const microphones = [];
   global.SpeechRecognition = class {
     start() { microphones.push(this); }
@@ -93,7 +105,9 @@ async function testVoiceMode() {
     const press = (code) => page.onKeyUp({ code, preventDefault() {} });
     console.assert(page.data.hasVoiceMode && page.data.rows[0].sel, '只在首页首屏右上角显示麦克风，默认仍选中开始跟练');
     press('ArrowUp'); press('ArrowUp'); press('ArrowUp');
-    console.assert(page.data.voiceModeHot && page.data.rows.every((r) => !r.sel), '镜腿能滑到语音按钮，不提前进入方案');
+    console.assert(page.data.rows[0].sel && !page.data.voiceModeHot, '向前滑三步照旧绕回开始跟练，不在麦克风上多停一步');
+    press('ArrowDown');
+    console.assert(page.data.voiceModeHot && page.data.rows.every((r) => !r.sel), '开始跟练向后滑一步到语音按钮，不提前进入方案');
     press('Enter');
     const mic = microphones[0];
     console.assert(mic?.continuous === true && mic.interimResults === false, '用单击同步开始连续识别，只请求最终结果');
@@ -112,8 +126,8 @@ async function testVoiceMode() {
     console.assert(page.data.name === '系统方案' && page.data.voiceModeHint.includes('健健'), '第一句指令执行后重新等待健健');
     sayMode('切到背部');
     console.assert(page.data.context.startsWith('全身'), '一轮只听一句，不连着执行第二句');
-    sayMode('健健'); sayMode('切到背部');
-    console.assert(page.data.context.startsWith('背部') && microphones.length === 1, '第二轮复用同一个麦克风会话');
+    sayMode('渐渐'); sayMode('切到背部');
+    console.assert(page.data.context.startsWith('背部') && microphones.length === 1, '识别把健健写成同音字也能唤起，第二轮复用同一个麦克风会话');
     mic.onresult({ resultIndex: 0, results });
     console.assert(page.data.context.startsWith('背部'), '重复送达的累计结果不重新执行');
     const final = (transcript) => Object.assign([{ transcript }], { isFinal: true });
@@ -147,7 +161,7 @@ async function testVoiceMode() {
     console.assert(mic.aborted && !page.data.voiceModeOn && page.data.name === 'Rokidgym', '关闭后释放麦克风，不处理迟到的指令');
     page.tapVoiceMode();
     microphones.at(-1).onend();
-    console.assert(!page.data.voiceModeOn && page.data.voiceModeHint.includes('重新开启'), '宿主结束时提示重新开启，不偷偷重启');
+    console.assert(!page.data.voiceModeOn && page.data.voiceModeHint.includes('重开'), '宿主结束时提示重新开启，不偷偷重启');
     page.tapVoiceMode();
     const lastMic = microphones.at(-1);
     const lastResults = [final('健健')];

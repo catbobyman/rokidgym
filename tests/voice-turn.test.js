@@ -172,7 +172,7 @@ let timerID = 0;
 async function main() {
   await test();
   global.setTimeout = (fn, ms) => { timers.set(++timerID, { fn, ms }); return timerID; };
-  global.clearTimeout = (id) => timers.delete(id);
+  global.clearTimeout = (id) => { if (id === undefined) throw new TypeError("Error converting from js 'undefined' into type 'i32'"); timers.delete(id); };
   try {
     await recognitionFailures();
     await modelTimeout();

@@ -235,9 +235,9 @@ export default {
     <view class="gap" style="height: {{blockGap}}px"></view>
     <view class="gap" style="height: {{gapF}}px"></view>
 
-    <text class="foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}} · {{hint}}</text>
-    <text class="foot" ink:else>{{hint}}</text>
+    <text class="foot">{{hint}}</text>
     <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
+    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
   </view>
 </page>
 

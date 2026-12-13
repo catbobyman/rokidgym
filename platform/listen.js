@@ -3,6 +3,8 @@
 import { voiceInput, WAKE_HINT } from '../rules/voice-mode.js';
 
 const TIMEOUT_MS = 6000;
+// Ink 0.20.1 的 clearTimeout 只收整数，传 undefined 会抛 TypeError（Node 里是空操作）：没有在等的定时器就不清
+const clearTimer = (id) => { if (id !== undefined) clearTimeout(id); };
 export const canListen = () => typeof SpeechRecognition !== 'undefined';
 
 function failureKind(event) {
@@ -22,7 +24,7 @@ export function listenOnce(onText, onNothing) {
   const finish = (fn, value, release = true) => {
     if (settled) return;
     settled = true;
-    clearTimeout(timer);
+    clearTimer(timer);
     if (release && rec) {
       try { rec.abort(); } catch (_) { /* 宿主可能已经结束了收音 */ }
     }
@@ -52,8 +54,9 @@ export function listenOnce(onText, onNothing) {
 export function createVoiceMode(submit, show) {
   let current = null;
   const waiting = (s) => { s.phase = 'wake'; show(true, WAKE_HINT); };
+  const dropTimer = (s) => { clearTimer(s.timer); s.timer = undefined; };
   const clearCommand = (s) => {
-    clearTimeout(s.timer);
+    dropTimer(s);
     const cancel = s.cancel;
     s.cancel = null;
     s.turn = null;
@@ -67,13 +70,14 @@ export function createVoiceMode(submit, show) {
     try { s.rec?.abort(); } catch (_) { /* 宿主可能已结束 */ }
     show(false, message);
   };
-  const failure = (event) => failureKind(event) === 'permission' ? '麦克风权限未开启。' : '收音不可用，请重新开启语音。';
+  // 提示都显示在顶部的亮色状态条里，所以不超过十个字。
+  const failure = (event) => failureKind(event) === 'permission' ? '麦克风权限未开启。' : '收音失败，请回首页重开';
   return {
     isOn: () => current !== null,
     stop,
     start() {
       if (current) return;
-      if (!canListen()) { show(false, '当前设备不支持语音收音。'); return; }
+      if (!canListen()) { show(false, '这台眼镜不支持语音收音'); return; }
       const s = { phase: 'wake', seen: 0 };
       current = s;
       const fail = (event) => { if (current === s) stop(failure(event)); };
@@ -83,7 +87,7 @@ export function createVoiceMode(submit, show) {
         rec.continuous = true;
         rec.interimResults = false;
         rec.onerror = fail;
-        rec.onend = () => { if (current === s) stop('收音已结束，请重新开启语音。'); };
+        rec.onend = () => { if (current === s) stop('收音结束，请回首页重开'); };
         rec.onresult = ({ results, resultIndex }) => {
           if (current !== s || !results) return;
           for (let i = Math.max(s.seen, resultIndex || 0); i < results.length; i++) {
@@ -93,12 +97,12 @@ export function createVoiceMode(submit, show) {
             const text = String(result?.[0]?.transcript || '').trim();
             const input = voiceInput(s.phase, text);
             if (input === 'wake') {
-              clearTimeout(s.timer);
+              dropTimer(s);
               s.phase = 'command';
               show(true, '请说指令');
               s.timer = setTimeout(() => { if (current === s) waiting(s); }, TIMEOUT_MS);
             } else if (input === 'command') {
-              clearTimeout(s.timer);
+              dropTimer(s);
               s.phase = 'busy';
               s.seen = results.length;                 // 同批剩余语音不再作为新的一轮唤起
               show(true, '处理中…');

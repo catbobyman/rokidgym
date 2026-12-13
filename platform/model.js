@@ -15,7 +15,7 @@ export function pickCall(system, text, tools, timeoutMs = TIMEOUT_MS) {
   const finish = (err, said) => {
     if (settled) return;
     settled = true;
-    clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);        // Ink 0.20.1 的 clearTimeout 不收 undefined（没有模型时还没设过定时器）
     destroy();
     resolve({ call: err ? null : call, text: err || call || typeof said !== 'string' ? '' : said, err });
   };

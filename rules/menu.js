@@ -70,14 +70,13 @@ export function createMenu(levelOf, onPick) {
     move(d) {
       if (m.infoPage !== null) { infoStep(d); return; }
       const current = level(), n = current.rows.length, tabCount = (current.tabs || []).length;
+      // 语音按钮排在第一行前面（顶栏在列表上面，和分类标签一样）：第一行向后滑到它。向前滑的循环和没有按钮时一样
       if (m.zone === 'voice') {
-        if (n > 0 && (d < 0 || !tabCount)) {
-          m.sel = d < 0 ? n - 1 : 0;
-          m.zone = d < 0 && summary().hasMore ? 'more' : 'rows';
-        }
+        toRows();
+        m.sel = d > 0 ? 0 : n - 1;                  // 向前回第一行，向后绕到最后一行
         return;
       }
-      if (current.voiceMode && (n === 0 || (d > 0 && m.zone === 'rows' && m.sel === n - 1 && !summary().hasMore))) {
+      if (current.voiceMode && d < 0 && n > 0 && m.zone === 'rows' && m.sel === 0 && !summary().hasMore) {
         m.zone = 'voice';
         return;
       }
@@ -89,11 +88,7 @@ export function createMenu(levelOf, onPick) {
         return;
       }
       if (current.expandInfo && summary().hasMore) {
-        if (m.zone === 'more') {
-          if (current.voiceMode && d > 0) m.zone = 'voice';
-          else { toRows(); m.sel = d > 0 ? 0 : n - 1; }
-          return;
-        }
+        if (m.zone === 'more') { toRows(); m.sel = d > 0 ? 0 : n - 1; return; }
         if ((d > 0 && m.sel === n - 1) || (d < 0 && m.sel === 0)) { m.zone = 'more'; return; }
       }
       m.sel = moveSel(m.sel, d, n);
