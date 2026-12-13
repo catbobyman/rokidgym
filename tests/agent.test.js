@@ -160,8 +160,14 @@ async function testVoiceMode() {
     sayMode('健健'); sayMode('系统方案');
     console.assert(mic.aborted && !page.data.voiceModeOn && page.data.name === 'Rokidgym', '关闭后释放麦克风，不处理迟到的指令');
     page.tapVoiceMode();
-    microphones.at(-1).onend();
-    console.assert(!page.data.voiceModeOn && page.data.voiceModeHint.includes('重开'), '宿主结束时提示重新开启，不偷偷重启');
+    const ended = microphones.at(-1);
+    const beforeEnd = microphones.length;
+    ended.onend();                                                     // 宿主说完一句就断开：空会话 1
+    console.assert(page.data.voiceModeOn && microphones.length === beforeEnd + 1 && page.data.voiceModeHint.includes('健健') && !ended.aborted, '宿主每说完一句就结束会话，模式开着就接着听下一句');
+    microphones.at(-1).onend();                                        // 空会话 2
+    console.assert(page.data.voiceModeOn, '宿主断一次会话不算结束');
+    microphones.at(-1).onend();                                        // 空会话 3 才放弃
+    console.assert(!page.data.voiceModeOn && page.data.voiceModeHint === '收音结束，请回首页重开', '连续三个空会话才放弃并提示重开');
     page.tapVoiceMode();
     const lastMic = microphones.at(-1);
     const lastResults = [final('健健')];
@@ -195,9 +201,9 @@ async function testVoiceMode() {
       console.assert(nav.length === navCount && !lastMic.aborted && training.data.voiceModeOn && training.data.voiceModeHint.includes('健健'), '切页取消旧模型结果，但不关麦也不跳页面');
       const { default: application } = await import('../app.js');
       application.onHide();
-      console.assert(microphones.length === 3 && lastMic.aborted && !training.data.voiceModeOn, '整个应用退后台时释放麦克风');
+      console.assert(microphones.length === 5 && lastMic.aborted && !training.data.voiceModeOn, '整个应用退后台时释放麦克风');
       page.onShow();
-      console.assert(microphones.length === 3 && !page.data.voiceModeOn, '回首页不自动重开收音');
+      console.assert(microphones.length === 5 && !page.data.voiceModeOn, '回首页不自动重开收音');
     } finally { global.LanguageModel = Model; }
   } finally { global.SpeechRecognition = Speech; }
 }

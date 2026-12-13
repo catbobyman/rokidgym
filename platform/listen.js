@@ -50,7 +50,8 @@ export function listenOnce(onText, onNothing) {
   return () => finish();
 }
 
-// 一次交互只开一个持续会话；宿主结束后不自动重开。submit 返回这条指令的取消函数。
+// 宿主（Studio 模拟器就是这样）每说完一句就结束一次会话：模式还开着就接着开下一句，
+// 连续三次一句都没听到才放弃，免得宿主立刻结束时空转。submit 返回这条指令的取消函数。
 export function createVoiceMode(submit, show) {
   let current = null;
   const waiting = (s) => { s.phase = 'wake'; show(true, WAKE_HINT); };
@@ -72,57 +73,68 @@ export function createVoiceMode(submit, show) {
   };
   // 提示都显示在顶部的亮色状态条里，所以不超过十个字。
   const failure = (event) => failureKind(event) === 'permission' ? '麦克风权限未开启。' : '收音失败，请回首页重开';
+  const arm = (s) => {
+    const fail = (event) => { if (current === s) stop(failure(event)); };
+    s.seen = 0;
+    s.got = false;
+    try {
+      const rec = s.rec = new SpeechRecognition();
+      rec.lang = 'zh-CN';
+      rec.continuous = true;
+      rec.interimResults = false;
+      rec.onerror = fail;
+      rec.onend = () => {
+        if (current !== s || s.rec !== rec) return;      // 旧会话迟到的结束事件不管
+        s.blank = s.got ? 0 : (s.blank || 0) + 1;
+        if (s.blank >= 3) { stop('收音结束，请回首页重开'); return; }
+        arm(s);
+      };
+      rec.onresult = ({ results, resultIndex }) => {
+        if (current !== s || !results) return;
+        s.got = true;
+        for (let i = Math.max(s.seen, resultIndex || 0); i < results.length; i++) {
+          const result = results[i];
+          if (result?.isFinal === false) break;
+          s.seen = i + 1;
+          const text = String(result?.[0]?.transcript || '').trim();
+          const input = voiceInput(s.phase, text);
+          if (input === 'wake') {
+            dropTimer(s);
+            s.phase = 'command';
+            show(true, '请说指令');
+            s.timer = setTimeout(() => { if (current === s) waiting(s); }, TIMEOUT_MS);
+          } else if (input === 'command') {
+            dropTimer(s);
+            s.phase = 'busy';
+            s.seen = results.length;                 // 同批剩余语音不再作为新的一轮唤起
+            show(true, '处理中…');
+            const id = s.turn = {};
+            const done = () => {
+              if (current !== s || s.turn !== id) return;
+              s.turn = s.cancel = null;
+              waiting(s);
+            };
+            const cancel = submit(text, done);
+            if (!cancel) done();
+            else if (s.turn === id) s.cancel = cancel;
+            return;
+          }
+        }
+      };
+      const started = rec.start();
+      if (started && typeof started.then === 'function') Promise.resolve(started).catch(fail);
+    } catch (e) { fail(e); }
+  };
   return {
     isOn: () => current !== null,
     stop,
     start() {
       if (current) return;
       if (!canListen()) { show(false, '这台眼镜不支持语音收音'); return; }
-      const s = { phase: 'wake', seen: 0 };
+      const s = { phase: 'wake', seen: 0, blank: 0 };
       current = s;
-      const fail = (event) => { if (current === s) stop(failure(event)); };
-      try {
-        const rec = s.rec = new SpeechRecognition();
-        rec.lang = 'zh-CN';
-        rec.continuous = true;
-        rec.interimResults = false;
-        rec.onerror = fail;
-        rec.onend = () => { if (current === s) stop('收音结束，请回首页重开'); };
-        rec.onresult = ({ results, resultIndex }) => {
-          if (current !== s || !results) return;
-          for (let i = Math.max(s.seen, resultIndex || 0); i < results.length; i++) {
-            const result = results[i];
-            if (result?.isFinal === false) break;
-            s.seen = i + 1;
-            const text = String(result?.[0]?.transcript || '').trim();
-            const input = voiceInput(s.phase, text);
-            if (input === 'wake') {
-              dropTimer(s);
-              s.phase = 'command';
-              show(true, '请说指令');
-              s.timer = setTimeout(() => { if (current === s) waiting(s); }, TIMEOUT_MS);
-            } else if (input === 'command') {
-              dropTimer(s);
-              s.phase = 'busy';
-              s.seen = results.length;                 // 同批剩余语音不再作为新的一轮唤起
-              show(true, '处理中…');
-              const id = s.turn = {};
-              const done = () => {
-                if (current !== s || s.turn !== id) return;
-                s.turn = s.cancel = null;
-                waiting(s);
-              };
-              const cancel = submit(text, done);
-              if (!cancel) done();
-              else if (s.turn === id) s.cancel = cancel;
-              return;
-            }
-          }
-        };
-        waiting(s);
-        const started = rec.start();
-        if (started && typeof started.then === 'function') Promise.resolve(started).catch(fail);
-      } catch (e) { fail(e); }
+      waiting(s);
+      arm(s);
     },
     cancelCommand() {
       const s = current;
