@@ -11,8 +11,7 @@ import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
-import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
-import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
+import { letSystemHandle } from '../../rules/input.js';
 
 // 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
 // 不用先进入分类；名称是一屏 5 行的列表，视图是一屏 3 × 2 张的图墙；最下面是数量和 上一页 / 下一页 / 完成。
@@ -30,7 +29,6 @@ export default {
     cue: '', spriteCls: 'sprite hidden', spriteStyle: '' },
 
   onLoad(query = {}) {
-    diagLoad();
     this.list = catalog(MOVES);                                      // 数据是动作库 data/moves.js，只放已经有动画的（hasSprite）
     this.picking = query.pick === '1';                               // 从排课页「选动作」进来：手里有草稿
     this.draft = this.picking ? currentDraft() : null;
@@ -38,7 +36,7 @@ export default {
     this.demo = undefined;                                           // 详情里看的是哪个动作（列表里的标识）
     this.right = false;                                              // 详情里看的是不是另一边的示范
   },
-  onShow() { showDiag(this);
+  onShow() {
     showVoicePage(this, () => ({ page: 'library', recordOnly: this.picking }), (e) => {
       if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: '/pages/plan/index' }); return; }
       if (e.type !== 'screen') return false;
@@ -116,9 +114,7 @@ export default {
   tapPickerNext() { this.cancelVoice?.(); pickerPage(this.p, this.count(), 1); this.draw(); },
   tapDone() { this.cancelVoice?.(); wx.navigateBack(); },
 
-  onKeyDown(event) { keyDown(event); diagKey(this, 'down', event); },
-  onKeyUp(event) { diagKey(this, 'up', event);
-    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
+  onKeyUp(event) {
     const code = event.code;
     if (this.inDetail()) {
       const act = menuAction(code, ['detail']);                       // 详情只有一层：双击 = 回列表（path 给一项，menuAction 才把双击当成返回）
@@ -146,8 +142,7 @@ export default {
     <view class="{{pickerCls}}">
       <view class="ptop">
         <text class="ptitle">{{title}}</text>
-        <text class="diag">{{diag}}</text>
-        <view class="chips tabs">
+          <view class="chips tabs">
       <view class="chipbox" ink:for="{{tabs}}" ink:key="i" data-i="{{item.i}}" bindtap="tapChip">
         <view class="ring" style="border-color: {{item.ring}}">
           <text class="chip" style="color: {{item.color}}; background-color: {{item.bg}}; border: 1px solid {{item.edge}}; font-weight: {{item.fw}}; opacity: {{item.opacity}}">{{item.text}}</text>
@@ -304,7 +299,6 @@ export default {
 .bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
 /* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
 .tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
-.diag { flex: 1; margin-left: 8px; font-size: 12px; line-height: 23px; color: #40FF5E; white-space: nowrap; }
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */

@@ -12,8 +12,7 @@ import { createAiMenu } from '../../rules/ai-plan.js';
 import { defaults, likesOf, notePick } from '../../rules/memory.js';
 import { manualDraft, persist } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
-import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
-import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
+import { letSystemHandle } from '../../rules/input.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
@@ -31,7 +30,7 @@ const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
 export default {
   data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
 
-  onLoad() { diagLoad();
+  onLoad() {
     const mem = loadMemory(), records = loadRecords();
     this.kept = false;                                               // 这一套结果已经加入过自拟方案
     this.menu = createAiMenu({
@@ -41,7 +40,7 @@ export default {
       kept: () => this.kept,
     });
   },
-  onShow() { showDiag(this);
+  onShow() {
     showVoicePage(this, () => ({ page: 'ai-plan' }), (e) => {
       if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
       if (e.type !== 'screen') return false;
@@ -90,9 +89,7 @@ export default {
   tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
   tapMore() { this.cancelVoice?.(); this.menu.more(); this.refresh(); },
 
-  onKeyDown(event) { keyDown(event); diagKey(this, 'down', event); },
-  onKeyUp(event) { diagKey(this, 'up', event);
-    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
+  onKeyUp(event) {
     const menu = this.menu;
     const act = menuAction(event.code, menu.path());
     if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击（交给系统返回首页），别的拦掉
@@ -110,7 +107,6 @@ export default {
   <view class="root">
     <view class="bar">
       <text class="tag">{{tag}}</text>
-      <text class="diag">{{diag}}</text>
       <view class="acts">
         <text class="pos">{{pos}}</text>
         <text class="tap" ink:if="{{prev}}" bindtap="tapPrev">‹</text>
@@ -187,7 +183,6 @@ export default {
 .bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
 /* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
 .tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
-.diag { flex: 1; margin-left: 8px; font-size: 12px; line-height: 23px; color: #40FF5E; white-space: nowrap; }
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */

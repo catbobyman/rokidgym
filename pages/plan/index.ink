@@ -10,8 +10,7 @@ import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
-import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
-import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
+import { letSystemHandle } from '../../rules/input.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { library: '/pages/library/index?pick=1' };
@@ -25,14 +24,14 @@ export default {
   data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '',
     editing: false, valueText: '' },
 
-  onLoad() { diagLoad();
+  onLoad() {
     this.draft = currentDraft() || manualDraft(null, loadPlans());   // 首页「编辑方案」带着的那套；「自己排」进来的是一份空草稿，名字跳过已经用过的
     setCurrentDraft(this.draft);                                     // 去动作库选动作时改的就是它
     this.editing = null;                                             // 正在调的那个数：{ index 第几段, field 哪一项, value 暂存的新值 }
     this.menu = createDraftMenu(() => draftLevel(this.menu.path(), this.draft, this.saved, this.editing));
   },
   // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
-  onShow() { showDiag(this);
+  onShow() {
     showVoicePage(this, () => ({ page: 'plan' }), (e) => {
       if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
       if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
@@ -118,9 +117,7 @@ export default {
   tapCancel() { this.cancelVoice?.(); if (this.editing) this.back(); },
   tapConfirm() { this.cancelVoice?.(); if (this.editing) { this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value; this.confirm(); } },
 
-  onKeyDown(event) { keyDown(event); diagKey(this, 'down', event); },
-  onKeyUp(event) { diagKey(this, 'up', event);
-    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
+  onKeyUp(event) {
     const act = draftKey(event.code, this.menu.path(), !!this.editing);
     if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击（第一层的双击交给系统），别的拦掉
     event.preventDefault();
@@ -138,7 +135,6 @@ export default {
   <view class="root">
     <view class="bar">
       <text class="tag">{{tag}}</text>
-      <text class="diag">{{diag}}</text>
       <view class="acts">
         <text class="pos">{{pos}}</text>
         <text class="tap" ink:if="{{prev}}" bindtap="tapPrev">‹</text>
@@ -205,7 +201,6 @@ export default {
 .bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
 /* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
 .tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
-.diag { flex: 1; margin-left: 8px; font-size: 12px; line-height: 23px; color: #40FF5E; white-space: nowrap; }
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */

@@ -16,8 +16,7 @@ import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent } from '../../platform/voice-page.js';
-import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
-import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
+import { letSystemHandle } from '../../rules/input.js';
 
 const READY_SEC = 3;                               // 开练前先数这么多秒（屏幕正中只有数字）
 // 行上的 go 写的是页面名，地址只在这里写
@@ -40,7 +39,7 @@ export default {
     spriteCls: 'sprite hidden', spriteStyle: '', bigText: '', timeText: '',
     tag: '', nameSize: 23, nameH: 27, hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, blockGap: 10, prev: false, next: false },
 
-  onLoad() { diagLoad();
+  onLoad() {
     this.hidden = false;
     this.listening = false;
     this.trainingSpeech = createTrainingSpeech();
@@ -83,7 +82,7 @@ export default {
   // 切走：只停语音。定时器照跑——文档说页面不可见时 setData 无效，跑了也没副作用；会话按真实时间补算，回来倒计时会追上
   onHide() { this.hidden = true; hideVoicePage(this); this.trainingSpeech.stop(); },
   // 回来：恢复语音
-  onShow() { showDiag(this);
+  onShow() {
     showVoicePage(this, () => ({ page: 'train', session: this.session.state, plan: this.plan,
       hasNextExercise: this.session.hasNextExercise(), canSwitchSide: this.session.canSwitchSide() }), (e) => {
       if (e.type === 'session' && e.action === 'exit-agent') {
@@ -175,9 +174,7 @@ export default {
     else this.exit();
   },
 
-  onKeyDown(event) { keyDown(event); diagKey(this, 'down', event); },
-  onKeyUp(event) { diagKey(this, 'up', event);
-    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
+  onKeyUp(event) {
     const a = trainKey(this.session.state, event.code, this.doneSel);
     if (!a) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击，别的拦掉
     event.preventDefault();
@@ -193,7 +190,6 @@ export default {
   <view class="{{padCls}}">
     <view class="{{barCls}}">
       <text class="tag">{{barTag}}</text>
-      <text class="diag">{{diag}}</text>
       <text class="tag">{{barRight}}</text>
     </view>
 
@@ -303,7 +299,6 @@ export default {
 .bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
 /* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
 .tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
-.diag { flex: 1; margin-left: 8px; font-size: 12px; line-height: 23px; color: #40FF5E; white-space: nowrap; }
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */
