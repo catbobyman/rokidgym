@@ -180,9 +180,8 @@ async function testVoiceMode() {
     console.assert(page.data.voiceModeHint === wakeHint, '旧会话迟到的结果不处理，新会话的进度不被改');
     microphones.at(-1).onend();                                        // 空会话 2
     console.assert(page.data.voiceModeOn, '宿主断一次会话不算结束');
-    microphones.at(-1).onend();                                        // 空会话 3 才放弃
-    console.assert(!page.data.voiceModeOn && page.data.voiceModeHint === '收音结束，请回首页重开', '连续三个空会话才放弃并提示重开');
-    page.tapVoiceMode();
+    microphones.at(-1).onend();                                        // 空会话 3
+    console.assert(page.data.voiceModeOn && page.data.voiceModeHint.includes('健健'), '一直静音也接着开麦，不用重开');
     const lastMic = microphones.at(-1);
     const lastResults = [final('健健')];
     const setTimer = global.setTimeout;

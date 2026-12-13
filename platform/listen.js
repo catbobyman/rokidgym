@@ -4,7 +4,6 @@ import { voiceInput, WAKE_HINT } from '../rules/voice-mode.js';
 
 const TIMEOUT_MS = 6000;
 const COMMAND_WINDOW_MS = 5 * 60 * 1000;                       // 说过「健健」以后，这些话都直接当指令；每说一句重新计时
-const EMPTY_LIMIT = 3;                                         // 连续这么多句一句都没听到，就当宿主真的不收音了
 // Ink 0.20.1 的 clearTimeout 只收整数，传 undefined 会抛 TypeError（Node 里是空操作）：没有在等的定时器就不清
 const clearTimer = (id) => { if (id !== undefined) clearTimeout(id); };
 export const canListen = () => typeof SpeechRecognition !== 'undefined';
@@ -53,7 +52,7 @@ export function listenOnce(onText, onNothing) {
 }
 
 // 宿主（Studio 模拟器就是这样）每说完一句就结束一次会话：模式还开着就接着开下一句，
-// 连续三次一句都没听到才放弃，免得宿主立刻结束时空转。submit 返回这条指令的取消函数。
+// 宿主每结束一次会话就接着开；静音也保持模式。submit 返回这条指令的取消函数。
 // holdWindow() 决定说完一句以后还留不留着指令状态：菜单页留 5 分钟；会自己播报的跟练页不留，免得口令被收音。
 const clip = (text, n = 12) => { const t = String(text || '').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
 export function createVoiceMode(submit, show, holdWindow = () => true) {
@@ -97,7 +96,6 @@ export function createVoiceMode(submit, show, holdWindow = () => true) {
   const arm = (s) => {
     const fail = (event) => { if (current === s) stop(failure(event)); };
     s.seen = 0;
-    s.got = false;
     try {
       const rec = s.rec = new SpeechRecognition();
       rec.lang = 'zh-CN';
@@ -106,13 +104,10 @@ export function createVoiceMode(submit, show, holdWindow = () => true) {
       rec.onerror = fail;
       rec.onend = () => {
         if (current !== s || s.rec !== rec) return;      // 旧会话迟到的结束事件不管
-        s.blank = s.got ? 0 : s.blank + 1;
-        if (s.blank >= EMPTY_LIMIT) { stop('收音结束，请回首页重开'); return; }
-        arm(s);
+        arm(s);                                                       // 宿主结束一次会话就接着开；静音也别把整个模式关掉，不然用户又得重开
       };
       rec.onresult = ({ results, resultIndex }) => {
         if (current !== s || s.rec !== rec || !results) return;      // 被换掉的旧会话迟到的结果不管
-        s.got = true;
         for (let i = Math.max(s.seen, resultIndex || 0); i < results.length; i++) {
           const result = results[i];
           if (result?.isFinal === false) break;
@@ -149,7 +144,7 @@ export function createVoiceMode(submit, show, holdWindow = () => true) {
     start() {
       if (current) return;
       if (!canListen()) { show(false, '这台眼镜不支持语音收音'); return; }
-      const s = { phase: 'wake', seen: 0, blank: 0 };
+      const s = { phase: 'wake', seen: 0 };
       current = s;
       waiting(s);
       arm(s);
