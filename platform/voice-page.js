@@ -53,7 +53,7 @@ export function wakeOn(page, event) {
   const entry = foreground;
   const cancel = hear(event, entry.where, entry.apply, (active) => {
     if (entry.listening) entry.listening(active);
-    page.setData({ voiceListening: active });
+    page.setData({ voiceListening: active, voiceModeHint: active ? '正在听…' : '' });   // 底部提示行是普通排版，眼镜上看得见
   });
   if (cancel) entry.cancel = cancel;
 }

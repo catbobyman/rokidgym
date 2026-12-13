@@ -166,9 +166,8 @@ export default {
     <view class="gap" style="height: {{blockGap}}px"></view>
     <view class="gap" style="height: {{gapF}}px"></view>
 
-    <text class="foot">{{hint}}</text>
-    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
-    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
+    <text class="foot voice-foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
+    <text class="foot" ink:else>{{hint}}</text>
   </view>
 </page>
 
@@ -213,5 +212,5 @@ export default {
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
 .foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
-.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
+.voice-foot { color: #40FF5E; font-weight: bold; }
 </style>

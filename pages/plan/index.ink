@@ -184,9 +184,8 @@ export default {
     <view class="gap" style="height: {{blockGap}}px"></view>
     <view class="gap" style="height: {{gapF}}px"></view>
 
-    <text class="foot">{{hint}}</text>
-    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
-    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
+    <text class="foot voice-foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
+    <text class="foot" ink:else>{{hint}}</text>
   </view>
 </page>
 
@@ -229,10 +228,10 @@ export default {
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
 .foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+.voice-foot { color: #40FF5E; font-weight: bold; }
 /* 手机调数值的那一排：同样的浅底框，和跟练页的按钮一个做法 */
 .controls { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; height: 32px; flex-shrink: 0; }
 .ctl { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 80px; height: 32px; background-color: #0D2110; border: 1px solid #244B2A; border-radius: 4px; }
 .ctl.mid { width: 90px; }
 .ctl-tx { display: block; font-size: 13px; line-height: 15px; font-weight: bold; color: #40FF5E; text-align: center; }
-.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
 </style>

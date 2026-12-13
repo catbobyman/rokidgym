@@ -32,7 +32,7 @@ const PAGES = { history: '/pages/history/index' };
 // 语音是主角：会话给什么口令就念什么。屏幕负责被扫一眼。
 // 训练记录：一组一结束就存一次（同一次跟练覆盖同一条），退出和练完时再存最后一次。一组都没结束过就不留记录。
 export default {
-  data: { voiceListening: false, voiceMessage: '', padCls: 'root ready', barCls: 'bar hidden', barTag: '', barRight: '',
+  data: { voiceListening: false, padCls: 'root ready', barCls: 'bar hidden', barTag: '', barRight: '',
     readyCls: 'ready', runCls: 'run hidden', doneCls: 'done hidden',
     timerText: '', name: '', context: '', cueLabel: '', cueText: '', showNext: false, nextText: '', segments: [],
     toggleText: '暂停', iconBack: '', iconToggle: '', iconSkip: '', showRest: false, showWork: false, hint: '',
@@ -133,8 +133,8 @@ export default {
   back() { this.say(this.session.back()); },                                                          // 向后滑：回到上一组重做，休息里是重做刚做完的那组
   exit() { this.hidden = true; this.trainingSpeech.stop(); this.keep(true); wx.navigateBack({ fail: () => {
     this.hidden = false;
-    if (typeof wx.redirectTo === 'function') wx.redirectTo({ url: '/pages/index/index', fail: () => this.setData({ voiceMessage: '请双击镜腿退出' }) });
-    else this.setData({ voiceMessage: '请双击镜腿退出' });
+    if (typeof wx.redirectTo === 'function') wx.redirectTo({ url: '/pages/index/index', fail: () => this.setData({ voiceModeHint: '请双击镜腿退出' }) });
+    else this.setData({ voiceModeHint: '请双击镜腿退出' });
   } }); },                                                     // 双击，或练完后的「完成」。走之前把训练记录存最后一次
 
   act(code) {
@@ -238,7 +238,8 @@ export default {
         <view class="key" style="width: 143px" bindtap="tapSkip"><view class="kpad"></view><text class="kic">{{iconSkip}}</text><view class="ksp"></view><text class="ktx">跳过本组</text></view>
       </view>
       <view class="gap" style="height: 14px"></view>
-      <text class="foot-r">{{hint}}</text>
+      <text class="foot-r voice-foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
+      <text class="foot-r" ink:else>{{hint}}</text>
     </view>
 
     <view class="{{doneCls}}">
@@ -280,11 +281,9 @@ export default {
     <view class="gap" style="height: {{blockGap}}px"></view>
     <view class="gap" style="height: {{gapF}}px"></view>
 
-    <text class="foot">{{hint}}</text>
+    <text class="foot voice-foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
+    <text class="foot" ink:else>{{hint}}</text>
     </view>
-    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
-    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
-    <text class="voice-status" ink:if="{{voiceMessage}}">{{voiceMessage}}</text>
   </view>
 </page>
 <style>
@@ -423,5 +422,5 @@ export default {
 .sprite-m-2480 { animation: play-m-2480 2480ms steps(32) infinite; }
 @keyframes play-m-2480 { from { background-position: 0 0; } to { background-position: -6080px 0; } }
 /* SPRITE-CSS-END */
-.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
+.voice-foot { color: #40FF5E; font-weight: bold; }
 </style>

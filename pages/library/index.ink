@@ -281,10 +281,9 @@ export default {
     <view class="gap" style="height: {{blockGap}}px"></view>
     <view class="gap" style="height: {{gapF}}px"></view>
 
-    <text class="foot">{{hint}}</text>
+    <text class="foot voice-foot" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
+    <text class="foot" ink:else>{{hint}}</text>
     </view>
-    <text class="voice-status" ink:if="{{voiceListening}}">正在听…</text>
-    <text class="voice-status" ink:if="{{voiceModeHint}}">{{voiceModeHint}}</text>
   </view>
 </page>
 <style>
@@ -327,6 +326,7 @@ export default {
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
 .foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+.voice-foot { color: #40FF5E; font-weight: bold; }
 /* 动作库页自己的部分：双视图（名称 / 视图）和动作详情。写在列表样式后面，隐藏规则更要靠后 */
 .root.tight { padding: 10px 19px; }                                 /* 这一页上下留白 10（原型里这两屏的数） */
 .picker, .detail { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
@@ -411,5 +411,4 @@ export default {
 .sprite-s-2480 { animation: play-s-2480 2480ms steps(32) infinite; }
 @keyframes play-s-2480 { from { background-position: 0 0; } to { background-position: -3520px 0; } }
 /* SPRITE-CSS-END */
-.voice-status { display: block; position: absolute; top: 12px; left: 160px; width: 160px; line-height: 24px; font-size: 14px; font-weight: bold; text-align: center; color: #40FF5E; background-color: #0D2110; }
 </style>
