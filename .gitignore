@@ -11,3 +11,6 @@ node_modules/
 # redistributing the raw files is not clearly allowed. Render them to sprite sheets instead.
 *.fbx
 *.mixamo
+
+# 导入 Rokid 网页版用的源码副本（本地导入用，不进版本库、不参与打包）
+/Rokidgym-firstfix/
