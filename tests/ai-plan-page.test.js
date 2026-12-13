@@ -43,7 +43,7 @@ global.getApp = () => app;
 console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE492\uE0B6\uE326', '条件层四行加排课：时钟 / 列表 / 计时 / 杠铃 / 麦克风（照原型）');
   quick.onKeyUp(key('Enter'));
   console.assert(quick.data.tag === 'AI 排课 / 结果' && quick.data.name === '全身15分钟' && quick.data.context === '4 个动作 · 20 组 · 14:45 · 徒手' && names(quick) === '开始跟练,加入自拟方案,先不练' && quick.data.rows[0].sel === true && quick.data.rows[0].main === true && quick.data.pos === '1 / 3', '单击「排课」：冷启动那套，主操作「开始跟练」在最上面、一进去就选中它: ' + names(quick));
-  console.assert(quick.data.showHint === true && quick.data.hint === '前后滑选中 · 单击确认' && quick.data.next === false && quick.data.prev === false && quick.data.info.map((r) => r.text).join() === '臀桥,…还有 3 段' && quick.data.hasInfo === true, '结果层：只有三行，不用翻页；动作在详情块里（放不下 4 个，先给一行）；提示照原型每次都显示');
+  console.assert(quick.data.showHint === true && quick.data.hint.includes('改总时间') && quick.data.next === false && quick.data.prev === false && quick.data.info.map((r) => r.text).join() === '臀桥,…还有 3 段' && quick.data.hasInfo === true, '结果层：只有三行，不用翻页；动作在详情块里（放不下 4 个，先给一行）；提示照原型每次都显示');
   quick.onKeyUp(key('Enter'));
   console.assert(global.wx.navigated.join() === '/pages/train/index' && app.globalData.plan.id === 'ai-全身-入门-15', '单击「开始跟练」去跟练页');
 

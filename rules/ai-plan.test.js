@@ -46,14 +46,14 @@ console.assert(res.rows[0].main === true && res.rows[0].go === 'train' && res.ro
 console.assert(res.rows[1].name === '加入自拟方案' && res.rows[1].go === 'keep' && res.rows[1].plan === res.plan && res.rows[2].name === '先不练' && res.rows[2].go === 'back', '下面是 加入自拟方案（带着这套方案）、先不练');
 console.assert(res.info.map((r) => r.name).join() === '臀桥,俯卧撑,小燕飞,平板支撑' && res.info[0].value === '5组 · 30秒 / 休 15秒' && res.rows.length === 3, '再往下每个动作是详情块（只给人看、不能选中；一屏放几行由 screenView 算）');
 console.assert(res.rows.map((r) => r.icon).join() === 'play,folders,x', '结果层三行的图标照原型：播放 / 文件夹 / 叉');
-console.assert(res.note === '' && res.hint === undefined && res.result === true && top.result === undefined && mins.result === undefined, '结果层带着 result 标志，条件层和值层没有；提示用原型里默认的那句');
+console.assert(res.note === '' && res.hint.includes('组数') && res.result === true && top.result === undefined && mins.result === undefined, '结果层带着 result 标志，条件层和值层没有；提示可调内容');
 console.assert(aiLevel(['make'], DEFAULT_COND, undefined, undefined, true).rows.map((r) => r.icon).join() === 'play,check,x' && top.rows.map((r) => r.icon).join() === 'clock,list-bullets,timer,barbell,microphone' && mins.rows.every((r) => r.icon === 'clock'), '加入过以后那一行的图标换成勾；条件层四行是 时钟 / 列表 / 计时 / 杠铃，排课是麦克风；值层每一行用它那一项的图标');
 console.assert(aiLevel(['make'], DEFAULT_COND, undefined, undefined, true).rows[1].name === '已加入自拟方案', '加入过以后那一行改写成「已加入自拟方案」');
 const vr = screenView(res, 0, false);
 console.assert(vr.pos === '1 / 3' && vr.rows.length === 3 && vr.rows[0].main === true && vr.rows[0].sel === true && vr.next === false && vr.prev === false, '结果层只有三行是选项：开始跟练、加入自拟方案、先不练');
 console.assert(vr.info.map((r) => r.text).join() === '臀桥,…还有 3 段' && vr.info[0].meta === '5组 · 30秒 / 休 15秒' && vr.rows[0].hasBand === true && vr.rows[0].bandColor === '#40FF5E', '每个动作在详情块里；三行操作下面只放得下两行详情，先给一行，其余并成「…还有 N 段」');
 const chest = aiLevel(['make'], cond({ minutes: 20, part: '胸', level: '中等' }));
-console.assert(chest.title === '胸20分钟' && chest.rows.length === 3 && chest.info.length === 5 && chest.note === '加入了胸入门动作；加入了背入门动作' && chest.hint === undefined && chest.info[0].name === '俯卧撑' && chest.info[0].value === '5组 · 30秒 / 休 20秒', '放宽了什么记在 note 里（原型里结果层没有显示这行说明的地方，先不显示）: ' + chest.note);
+console.assert(chest.title === '胸20分钟' && chest.rows.length === 3 && chest.info.length === 5 && chest.note === '加入了胸入门动作；加入了背入门动作' && chest.hint.includes('休息') && chest.info[0].name === '俯卧撑' && chest.info[0].value === '5组 · 30秒 / 休 20秒', '放宽了什么记在 note 里（原型里结果层没有显示这行说明的地方，先不显示）: ' + chest.note);
 const none = aiLevel(['make'], DEFAULT_COND, {});                 // 假的空动作库
 console.assert(none.title === '没有符合条件的动作' && none.context === '没有符合条件的动作' && names(none) === '返回改条件' && none.rows[0].go === 'back' && !none.plan && none.result === true, '一个动作都排不出来时如实说，只有返回改条件，没有开始跟练');
 const noGearAdv = aiLevel(['make'], cond({ minutes: 20, part: '胸', level: '进阶' }));

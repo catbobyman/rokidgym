@@ -44,7 +44,7 @@ export function aiLevel(path, cond, moves, likes, kept, memory) {
     context: `${planSummary(plan)} · ${plan.needsGear ? '要器械' : '徒手'}`,
     result: true,
     note,
-    hint: plan.shortage,
+    hint: plan.shortage || '可说改总时间、组数、每组时长或休息 · 双击改条件',
     plan,
     info: planRows(plan),                                               // 普通动作行只读，放不下时可展开明细
     expandInfo: true,

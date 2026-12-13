@@ -13,6 +13,41 @@ const nextTick = () => new Promise(resolve => setImmediate(resolve));
 async function check() {
   const pages = {};
   for (const key of ['index','train','plan','ai-plan','library','history']) pages[key] = await loadPage(key);
+  // 首轮给出能直接开练的预览。识别文本本身不能决定操作，以宿主返回的模型调用为准。
+  for (const mode of ['button','touch','delegate','begin','edit']) {
+    const h = host(pages);
+    try {
+      h.setup('home');
+      const key = code => h.page().onKeyUp({code,preventDefault(){}});
+      if (mode === 'begin') {
+        await h.ask('直接开始',modelPlan({intent:'begin'}));
+      } else {
+        await h.ask('想练练',modelPlan({intent:'preview'}));
+        assert.equal(h.read().page,'plan');
+        assert.match(h.spoken.at(-1),/今天想练多久.*15分钟/);
+        assert.match(h.page().data.rows[0].text,/默认开练/);
+        assert.match(h.page().data.hint,/总时间.*组数.*时长.*休息/);
+        if (mode === 'edit') {
+          await h.ask('十分钟，练腿，不跳',modelPlan({minutes:10,part:'腿',noJump:true}));
+          assert.doesNotMatch(h.spoken.at(-1),/多久/);
+          h.tap(2); h.tap(1); h.page().tapMore(); h.page().tapConfirm();
+          key('Backspace');
+          assert.equal(h.page().draft.blocks[0].workSec,35);
+          key('ArrowDown'); key('Enter'); key('ArrowUp'); key('Enter');
+          assert.equal(h.page().draft.constraints.minutes,11);
+          assert.equal(h.page().draft.blocks[0].workSec,35);
+          assert.ok(h.page().draft.constraints.noJump);
+          await h.ask('开始',{name:'plan_start',args:{}});
+        } else if (mode === 'button') key('Enter');
+        else if (mode === 'touch') h.tap(0);
+        else await h.ask('你安排',modelPlan({intent:'delegate'}));
+      }
+      assert.equal(h.read().page,'train');
+      assert.equal(h.read().phase,'ready');
+      assert.equal(h.read().part,mode==='edit'?'腿':'全身');
+      assert.equal(h.prompts.length,mode==='edit'?3:mode==='delegate'?2:1);
+    } finally { h.close(); }
+  }
   const items = await evaluate(samples, pages);
   assert.equal(items.filter(x=>x.injected).length,13);
   // 旧归档把整段跳过误判为跳组，把做不动误判为鼓励。原样保留偏差，
@@ -46,7 +81,7 @@ async function check() {
     assert.equal(lines.length,0,'普通构建不打印对话');
     getApp().globalData.studioTextInput = true;
     const old = edit.page().draft;
-    edit.tap(0); edit.tap(0);
+    edit.tap(edit.page().menu.level().rows.findIndex(r=>r.id==='move-0')); edit.tap(0);
     assert.equal(edit.page().data.editing,true);
     await edit.ask('帮我重新排课',modelPlan({again:true}));
     assert.equal(edit.page().data.editing,false);

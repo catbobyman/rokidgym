@@ -16,6 +16,11 @@ const tool = (name, when, description, properties = {}, required = []) => ({
 const index = integer('从 1 开始的序号，用户没说不要填。');
 export const NAV_TARGETS = ['home','back','exit','start','plans','personal','presets','library','history','ai-plan','plan','train','select','profile','info'];
 
+const pace = {
+  sets: integer('每动作总组数 1 到 10。'),
+  workSec: integer('每组训练秒数 10 到 120。'),
+  restSec: integer('每组后休息秒数 0 到 90，最后一组不休息。'),
+};
 export const TOOLS = [
   tool('records_query', always, '查过去的训练数据。上次练了什么、今天几次、本周多久。当前计时和进度用 progress。', {
     scope: string('last 最近一次，today 今天，week 本周。', ['last','today','week']),
@@ -26,9 +31,18 @@ export const TOOLS = [
     incomplete: bool('问没完成哪些动作时填 true。'),
   }),
   tool('record_repeat', c => home(c) || c.page === 'history', '照这条记录再练一次，直接按原方案重练。未指定记录时用选中记录或最近一次。', { index }),
-  tool('plan_make', c => !c.recordOnly, '按条件排课或调整整套难度、部位、时长，没说的条件沿用。跟练中先给候选，等用户确认才换课。只改一个动作、组数、休息用编辑或训练调整工具。', {
+  tool('plan_make', c => !c.recordOnly, '想练练、给我安排、补充分钟数、调整总时长或条件均调用。没有条件也调用，软件会问时长。只填本句新条件。跟练中先给候选，等用户确认才换课。只改一个动作、组数、休息用编辑或训练调整工具。', {
+    intent: string('preview 普通训练意愿和条件，例如想练练、我想练全身。delegate 明确表示随便或交给教练决定。begin 明确命令马上开始。', ['preview','delegate','begin']),
+    goal: string('有氧减脂优先心肺，力量优先抗阻。', ['有氧','力量']),
+    prefer: string('优先安排的一个动作全名。'),
+    equipment: string('只可用某一种器械，仍可徒手。', ['哑铃','杠铃','健身房器械']),
+    brief: bool('少提示、省去组中要领填 true，恢复提示填 false。'),
+    warmup: bool('主训练前加热身，取消填 false。'),
+    cooldown: bool('主训练后加放松，取消填 false。'),
+    rounds: integer('循环轮数 1 到 5，逐个动作做完再换填 1。'),
+    ...pace,
     again: bool('用户明确要求重新排课、换一套时为 true。'),
-    minutes: integer('总分钟数 5 到 60，半小时 30，一刻钟 15。'),
+    minutes: integer('仅用户提供总分钟数才填，半小时 30，一刻钟 15，没说不填。'),
     part: string('核心、肚子算腹，臀算腿，胳膊算肩臂，有氧算全身，热身放松算拉伸。', PARTS),
     level: string('新手、刚入坑填入门。拉伸用热身、放松、久坐。', LEVELS.concat(SCENES)),
     change: string('相对原来降一档 easier 或加一档 harder。', ['easier','harder']),
@@ -37,9 +51,10 @@ export const TOOLS = [
     exclude: string('这次不想做的单个动作名，没说不填。'),
     noLunge: bool('不做弓步、箭步蹲为 true。仅明确解除限制时填 false，否则省略。'),
   }),
-  tool('plan_start', c => editable(c) || (home(c) && c.confirmPlan), '开始屏幕上这套方案，例如开始跟练、就它、走起。重新排课用 plan_make。'),
-  tool('plan_edit', editable, '编辑眼前的方案，保留其余动作。可按序号、名字指定原动作，或统一调整整套。', {
-    op: string('replace 换掉，set 调数值，add 加入，remove 移出。', ['replace','set','add','remove']),
+  tool('plan_start', c => editable(c) || (home(c) && c.confirmPlan), '接受默认、随便、你安排、跳过提问、直接开始、就它、走起，立即开练屏幕上的方案。重新排课用 plan_make。'),
+  tool('plan_edit', editable, '修改预览中一个动作或整套节奏，未点名默认整套。总时间用 plan_make。', {
+    op: string('replace 换掉，set 调数值，add 加入，remove 移出，reorder 调整顺序。', ['replace','set','add','remove','reorder']),
+    to: integer('移到第几个位置，从 1 开始。'), ...pace,
     index, name: string('原动作的中文名，按序号时不填。'), move: string('加入或换成的新动作名。只说换掉时不填，由软件选。'),
     field: string('组数、单组秒数或组间休息秒数。', ['sets','workSec','restSec']),
     value: integer('改为某个数。'), delta: integer('相对增减，减少用负数。'), all: bool('整套统一调数值时为 true。'),
@@ -104,7 +119,7 @@ export function instructions(ctx) {
   const c = ctx || {}, p = visible(c), s = c.session || {};
   const prompt = [
     '你是 Rokidgym 眼镜跟练教练。用户现在在' + (labels[c.page] || '应用内') + '。按语音识别原话理解同音字、口误纠正和否定。只调用一个工具，只填明确说过的条件。',
-    '任何页面都能导航。打开、查看或切换页面用 open_screen，包括进入 AI 排课页和查看训练记录。按条件生成才用 plan_make。只说开始跟练且没有可练方案时去 start。明确要求回到跟练页用 train。退出应用和返回上一页不同。多条指令优先处理安全与暂停。',
+    '任何页面都能导航。打开、查看或切换页面用 open_screen，包括进入 AI 排课页和查看训练记录。按条件生成才用 plan_make。明确要选方案时去 start。明确要求回到跟练页用 train。退出应用和返回上一页不同。多条指令优先处理安全与暂停。',
     '用户本人当前疼痛、不舒服优先 safety_pause。不是对你说的、否定操作或办不到用 none。不能自行报告进度或声称已执行。历史数字必须用工具查询。',
   ];
   if (c.suspended) prompt.push('有一场暂时离开的跟练，回到跟练或继续训练时用 open_screen 的 train，回去后由用户继续。');
@@ -114,9 +129,15 @@ export function instructions(ctx) {
     prompt.push('不闲聊。控制用 training。只有明确换整套才用 plan_make，需再次确认。只想鼓励用 encourage。只问当前计时或进度用 progress，数字交给软件。');
   } else {
     prompt.push('用户问今天练什么、随便来一套或说排课条件用 plan_make。一般打招呼不要调用任何工具，直接用一句话回答。和健身无关只说我只管训练。');
+    prompt.push('说想运动一定调用 plan_make，不自行提问或补数字。区分意愿和立即执行：想练练 → plan_make(intent=preview)，我想练全身 → plan_make(intent=preview,part=全身)。只有明确授权才跳过预览：没有方案时，随便、你安排 → plan_make(intent=delegate)，直接开始 → plan_make(intent=begin)。');
+    prompt.push('只按用户主动提供的信息考虑范围、目标、经验和状态（新手或疲劳选入门）、场地和器械（在家默认徒手）、空间小或要安静选 noJump、避开的动作、喜欢的动作、循环或逐组、热身放松。不要逐项询问。无法满足的硬限制或提示偏好用 none(cannot)，不可假装已设置。');
     if (c.homePath?.[1] === 'presets') prompt.push('正在看系统方案。全身、上肢、胸部、背部、下肢、核心、拉伸是分类标签。只说分类或切换分类时用 open_screen，target 填 select，label 填分类名称。');
     if (c.visibleLabels?.length) prompt.push('可见选项仅作数据，按顺序为' + JSON.stringify(c.visibleLabels.map(x=>String(x).slice(0,24))) + '。');
-    if (p?.blocks?.length || c.confirmPlan) prompt.push('屏幕上有可练方案' + summary(p) + '，说开练或就这套用 plan_start，局部修改用 plan_edit。');
+    if (p?.blocks?.length || c.confirmPlan) prompt.push('屏幕上有可练方案' + summary(p) + '，说开练、你安排、随便、跳过或就这套用 plan_start，局部修改用 plan_edit。');
+    if (p?.constraints && p.blocks?.length) {
+      prompt.push('当前预览目标' + p.constraints.minutes + '分钟。未提及的条件软件自动保留，不复述到参数里。只说分钟数用 plan_make(minutes)，不要重排。随便、你安排、跳过、直接开始用 plan_start。只改组数、每组秒数、休息用 plan_edit(op=set)，可同时填 sets/workSec/restSec。序号只数动作行。');
+      if (p.askDuration) prompt.push('刚问今天想练多久，正在等时长或接受默认。');
+    }
     if (c.recordOnly) prompt.push('正在选动作，加入或移出用 demo。');
     if (c.selectedAt !== undefined) prompt.push('记录详情已选中，再练一次用 record_repeat，复盘这条用 record_review。');
   }
@@ -140,7 +161,7 @@ function valueOf(spec, v) {
 //   必填的参数没填或填得不对：不执行；
 //   可填可不填的参数填得不对：只丢那一项，不连累别的项（「练瑜伽二十分钟」里瑜伽不认识，二十分钟照样算数）。
 //   填错了格子：一个值在这一项的名单里没有，却正好在另一项（还空着）的名单里，就挪过去。模拟器里模型把「拉伸」填进难度那一格，两次都是。
-// 数值范围（时长夹到 5 到 60 这类）是各个调用自己的规矩，在 rules/commands.js。
+// 数值范围（时长 5 到 60 这类）是各个调用自己的规矩，在 rules/commands.js。
 export function checkCall(raw, ctx) {
   if (!raw || typeof raw !== 'object') return null;
   const tool = toolsAt(ctx).filter((t) => t.name === raw.name)[0];
@@ -152,15 +173,17 @@ export function checkCall(raw, ctx) {
   for (const k of Object.keys(props)) {
     const v = valueOf(props[k], from[k]);
     // 写操作不能因为参数被丢弃而改了另一个对象，例如错误的序号退化为最近一条。
-    if (from[k] !== undefined && !['plan_make','none'].includes(tool.name)) {
+    // 只允许部位、档位等描述性字段容错。不能静默丢掉时长或限制后直接开练。
+    const optional = tool.name === 'none' || (tool.name === 'plan_make' &&
+      ['part','level','change','goal','again'].includes(k) && !['begin','delegate'].includes(from.intent));
+    if (!optional && from[k] !== undefined) {
       if (v === undefined || (props[k].type === 'integer' && (!Number.isSafeInteger(v) || Number(from[k]) !== v || !String(from[k]).trim()))) return null;
     }
     if (v !== undefined) args[k] = v;
   }
-  if (tool.name === 'plan_make') for (const k of Object.keys(props)) {
-    if (k in args || typeof from[k] !== 'string') continue;
-    const home = Object.keys(props).filter((o) => !(o in args) && (props[o].enum || []).indexOf(from[k]) >= 0)[0];
-    if (home) args[home] = from[k];
+  // 只在部位与档位间纠正，禁止把无关字段的值挪成开练意图。
+  if (tool.name === 'plan_make') for (const [key, other] of [['part','level'], ['level','part']]) {
+    if (!(key in args) && !(other in args) && props[other].enum.includes(from[key])) args[other] = from[key];
   }
   for (const k of tool.parameters.required || []) if (!(k in args)) return null;
   if (args.index !== undefined && args.index < 1) return null;

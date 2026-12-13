@@ -3,12 +3,12 @@ import { MOVES } from '../data/moves.js';
 import { levelsOf, LEVELS, PARTS, SCENES } from '../data/plans.js';
 import { defaults, likesOf, setGear, setExclusion } from './memory.js';
 import { makeGuidedPlan, effectiveLimits, replacementSlug } from './planner.js';
-import { manualDraft, persist, durationText, planMinutes, fieldLabel, editValue, validValue, refreshDraft } from './plan-edit.js';
+import { manualDraft, persist, durationText, planMinutes, fieldLabel, editValue, validValue, refreshDraft, overBudget, resizeDraft } from './plan-edit.js';
 import { blocksOf, LEVEL_RULE } from './builtin-plans.js';
 
 const refuse = say => ({ ok: false, say, effects: [] });
 const putDraft = draft => [{ type: 'setDraft', draft }, { type: 'goto', page: 'plan' }];
-const clampMinutes = n => Math.max(5, Math.min(60, Math.round(n / 5) * 5));
+const clampMinutes = n => Math.max(5, Math.min(60, Math.round(n)));
 const visible = ctx => ctx.page === 'train' ? ctx.plan : ctx.page === 'plan' ? ctx.draft : ctx.visiblePlan;
 const compact = name => String(name || '').replace(/\s/g, '').toLowerCase();
 // 返回编辑页时仍能保存原草稿。分配新标识时，未存的草稿和当前方案也占位。
@@ -39,7 +39,7 @@ export function allowedMove(slug, plan, memory) {
   if (!Object.prototype.hasOwnProperty.call(MOVES, slug)) return false;
   const limits = limitsOf(plan, memory);
   const m = MOVES[slug];
-  return !(limits.gear === false && m.gear) && !(limits.noJump && m.jump) && !limits.exclude.includes(slug);
+  return !(limits.equipment && m.gear && m.gear !== limits.equipment) && !(limits.gear === false && m.gear) && !(limits.noJump && m.jump) && !limits.exclude.includes(slug);
 }
 
 export function alternateMove(plan, index, memory, records) {
@@ -52,7 +52,7 @@ export function alternateMove(plan, index, memory, records) {
 }
 
 // 重新排课只改明确说到的值。目标时长和实算时长分开，排不满也不缩短下次要求。
-export function planMake(args, ctx, again = false) {
+export function planMake(args, ctx, again = false, direct = false) {
   const mem = ctx.memory || null, records = ctx.records || [];
   const cond = defaults(mem, records, ctx.now || 0);
   if (ctx.page === 'ai-plan' && ctx.planConditions) Object.assign(cond, ctx.planConditions);
@@ -66,7 +66,10 @@ export function planMake(args, ctx, again = false) {
     }
   }
   // 模型常把“给我换个练法”识别为无参排课，或复述当前条件。两种情况都要参考眼前方案。
-  const reuse = !args.change && ['minutes', 'part', 'level', 'gear'].every(k => args[k] === undefined || args[k] === cond[k] || args[k] === held?.constraints?.[k]);
+  const old = held?.constraints || {};
+  const onlyTime = args.minutes !== undefined && Object.keys(args).every(k => k === 'minutes');
+  const reuse = !onlyTime && !held?.askDuration && !direct && !args.change &&
+    Object.keys(args).every(k => args[k] === undefined || args[k] === (old[k] ?? cond[k]));
   const previous = (again || reuse) && held?.blocks?.length ? held.blocks : null;
   if (previous && !PARTS.includes(held.part)) {
     // 手排草稿没有排课条件，尽量从当前动作及实际时长还原。
@@ -78,9 +81,22 @@ export function planMake(args, ctx, again = false) {
       if (moves.some(m => m.gear)) cond.gear = true;
     }
   }
-  const old = held?.constraints || {};
-  if (old.minutes) cond.minutes = old.minutes;
-  if (typeof old.gear === 'boolean') cond.gear = old.gear;
+  const asking = !held?.blocks?.length && ctx.page !== 'train' && !ctx.planConditions?.minutes && args.minutes === undefined && !direct;
+  if (!held?.blocks?.length && !ctx.planConditions) {
+    Object.assign(cond, { minutes:15, part:'全身', level:'入门', gear:false });
+  }
+  Object.assign(cond, old);
+  for (const key of ['sets','workSec','restSec','rounds','goal','warmup','cooldown','brief']) {
+    if (args[key] !== undefined) cond[key] = args[key];
+  }
+  for (const field of ['sets','workSec','restSec']) {
+    if (cond[field] !== undefined && !validValue(field, cond[field])) return refuse('请选1到10组、每组10到120秒、休息0到90秒。');
+  }
+  if (cond.rounds !== undefined && (!Number.isInteger(cond.rounds) || cond.rounds < 1 || cond.rounds > 5)) return refuse('循环可选1到5轮。');
+  if (args.prefer) {
+    cond.prefer = moveSlug(args.prefer);
+    if (!cond.prefer) return refuse('想加哪个动作？请说动作全名。');
+  }
   cond.noJump = args.noJump === undefined ? !!old.noJump : args.noJump === true;
   cond.noLunge = args.noLunge === undefined ? !!old.noLunge : args.noLunge === true;
   cond.exclude = (old.exclude || []).slice();
@@ -89,8 +105,17 @@ export function planMake(args, ctx, again = false) {
     if (!slug) return refuse('要排除哪个动作？请说动作全名。');
     if (!cond.exclude.includes(slug)) cond.exclude.push(slug);
   }
-  if (args.minutes !== undefined) cond.minutes = clampMinutes(args.minutes);
+  if (args.minutes !== undefined) {
+    if (!Number.isInteger(args.minutes) || args.minutes < 5 || args.minutes > 60) return refuse('总时间支持5到60分钟，请换个时长。');
+    cond.minutes = args.minutes;
+  }
   if (args.gear !== undefined) cond.gear = args.gear;
+  if (args.gear === false) delete cond.equipment;
+  if (args.equipment) {
+    if (args.gear === false) return refuse('这次要徒手还是使用器械？');
+    cond.gear = true;
+    cond.equipment = { 哑铃:'dumbbell', 杠铃:'barbell', 健身房器械:'machine' }[args.equipment];
+  }
   if (args.part) cond.part = args.part;
   else if (SCENES.includes(args.level)) cond.part = '拉伸';
   const fits = lv => levelsOf(cond.part).includes(lv);
@@ -99,10 +124,12 @@ export function planMake(args, ctx, again = false) {
   if (args.change && !fits(args.level) && rank >= 0) cond.level = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, rank + (args.change === 'easier' ? -1 : 1)))];
 
   if (previous) cond.previous = [...new Set(previous.map(b => b.slug))];
-  const plan = makeGuidedPlan(cond, ctx.moves || MOVES, likesOf(mem, records), mem);
+  const resizing = held?.customized && old.minutes && onlyTime;
+  const plan = resizing ? resizeDraft(held, cond.minutes) : makeGuidedPlan(cond, ctx.moves || MOVES, likesOf(mem, records), mem);
   if (!plan.blocks.length) return refuse(plan.notes.join('。') + '。');
   let change = '';
-  if (previous) {
+  if (cond.prefer && !plan.blocks.some(b => b.slug === cond.prefer)) plan.notes.push('未能加入' + MOVES[cond.prefer].name);
+  if (previous && !resizing) {
     const same = fields => previous.length === plan.blocks.length &&
       previous.every((b,i) => fields.every(key => b[key] === plan.blocks[i][key]));
     const fresh = [...new Set(plan.blocks.map(b => b.slug))].filter(slug => !cond.previous.includes(slug));
@@ -117,12 +144,40 @@ export function planMake(args, ctx, again = false) {
     else return refuse('没排出不同的方案，已保留原课，可改时长或部位。');
   }
   // 同样条件会得到同一个 ai-* 标识。新草稿不能冒充已存方案，避免随后手动保存时覆盖。
-  if (ctx.plans?.some(p => p.id === plan.id)) plan.id = freshId(ctx);
+  if (resizing && ctx.page !== 'plan') plan.id = freshId(ctx);
+  else if (!resizing && ctx.plans?.some(p => p.id === plan.id)) plan.id = freshId(ctx);
   const effects = [];
   if (args.gear !== undefined) effects.push({ type: 'saveMemory', memory: setGear(mem, args.gear) });
+  if (asking) plan.askDuration = true;
+  const conflict = overBudget(plan);
+  if (direct && ctx.page !== 'train' && !conflict && !ctx.suspended) {
+    effects.push({ type:'route', target:'train', plan });
+    return { ok:true, say:'', effects };
+  }
   effects.push({ type: 'setDraft', draft: manualDraft(plan) }, { type: 'goto', page: ctx.page === 'train' ? 'train' : 'plan' });
   if (change && ctx.page === 'plan') effects[effects.length - 1].hint = change;
-  return { ok: true, say: (change ? change + '，' : '') + readback(plan), effects };
+  const question = '今天想练多久？不确定就按15分钟，' + plan.part + plan.level + (plan.needsGear ? '，需要器械' : '，徒手') +
+    (plan.shortage ? '，' + plan.shortage : '') + '，可直接开始或调整。';
+  const say = conflict || (asking ? question : (change ? change + '，' : '') + readback(plan));
+  return { ok:true, say, effects, preview:!asking && !conflict && ctx.page !== 'train' };
+}
+
+// 手动调整与语音共用时长、组数和冲突规则，页面只需应用返回的草稿。
+export function confirmAdjustment({index, field, value}, ctx) {
+  const draft = ctx.draft;
+  if (field === 'minutes') {
+    if (value === draft.constraints.minutes) {
+      delete draft.askDuration;
+      return { draft };
+    }
+    const result = planMake({minutes:value}, ctx);
+    return result.ok ? { draft:result.effects.find(e => e.type === 'setDraft').draft } : { hint:result.say };
+  }
+  if (!validValue(field, value) || !draft.blocks[index]) return { hint:'数值超出可调范围，方案未改。' };
+  if (field === 'sets' && draft.constraints) draft.blocks[index].fixedSets = true;
+  draft.blocks[index][field] = value;
+  refreshDraft(draft);
+  return {};
 }
 
 export function readback(plan) {
@@ -171,7 +226,8 @@ export function editPlan(args, ctx) {
   const source = visible(ctx);
   if (!source?.blocks || ctx.page === 'train') return refuse('请先打开要改的方案。');
   const draft = manualDraft(source);
-  const { op, name, index, move, all } = args;
+  const { op, name, index, move } = args;
+  const all = args.all ?? (op === 'set' && !name && index === undefined);
   if (index !== undefined && (!Number.isInteger(index) || index < 1)) return refuse('请说方案里的动作序号。');
   const groups = groupsOf(draft.blocks);
   let say;
@@ -180,7 +236,7 @@ export function editPlan(args, ctx) {
     if (!slug) return refuse('请说出要加入的动作全名。');
     if (!allowedMove(slug, draft, ctx.memory)) return refuse('这个动作不符合当前器械或排除条件。');
     if (draft.blocks.some(b => b.slug === slug)) return refuse('方案里已经有这个动作了。');
-    const pace = LEVEL_RULE[draft.level] || LEVEL_RULE['入门'];
+    const pace = { ...(LEVEL_RULE[draft.level] || LEVEL_RULE['入门']), ...draft.constraints };
     draft.blocks.push(...blocksOf(slug, pace.sets, pace.workSec, pace.restSec));
     say = '已加入' + MOVES[slug].name + '。';
   } else {
@@ -196,11 +252,30 @@ export function editPlan(args, ctx) {
     const label = MOVES[old.slug]?.name || old.name || old.slug;
     if (op === 'set') {
       const rows = index === undefined ? targets : [{ blocks: [draft.blocks[index - 1]] }];
-      const error = changeValues(args, rows);
-      if (error) return error;
-      const value = args.value !== undefined ? '改为' + editValue(args.field, args.value) :
-        (args.delta > 0 ? '增加' : '减少') + editValue(args.field, Math.abs(args.delta));
-      say = (all ? '整套' : label) + fieldLabel(args.field) + value + '。';
+      const changes = ['sets','workSec','restSec'].filter(k => args[k] !== undefined).map(field => ({field,value:args[field]}));
+      if (args.field || args.value !== undefined || args.delta !== undefined) changes.push(args);
+      if (!changes.length || new Set(changes.map(c => c.field)).size !== changes.length) return refuse('请说清要调的数值。');
+      const labels = [];
+      for (const change of changes) {
+        const error = changeValues(change, rows);
+        if (error) return error;
+        const { field, value, delta } = change;
+        if (field === 'sets' && draft.constraints) for (const row of rows) for (const b of row.blocks) b.fixedSets = true;
+        if (all && draft.constraints) {
+          if (value !== undefined) draft.constraints[field] = value;
+          else delete draft.constraints[field];
+        }
+        labels.push(fieldLabel(field) + (value !== undefined ? '改为' + editValue(field, value) :
+          (delta > 0 ? '增加' : '减少') + editValue(field, Math.abs(delta))));
+      }
+      say = (all ? '整套' : label) + labels.join('，') + '。';
+    } else if (op === 'reorder') {
+      const target = groups.findIndex(g => args.to > g.start && args.to <= g.start + g.blocks.length);
+      if (target < 0) return refuse('请说要移到第几项。');
+      groups.splice(groups.indexOf(targets[0]), 1);
+      groups.splice(target, 0, targets[0]);
+      draft.blocks = groups.flatMap(g => g.blocks);
+      say = '已调整' + label + '的顺序。';
     } else if (op === 'remove') {
       draft.blocks.splice(start, blocks.length);
       say = '已移出' + label + '。';
@@ -211,6 +286,7 @@ export function editPlan(args, ctx) {
       if (!allowedMove(slug, draft, ctx.memory)) return refuse('这个动作不符合当前器械或排除条件。');
       const sets = blocks.reduce((n, b) => n + b.sets, 0);
       const replacement = blocksOf(slug, sets, old.workSec, old.restSec);
+      if (blocks.some(b => b.fixedSets)) for (const b of replacement) b.fixedSets = true;
       if (replacement.some(b => !validValue('sets', b.sets))) return refuse('合并后组数过多，请先调整组数。');
       draft.blocks.splice(start, blocks.length, ...replacement);
       say = label + '已换成' + MOVES[slug].name + '。';
@@ -218,6 +294,9 @@ export function editPlan(args, ctx) {
   }
   refreshDraft(draft);
   if (ctx.page !== 'plan') draft.id = freshId(ctx);
+  if (draft.constraints && draft.blocks.length) {
+    say = say.slice(0,-1) + '，' + (overBudget(draft) || '含休息共' + durationText(draft) + '。');
+  }
   return { ok: true, say, effects: putDraft(draft) };
 }
 
@@ -225,6 +304,7 @@ export function savePlan(args, ctx) {
   const source = visible(ctx), plans = ctx.plans || [];
   if (!source?.blocks?.length) return refuse('方案里还没有动作。');
   const draft = manualDraft(source);
+  delete draft.askDuration;
   const named = args.name !== undefined;
   const name = (named ? args.name : source.name || '').trim();
   if (!name || name.length > 18 || /[\u0000-\u001f]/.test(name)) return refuse('请给方案取一个十八字以内的名字。');

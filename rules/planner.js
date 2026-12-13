@@ -23,7 +23,7 @@ export function effectiveLimits(cond, memory) {
   const out = memory?.exclude || {};
   const noLunge = cond.noLunge || out.lunge;
   return {
-    gear: cond.gear,
+    gear: cond.gear, equipment: cond.equipment,
     noJump: !!(cond.noJump || out.jump),
     exclude: (cond.exclude || []).concat(out.slugs || [], noLunge ? LUNGES : []),
   };
@@ -36,7 +36,7 @@ export function effectiveLimits(cond, memory) {
 function candidates(cond, moves, likes) {
   const { part, level } = cond;
   const take = (p, lv, note) => findMoves({ parts: [p], levels: [lv], gear: cond.gear ? undefined : false, noJump: cond.noJump, exclude: cond.exclude }, moves)   // 有器械 = 不限；没有 = 只要徒手的
-    .filter((slug) => !moves[slug].presetOnly)
+    .filter(slug => !moves[slug].presetOnly && (!cond.equipment || !moves[slug].gear || moves[slug].gear === cond.equipment))
     .map((slug) => ({ slug, note }));
   const levels = [level].concat(NEXT_LEVELS[level]);
   const other = (p, lv) => (part === '全身' ? `加入了${lv}动作` : `加入了${p}${lv}动作`);
@@ -69,7 +69,14 @@ function candidates(cond, moves, likes) {
     for (const nb of NEIGHBORS[part] || []) for (const lv of levels) groups.push(take(nb, lv, noteOf(nb, lv)));
     for (const g of groups) { const s = split(g); good.push(...s[0]); bad.push(...s[1]); }
   }
-  return good.concat(bad);
+  const result = good.concat(bad);
+  if (part === '全身' && cond.goal) {
+    const priority = c => (moves[c.slug].part === '全身') === (cond.goal === '有氧') && moves[c.slug].level === level ? 0 : 1;
+    result.sort((a,b) => priority(a) - priority(b));
+  }
+  const favorite = result.findIndex(c => c.slug === cond.prefer);
+  if (favorite > 0) result.unshift(result.splice(favorite, 1)[0]);
+  return result;
 }
 
 // 原地替换优先选同部位、同档位的候选，不重复已有动作。
@@ -82,47 +89,72 @@ export function replacementSlug(part, level, limits, occupied, likes) {
 // likes 每个动作的好感度，可以不传。
 // 返回一套方案，blocks 和别的方案形状一样（每个动作带组数、单组时长、组间休息），minutes 是真实时长，notes 说明放宽了什么
 export function makePlan(cond, moves = MOVES, likes = {}, memory = null) {
-  const { workSec, restSec } = LEVEL_RULE[cond.level];              // 整套一个节奏：按要的难度（或场景）走，借来的动作也一样
+  const pace = LEVEL_RULE[cond.level];
+  const workSec = cond.workSec ?? pace.workSec, restSec = cond.restSec ?? pace.restSec;
   const minutes = Math.min(60, Math.max(5, cond.minutes));
-  const sets = Math.max(MIN_SETS, Math.round(minutes * 60 / (workSec + restSec)));   // 总组数：最接近目标时长
-  // 动作数：能装下这些组的最少个数。拉伸是每个动作做一组就换（和系统方案里一样），一个一个往里装，装到目标组数为止
+  const limits = effectiveLimits(cond, memory);
+  const pool = { ...cond, ...limits };
+  const cand = candidates(pool, moves, likes);
   const once = cond.part === '拉伸';
-  const count = once ? sets : Math.ceil(sets / MAX_SETS);
-  const cand = candidates({ ...cond, ...effectiveLimits(cond, memory) }, moves, likes);
-  const picked = once ? [] : cand.slice(0, count);
-  if (once) {
-    let filled = 0;
-    for (const p of cand) {
-      const need = moves[p.slug].spriteR ? 2 : 1;                     // 单侧的动作左边一组、右边一组，算两段
-      if (filled + need > sets) {
-        if (cond.previous && filled < sets) continue;   // 还差一段时，找完整的非单侧动作
-        break;
-      }
-      picked.push(p);
-      filled += need;
+  const rounds = cond.rounds || 1;
+  // 可选热身、放松各取一个完整动作。切换沿用上一组休息，整套仅扣一次末休。
+  const edge = level => {
+    const first = candidates({ ...pool, part:'拉伸', level }, moves, likes)[0];
+    if (!first) return [];
+    const pace = LEVEL_RULE[level];
+    return blocksOf(first.slug, 1, pace.workSec, pace.restSec, moves);
+  };
+  const head = cond.warmup ? edge('热身') : [], tail = cond.cooldown ? edge('放松') : [];
+  const extras = head.concat(tail);
+  const overhead = extras.reduce((sum,b) => sum + b.sets * (b.workSec + b.restSec), 0);
+  const budget = minutes * 60 - overhead + (tail.length ? tail[tail.length - 1].restSec : restSec);
+  const sets = Math.floor(budget / (workSec + restSec) / rounds);
+  const fixed = cond.sets || (once || rounds > 1 ? 1 : 0);
+  const picked = [], setsOf = [];
+  let filled = 0;
+  for (const item of cand) {
+    if (filled >= sets) break;
+    const paired = moves[item.slug].spriteR && !moves[item.slug].explicitSides;
+    const need = Math.max(paired ? 2 : 1, fixed || Math.min(MIN_SETS, sets));
+    if (filled + need > sets) {
+      if (once && !cond.previous) break;
+      continue;
     }
+    picked.push(item);
+    setsOf.push(need);
+    filled += need;
+    if (!fixed && picked.length * MAX_SETS >= sets) break;
   }
-  const setsOf = picked.map(() => (once ? 1 : MIN_SETS));               // 先每个 3 组，再轮流往上加，加到 5 为止；拉伸每个就 1 组，不加
-  for (let i = 0; !once && setsOf.length && setsOf.reduce((a, b) => a + b, 0) < sets && setsOf.some((s) => s < MAX_SETS); i = (i + 1) % setsOf.length) {
-    if (setsOf[i] < MAX_SETS) setsOf[i]++;
+  while (!fixed && filled < sets && filled < picked.length * MAX_SETS) {
+    for (let i = 0; i < picked.length && filled < sets; i++) { setsOf[i]++; filled++; }
+  }
+  const body = picked.flatMap((p,i) => blocksOf(p.slug, setsOf[i], workSec, restSec, moves));
+  const blocks = body.length ? head.concat(Array.from({ length: rounds }, () => body.map(b => ({...b}))).flat(), tail) : [];
+  const options = {};
+  for (const key of ['equipment','goal','prefer','sets','workSec','restSec','rounds','warmup','cooldown','brief']) {
+    if (cond[key] !== undefined) options[key] = cond[key];
   }
   const plan = {
     id: `ai-${cond.part}-${cond.level}-${minutes}`,
     autoName: true,
-    constraints: { minutes, gear: !!cond.gear, noJump: !!cond.noJump, noLunge: !!cond.noLunge, exclude: (cond.exclude || []).slice() },
+    constraints: { ...options, minutes, gear: !!cond.gear, noJump: !!cond.noJump, noLunge: !!cond.noLunge, exclude: (cond.exclude || []).slice() },
     part: cond.part,
     level: cond.level,
-    needsGear: picked.some((p) => moves[p.slug].gear),               // 选了「有器械」才可能出现要器械的动作
-    blocks: picked.reduce((all, p, i) => all.concat(blocksOf(p.slug, setsOf[i], workSec, restSec, moves)), []),
+    needsGear: blocks.some((p) => moves[p.slug].gear),               // 选了「有器械」才可能出现要器械的动作
+    blocks,
   };
   plan.minutes = picked.length ? planMinutes(plan) : 0;
-  const short = picked.length && plan.blocks.reduce((n, b) => n + b.sets, 0) < sets;
+  const short = picked.length && filled < sets;
   plan.name = plan.part + (short ? durationText(plan).replace(/ /g, '') : `${plan.minutes}分钟`);
   plan.notes = [];
   picked.forEach((p) => { if (p.note && plan.notes.indexOf(p.note) < 0) plan.notes.push(p.note); });   // 只说用到的
-  if (!picked.length) plan.notes.push('没有符合条件的动作');
+  if (!picked.length) plan.notes.push(cand.length ? '时间不足，请减少组数、轮数或延长总时间' : '没有符合条件的动作');
+  else if ((cond.warmup && !head.length) || (cond.cooldown && !tail.length)) {
+    plan.blocks = [];
+    plan.notes = ['无法安排符合限制的热身或放松，请调整条件'];
+  }
   else if (short) {
-    plan.shortage = `动作不够，只排到 ${durationText(plan)}`;
+    plan.shortage = (fixed && !once ? '按此节奏排到 ' : '动作不够，只排到 ') + durationText(plan);
     plan.notes.push(plan.shortage);
   }
   return plan;
@@ -133,7 +165,7 @@ export function makePlan(cond, moves = MOVES, likes = {}, memory = null) {
 export function makeGuidedPlan(cond, moves = MOVES, likes = {}, memory = null) {
   const draft = makePlan(cond, moves, likes, memory);
   const target = draft.constraints.minutes * 60;
-  if (moves !== MOVES || cond.part !== '拉伸' || !draft.shortage || target - planSeconds(draft) <= 60) return draft;
+  if (cond.sets || cond.workSec || cond.restSec !== undefined || cond.rounds || cond.warmup || cond.cooldown || cond.prefer || moves !== MOVES || cond.part !== '拉伸' || !draft.shortage || target - planSeconds(draft) <= 60) return draft;
   const limits = effectiveLimits(cond, memory);
   let best = draft, bestSec = planSeconds(draft);
   for (const course of builtInPlans()) {

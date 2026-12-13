@@ -118,7 +118,7 @@ function turn(where, apply, begin, listening, onDone, origin) {
             done(res.say.replace(/。$/, '') + '，要结束当前训练请说“确认换课”。');
             return;
           }
-          if (now.page !== 'train') res.say = res.say.replace(/。$/, '') + '，说“开始”跟练。';
+          if (res.preview) res.say = res.say.replace(/。$/, '') + '，说“开始”跟练。';
         }
       }
       for (const e of res.effects) {

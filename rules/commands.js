@@ -110,6 +110,16 @@ export function run(raw, ctx) {
   const c = ctx || {};
   const call = checkCall(raw, c);
   if (!call || call.name === 'confirm_swap') return NOT_DONE;
-  if (call.name === 'plan_make') return planMake(call.args, c, call.args.again);
+  if (call.name === 'plan_make') {
+    const {intent, ...options} = call.args;
+    const direct = intent === 'begin' || intent === 'delegate';
+    if (c.page !== 'train' && visible(c)?.blocks?.length) {
+      if (direct && !Object.keys(options).length) return planStart({}, c);
+      if (!direct && Object.keys(options).length && Object.keys(options).every(k => ['sets','workSec','restSec'].includes(k))) {
+        return editPlan({ op:'set', all:true, ...options }, c);
+      }
+    }
+    return planMake(options, c, options.again, direct);
+  }
   return RUN[call.name](call.args, c);
 }

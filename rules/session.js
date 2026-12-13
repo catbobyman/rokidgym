@@ -103,7 +103,7 @@ export function createSession(plan, opts) {
       if (type === 'coach') {
         coached.add(slug);
         lastCoachSecond = seconds;
-      } else if (slug && !hiit && !cued.has(slug)) {
+      } else if (slug && !plan.constraints?.brief && !hiit && !cued.has(slug)) {
         cued.add(slug);
         const cue = (opts.moves[slug].cue || '').split(/[，。；、！？,.!?;\n]/, 1)[0].trim();
         if (cue.length <= 12) text += cue;
@@ -256,7 +256,7 @@ export function createSession(plan, opts) {
         else if (i === secs - 1 && s.phase === 'work' && !hiit && seconds - lastCoachSecond >= 45) {
           const { slug, workSec } = cur();
           const text = MIDPOINT_CUES[slug];
-          if (workSec >= 30 && s.remain === Math.ceil(workSec / 2) && !coached.has(slug) && typeof text === 'string') {
+          if (!plan.constraints?.brief && workSec >= 30 && s.remain === Math.ceil(workSec / 2) && !coached.has(slug) && typeof text === 'string') {
             events.push({ type: 'coach', text, slug });
           }
         }

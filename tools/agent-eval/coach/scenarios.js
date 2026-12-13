@@ -6,7 +6,7 @@ export const CTX = {
   plan: { page: 'plan', draft: { ...held, blocks: [{ slug: 'sumo-squat', sets: 3, workSec: 40, restSec: 20 }] } },
   work: train('work'), rest: train('rest'), paused: train('work', true), done: train('done'),
   library: { page: 'library' }, picker: { page: 'library', recordOnly: true },
-  result: { page:'ai-plan',visiblePlan:{part:'全身',level:'入门',minutes:20,blocks:[{}]} }, history: { page:'history',visiblePlan:held,selectedAt:1 },
+  result: { page:'ai-plan',visiblePlan:{part:'全身',level:'入门',minutes:20,constraints:{minutes:20},blocks:[{}]} }, history: { page:'history',visiblePlan:held,selectedAt:1 },
 };
 const call = (name, args = {}) => ({ name, args });
 const make = args => call('plan_make', args);

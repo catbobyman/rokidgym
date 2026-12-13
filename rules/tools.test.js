@@ -55,9 +55,12 @@ console.assert(checkCall(null, HOME) === null && checkCall('plan_make', HOME) ==
 
 // 可填可不填的参数填错了，只丢那一项
 console.assert(same(checkCall({ name: 'plan_make', args: { part: '瑜伽', minutes: 20 } }, HOME).args, { minutes: 20 }), '不认识的部位丢掉，时长照样算数');
-console.assert(same(checkCall({ name: 'plan_make', args: { level: '地狱', gear: 'maybe', noJump: 1 } }, HOME).args, {}), '不在名单里的难度、不是真假的器械和跳跃，都丢掉');
+console.assert(!checkCall({name:'plan_make', args:{level:'地狱', gear:'maybe', noJump:1}}, HOME), '器械或避跳条件不合法，拒绝整次排课');
+console.assert(!checkCall({name:'plan_make', args:{minutes:5.1, intent:'begin'}}, HOME), '不能悄悄舍入总时间开练');
+console.assert(!checkCall({name:'plan_make', args:{intent:'begin',part:'无效'}}, HOME), '明确开练也不能丢掉限制');
+console.assert(same(checkCall({name:'plan_make',args:{level:'begin'}}, HOME).args, {}), '错填条件不能变成开练授权');
 console.assert(same(checkCall({ name: 'plan_make', args: { minutes: '30', gear: 'true', noJump: 'false' } }, HOME).args, { minutes: 30, gear: true, noJump: false }), '数字串和 "true" / "false" 照样认');
-console.assert(same(checkCall({ name: 'plan_make', args: { minutes: 'abc', secret: 1, part: ['胸'] } }, HOME).args, {}), '不是数字的时长、表里没有的键、不是文字的部位，都丢掉');
+console.assert(!checkCall({ name: 'plan_make', args: { minutes: 'abc', secret: 1, part: ['胸'] } }, HOME), '拒绝无效时长');
 console.assert(same(checkCall({ name: 'plan_make', args: [1, 2] }, HOME).args, {}), '参数不是一张表：当成没带参数');
 
 // 填错了格子的挪回去

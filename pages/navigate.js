@@ -1,5 +1,5 @@
 // 六页共用的跳转接线。menu 路径和是否暂停已由规则层确定。
-import { setOpenPath, setSuspendedTraining } from '../platform/appstate.js';
+import { setCurrentPlan, setOpenPath, setSuspendedTraining } from '../platform/appstate.js';
 import { speak } from '../platform/speech.js';
 
 const URLS = {
@@ -10,6 +10,7 @@ const URLS = {
 export function navigate(page, route) {
   const { path, tab, target, suspend } = route;
   if (path && page.openHome) { page.openHome({path, tab}); return; }
+  if (route.plan) setCurrentPlan(route.plan);
   if (suspend) page.suspendTraining();
   const fail = () => {
     if (suspend) setSuspendedTraining(null);

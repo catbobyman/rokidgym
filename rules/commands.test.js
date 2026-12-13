@@ -28,7 +28,7 @@ console.assert(/^胸入门，动作不够，只排到 18 分 30 秒，5 个动�
 r = make({});
 console.assert(r.ok && draftOf(r).part === '全身' && draftOf(r).level === '入门' && draftOf(r).minutes >= 14 && draftOf(r).minutes <= 16, '冷启动：15 分钟全身入门: ' + r.say);
 r = make({ part: '腿' }, HOME({ memory: setLevel(emptyMemory(), '进阶') }));
-console.assert(draftOf(r).level === '进阶', '记忆里的等级是进阶，没说难度就按进阶排');
+console.assert(draftOf(r).level === '入门' && r.say.includes('今天想练多久'), '未定时长先按轻强度预览');
 r = make({ part: '腿', level: '中等' }, HOME({ memory: setLevel(emptyMemory(), '进阶') }));
 console.assert(draftOf(r).level === '中等', '这次说了难度，听这次的');
 console.assert(!effect(r, 'saveMemory'), '难度是这一次想怎么练，不记进偏好记忆');
@@ -56,11 +56,13 @@ console.assert(draftOf(r).level === '热身', '只说了拉伸：默认的入门
 r = make({ part: '胸', level: '久坐' });
 console.assert(draftOf(r).level === '入门', '部位和档位不是一类：这次说的档位不算，退回默认的: ' + draftOf(r).level);
 
-// ---- 数值范围由软件夹 ----
-console.assert(draftOf(make({ part: '腿', minutes: 999 })).minutes <= 61, '说了 999 分钟：夹到 60: ' + draftOf(make({ part: '腿', minutes: 999 })).minutes);
-console.assert(draftOf(make({ part: '腿', minutes: 1 })).minutes <= 6, '说了 1 分钟：夹到 5');
+// ---- 明确时长不凑整，超出范围给出可选时长 ----
+for (const minutes of [1,999]) {
+  const invalid = make({ part:'腿', minutes });
+  console.assert(!invalid.ok && !invalid.effects.length && invalid.say.includes('5到60'), '超出范围不能静默换时间');
+}
 r = make({ part: '腿', minutes: 22 });
-console.assert(draftOf(r).minutes >= 19 && draftOf(r).minutes <= 21, '22 分钟取整到 20: ' + draftOf(r).minutes);
+console.assert(draftOf(r).constraints.minutes === 22 && draftOf(r).minutes === 22, '22 分钟保留原目标');
 
 // ---- 借了要说明；排不出来就如实说，不做任何事 ----
 r = make({ part: '背', level: '中等', minutes: 30 });

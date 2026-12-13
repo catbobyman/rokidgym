@@ -7,8 +7,9 @@
 <script setup>
 import { navigate } from '../navigate.js';
 import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
-import { loadPlans, savePlans } from '../../platform/storage.js';
-import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, refreshDraft, stepValue } from '../../rules/plan-edit.js';
+import { loadMemory, loadRecords, loadPlans, savePlans } from '../../platform/storage.js';
+import { confirmAdjustment } from '../../rules/coach-plan.js';
+import { applyRhythm, editValue, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 import { letSystemHandle, echoKey } from '../../rules/input.js';
@@ -63,9 +64,9 @@ export default {
     menu.select(menu.sel());                                        // 行变少时，把选中拉回范围内
     const e = this.editing;
     const level = menu.level();
-    if (hint && !this.draft.shortage) level.hint = hint;
+    if (hint) level.hint = hint;
     this.setData(Object.assign(screenView(Object.assign({}, level, { belowH: e ? 32 : 0 }), menu.sel(), true), {
-      editing: !!e, valueText: e ? `${e.value} ${e.field === 'sets' ? '组' : '秒'}` : '',
+      editing: !!e, valueText: e ? editValue(e.field, e.value) : '',
     }));
   },
 
@@ -73,11 +74,13 @@ export default {
   enter() {
     const menu = this.menu;
     const res = menu.enter();
+    if (this.editing && !res?.pick) { this.editing = null; this.refresh(); return; }
+    if (res?.go === 'start') return this.start();
     if (res && res.pick) {                                           // 数值行：单击正在调的那一项 = 确认；单击别的项 = 换成调那一项
       if (this.editing && this.editing.field === res.pick.field && this.editing.index === res.pick.index) {
         this.confirm();
         return;
-      } else this.editing = { index: res.pick.index, field: res.pick.field, value: this.draft.blocks[res.pick.index][res.pick.field] };
+      } else this.editing = { index: res.pick.index, field: res.pick.field, value: (res.pick.field === 'minutes' ? this.draft.constraints : this.draft.blocks[res.pick.index])[res.pick.field] };
       this.refresh();
       return;
     }
@@ -101,7 +104,7 @@ export default {
     else this.exit();
   },
 
-  // 开练手上这一套（说「开始」）。这一页上没有对应的行：用手开练是回首页「开始跟练」里选
+  // 预览主操作、镜腿确认和语音共用开练入口。
   start() {
     setCurrentPlan(manualDraft(this.draft));
     wx.navigateTo({ url: '/pages/train/index' });
@@ -117,11 +120,16 @@ export default {
   // 调数值：向前滑加一档，向后滑减一档
   adjust(d) { this.editing.value = stepValue(this.editing.field, this.editing.value, d); this.refresh(); },
   confirm() {
-    const { index, field, value } = this.editing;
-    this.draft.blocks[index][field] = value;
-    refreshDraft(this.draft);
+    const result = confirmAdjustment(this.editing, {
+      ...this.voiceContext(), memory:loadMemory(), records:loadRecords(), plans:loadPlans(),
+    });
     this.editing = null;
-    this.refresh();
+    if (result.draft) {
+      setCurrentDraft(result.draft);
+      this.reload();
+      this.saved = loadPlans().some(p => p.id === this.draft.id);
+    }
+    this.refresh(result.hint);
   },
 
   tapRow(e) { this.cancelVoice?.(); this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
