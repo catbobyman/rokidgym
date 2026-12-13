@@ -12,7 +12,7 @@ import { menuAction } from '../../rules/menu.js';
 import { createHomeMenu, voiceChoices, voiceChoice } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, toggleVoiceMode, exitAgent } from '../../platform/voice-page.js';
-import { letSystemHandle } from '../../rules/input.js';
+import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
 import { iconOf } from '../../data/icons.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
@@ -132,7 +132,9 @@ export default {
     this.refresh();
   },
 
+  onKeyDown(event) { keyDown(event); },
   onKeyUp(event) {
+    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
     const menu = this.menu;
     const act = menuAction(event.code, menu.path());
     if (act === 'enter') {

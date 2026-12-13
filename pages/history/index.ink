@@ -11,7 +11,7 @@ import { menuAction, screenView } from '../../rules/menu.js';
 import { createHistoryMenu } from '../../rules/history.js';
 import { playablePlans } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
-import { letSystemHandle } from '../../rules/input.js';
+import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
@@ -59,7 +59,9 @@ export default {
   onUnload() { hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
 
+  onKeyDown(event) { keyDown(event); },
   onKeyUp(event) {
+    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
     const act = menuAction(event.code, this.menu.path());
     if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }
     event.preventDefault();

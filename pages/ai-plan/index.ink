@@ -12,7 +12,7 @@ import { createAiMenu } from '../../rules/ai-plan.js';
 import { defaults, likesOf, notePick } from '../../rules/memory.js';
 import { manualDraft, persist } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
-import { letSystemHandle } from '../../rules/input.js';
+import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
@@ -89,7 +89,9 @@ export default {
   tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
   tapMore() { this.cancelVoice?.(); this.menu.more(); this.refresh(); },
 
+  onKeyDown(event) { keyDown(event); },
   onKeyUp(event) {
+    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
     const menu = this.menu;
     const act = menuAction(event.code, menu.path());
     if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击（交给系统返回首页），别的拦掉
