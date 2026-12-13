@@ -10,6 +10,7 @@ import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
+import { letSystemHandle } from '../../rules/input.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
 const PAGES = { library: '/pages/library/index?pick=1' };
@@ -118,7 +119,7 @@ export default {
 
   onKeyUp(event) {
     const act = draftKey(event.code, this.menu.path(), !!this.editing);
-    if (!act) return;                                               // 第一层的双击不拦，交给系统
+    if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击（第一层的双击交给系统），别的拦掉
     event.preventDefault();
     this.cancelVoice?.();
     if (act === 'enter') { this.enter(); return; }

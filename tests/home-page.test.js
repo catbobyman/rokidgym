@@ -67,6 +67,9 @@ global.getApp = () => app;
   console.assert(page.data.name === 'Rokidgym' && sel(page) === '开始跟练', '双击回第一层');
   e = key('Backspace'); page.onKeyUp(e);
   console.assert(!e.prevented && page.data.name === 'Rokidgym' && global.wx.navigated.length === 1, '第一层双击不拦（交给系统退出智能体）');
+  // 不认识的键也拦掉，不交给系统：眼镜上一次滑动会连带送来别的键，放行的话系统自己挪焦点，高亮就跳回去（12-01 全拦的版本在眼镜上正常）
+  e = key('KeyZ'); page.onKeyUp(e);
+  console.assert(e.prevented && page.data.name === 'Rokidgym' && sel(page) === '开始跟练', '不认识的键也拦掉，选中不动');
   console.assert(page.data.showHint === true && page.data.hint === '前后滑选中 · 单击确认', '提示每次都显示（照原型；以前只显示头三次）');
 
   // 背部激活：普通明细不抢焦点，只选中末行「还有 8 段」。展开后翻页能看齐所有 10 段。

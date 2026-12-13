@@ -64,6 +64,9 @@ global.getApp = () => app;
   console.assert(page.data.title === '动作库' && page.data.count === '全部 102 个', '标题是动作库；只是看的时候底部只写数量（不写已选几个）');
   console.assert(texts(page) === '坐姿推胸,坐姿夹胸,俯卧撑,上斜俯卧撑,跪姿俯卧撑' && sel(page) === '坐姿推胸' && metas(page).indexOf('入门 · 器械,入门 · 器械,入门') === 0, '列表前 5 个，焦点在第一个上: ' + texts(page) + ' / ' + metas(page));
   console.assert(page.data.tabs.map((t) => t.text + (t.on ? '●' : '')).join() === '名称●,视图' && page.data.filters.map((t) => t.text + (t.on ? '●' : '')).join() === '全部●,胸,背,肩臂,腿,腹,全身,拉伸' && page.data.filters.every((t) => t.hot === false), '顶部：名称 / 视图两种看法，下面一行类别，焦点在动作上时导航不亮框');
+  // 不认识的键也拦掉，不交给系统（眼镜上放行会让系统挪焦点）：选中不动
+  const odd = key('KeyZ'); page.onKeyUp(odd);
+  console.assert(odd.prevented && sel(page) === '坐姿推胸', '不认识的键也拦掉，选中不动');
   // 单击进详情：只是看的时候只有「返回动作列表」（没有加入方案）
   page.onKeyUp(key('Enter'));
   console.assert(page.data.detailCls === 'detail' && page.data.pickerCls === 'picker hidden' && texts(page) === '返回动作列表', '进详情：只有返回动作列表（没有加入方案）');

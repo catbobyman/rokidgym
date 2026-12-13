@@ -12,6 +12,7 @@ import { menuAction } from '../../rules/menu.js';
 import { createHomeMenu, voiceChoices, voiceChoice } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, toggleVoiceMode, exitAgent } from '../../platform/voice-page.js';
+import { letSystemHandle } from '../../rules/input.js';
 import { iconOf } from '../../data/icons.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
@@ -140,7 +141,7 @@ export default {
       return;
     }
     if (act || event.code === 'Backspace') this.cancelVoice?.();
-    if (!act) return;                               // 不处理的键（第一层的双击）不拦，交给系统
+    if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击（交给系统退出智能体），别的拦掉
     event.preventDefault();
     if (this.adjust !== null) {                                       // 正在调体重：前后滑加减、双击取消
       if (act === 'back') { this.adjust = null; this.refresh(); return; }

@@ -16,6 +16,7 @@ import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent } from '../../platform/voice-page.js';
+import { letSystemHandle } from '../../rules/input.js';
 
 const READY_SEC = 3;                               // 开练前先数这么多秒（屏幕正中只有数字）
 // 行上的 go 写的是页面名，地址只在这里写
@@ -175,7 +176,7 @@ export default {
 
   onKeyUp(event) {
     const a = trainKey(this.session.state, event.code, this.doneSel);
-    if (!a) return;                                // 不处理的键不拦
+    if (!a) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击，别的拦掉
     event.preventDefault();
     this.cancelVoice?.();
     if (a === 'next' || a === 'prev') { this.doneSel = (this.doneSel + 1) % 2; this.apply(); return; }   // 练完那一屏只有两行：前后滑就是在两行之间换

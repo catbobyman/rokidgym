@@ -52,7 +52,7 @@
   - 大数字写 `white-space: nowrap`、宽度写死，不写百分比（会被横向压扁、折成两行）。
   - 竖排容器里的文字按内容宽度排（`align-items: flex-start`），文字的宽度写死，不写百分比。
 - 眼镜端是执行显示器：纯文字、无边框、每屏四到五行；完整信息放手机端。
-- `onKeyUp` 里只对自己处理的键调 `event.preventDefault()`。双击（`Backspace`）不处理就不要拦，否则退不出智能体。读 `event.code`，不读 `event.key`。
+- `onKeyUp` 里，自己处理的键调 `event.preventDefault()`。不处理的键里只有双击（`Backspace`）交给系统（拦掉它就退不出智能体），别的键就算不认识也拦：眼镜上一次滑动会连带送来别的键，放行的话系统自己挪焦点，高亮就跳回去。判断在 `rules/input.js` 的 `letSystemHandle`，页面和测试用同一份。读 `event.code`，不读 `event.key`。（2026-12-13 改；12-02 起写的是「只对自己处理的键调」，依据见 `docs/aiui-rules.md` 第 10 节。眼镜上还没验证。）
 - 生命周期：`onHide` 只停语音（调 `platform/speech.js` 的 `stop()`），不碰定时器；`onShow` 恢复语音。定时器只在 `onLoad` 启动一次，见上面定时器那条。（2026-12-02 之前这一条写的是「`onHide` 清定时器、`onShow` 先清再设」，那正是让倒计时停在第一秒的写法。）
 
 ## 命名

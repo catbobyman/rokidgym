@@ -11,6 +11,7 @@ import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
+import { letSystemHandle } from '../../rules/input.js';
 
 // 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
 // 不用先进入分类；名称是一屏 5 行的列表，视图是一屏 3 × 2 张的图墙；最下面是数量和 上一页 / 下一页 / 完成。
@@ -117,7 +118,7 @@ export default {
     const code = event.code;
     if (this.inDetail()) {
       const act = menuAction(code, ['detail']);                       // 详情只有一层：双击 = 回列表（path 给一项，menuAction 才把双击当成返回）
-      if (!act) return;
+      if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }
       event.preventDefault();
       this.cancelVoice?.();
       if (act === 'back') this.leaveDetail();
@@ -126,7 +127,7 @@ export default {
       return;
     }
     const res = pickerKey(this.p, this.count(), code);
-    if (!res) return;                                                // 不认识的键不拦
+    if (!res) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不认识的键也拦掉，只放行双击
     event.preventDefault();
     this.cancelVoice?.();
     if (res === 'back' || res === 'done') { wx.navigateBack(); return; }   // 双击 / 完成 = 离开这一页
@@ -141,7 +142,7 @@ export default {
     <view class="{{pickerCls}}">
       <view class="ptop">
         <text class="ptitle">{{title}}</text>
-        <view class="chips tabs">
+          <view class="chips tabs">
       <view class="chipbox" ink:for="{{tabs}}" ink:key="i" data-i="{{item.i}}" bindtap="tapChip">
         <view class="ring" style="border-color: {{item.ring}}">
           <text class="chip" style="color: {{item.color}}; background-color: {{item.bg}}; border: 1px solid {{item.edge}}; font-weight: {{item.fw}}; opacity: {{item.opacity}}">{{item.text}}</text>
