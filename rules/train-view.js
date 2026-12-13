@@ -29,8 +29,13 @@ const sideOf = (b) => (b ? b.side : null);      // 方案的一段（快照里�
 // 每格的宽度给整数，除不尽的余数分给前面几格。gap = 它后面要不要空隙
 export const progressBars = (outcome, width = 442) => {
   const chars = ((outcome && outcome.results) || []).join('').split('');
-  const n = chars.length, base = n ? Math.floor((width - 4 * (n - 1)) / n) : 0, more = n ? width - 4 * (n - 1) - base * n : 0;
-  return chars.map((c, i) => ({ i, w: base + (i < more ? 1 : 0), on: c === 'f', off: c !== 'f', gap: i < n - 1, color: c === 'f' ? '#40FF5E' : '#234626' }));
+  // 加组后格数可能超过屏幕宽度，先取消间隙，再把过密的格合并。
+  const size = Math.max(1, Math.ceil(chars.length / width));
+  const groups = [];
+  for (let i = 0; i < chars.length; i += size) groups.push(chars.slice(i, i + size).every(c => c === 'f'));
+  const n = groups.length, gap = n * 5 - 4 <= width ? 4 : 0;
+  const room = width - gap * (n - 1);
+  return groups.map((on, i) => ({ i, w: Math.floor(room / n) + (i < room % n ? 1 : 0), on, off: !on, gap: gap > 0 && i < n - 1, color: on ? '#40FF5E' : '#234626' }));
 };
 const BLANK = {
   tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, blockGap: 10, prev: false, next: false,
@@ -48,7 +53,9 @@ const OFF = { readyCls: 'ready hidden', runCls: 'run hidden', doneCls: 'finish h
 export function trainView(s, plan, sum, outcome, doneSel = 0) {
   const planTag = plan.name || '';
   if (s.phase === 'ready') {
-    return { ...BLANK, ...OFF, phase: 'ready', padCls: 'root ready', barCls: 'bar hidden', hint: '', planTag, timerText: String(Math.max(1, s.remain)), readyCls: 'ready', showReady: true };
+    return { ...BLANK, ...OFF, phase: 'ready', padCls: 'root ready', barCls: 'bar hidden',
+      barTag: s.paused ? '已暂停' : '', hint: s.safety ? '请停止训练并就医。' : s.paused ? '已暂停 · 单击继续' : '',
+      planTag, timerText: String(Math.max(1, s.remain)), readyCls: 'ready', showReady: true };
   }
   if (s.done) {
     const v = screenView({ ...DONE, context: planTag }, doneSel, true);
@@ -71,13 +78,13 @@ export function trainView(s, plan, sum, outcome, doneSel = 0) {
     name: rest ? restName : s.move.name + suffix(shown),
     context: `第 ${rest ? (next ? next.set : 1) : s.set} / ${shown.sets} 组`,
     timerText: mmss(Math.max(0, s.remain)),
-    cueLabel: rest ? '下组要领' : '动作要领', cueText: shown.cue || '',
-    showNext: !rest && !!after,
+    cueLabel: s.safety ? '安全提醒' : rest ? '下组要领' : '动作要领', cueText: s.safety ? '请停止训练并就医。' : shown.cue || '',
+    showNext: !s.safety && !rest && !!after,
     nextText: !after ? '' : `接着练：${s.pairedNext ? '换边，' : ''}${MOVES[after.slug].name}${suffix(after)}`,
     segments: progressBars(outcome),
     iconToggle: iconOf(s.paused ? 'play' : 'pause'), toggleText: s.paused ? '继续' : '暂停',   // 单击永远是暂停 / 继续；跳过用向前滑，倒退用向后滑
     showRest: rest && !s.paused, showWork: !rest || s.paused,  // 语音暂停休息后，点按也能继续
-    hint: s.paused ? '单击继续 · 双击退出' : rest ? '后滑重做上一组 · 单击或前滑结束休息' : '后滑倒退 · 单击暂停 / 继续 · 前滑跳过',
+    hint: s.safety ? '已暂停 · 双击退出' : s.paused ? '单击继续 · 双击退出' : rest ? '后滑重做上一组 · 单击或前滑结束休息' : '后滑倒退 · 单击暂停 / 继续 · 前滑跳过',
     planTag, runCls: 'run', showRun: true,
     ...spriteOf(shown.slug, s.paused, shown.side),
   };

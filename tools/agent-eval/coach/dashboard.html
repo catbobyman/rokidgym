@@ -1,0 +1,77 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rokidgym · 交互回放</title>
+<style>
+body{margin:4vw auto;width:92%;max-width:1140px;background:#101a17;color:#eef8f4;font:16px/1.6 system-ui}
+h1{font-size:30px} p,small{color:#acc6b8} button{margin-block:3px;padding:9px 16px;border:none;border-radius:6px;font-size:15px;background:#beffc2;cursor:pointer;margin-right:10px}
+#stats{font-size:19px;margin:22px 0}summary{display:grid;grid-template-columns:56px minmax(180px,1fr) 1fr 60px;gap:12px;cursor:pointer;padding:10px 0}
+details{border-top:1px solid #2c433a}pre{overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px;background:#09110e;padding:18px}b{color:#92efac}.fail b{color:#ffab83}
+@media(max-width:660px){summary{grid-template-columns:36px 1fr 43px}summary span:nth-child(3){grid-area:2/2;color:#acc6b8}pre{overflow-wrap:anywhere}}
+</style>
+<h1>Rokidgym　交互回放</h1>
+<p>六页业务脚本离线运行。识别、时钟、存储和播报由测试环境模拟。L 为连续十句及下次排课，Q 为本地短令，X 含故障注入，V 为新增口语。展开可查调用和最终状态。</p>
+<button id="run">运行回放</button><button id="filter">仅看未通过</button><button id="routes">模型偏差</button><button id="save" disabled>导出明细</button>
+<div id="stats" role="status">等待运行</div><div id="rows"></div>
+<script type="importmap">/*MODULES*/</script>
+<script type="module">
+import { replay, scoreArchive } from '/*ENTRY*/';
+const input = /*RESULTS*/;
+const $ = id => document.getElementById(id);
+let data = [], mode="all";
+const history = scoreArchive(input);
+
+
+const labels={P:'排课',T:'控制',S:'边界',N:'导航',H:'问答',U:'扩展操作',V:'新说法',L:'连续旅程',Q:'短令',X:'压力'};
+function show(){
+  $('rows').replaceChildren();
+  for (const r of [...data.filter(x=>x.id.startsWith('L')),...data.filter(x=>!x.id.startsWith('L'))]) {
+    if(mode==='failed' && r.ok) continue;
+    if(mode==='route' && !r.studioMismatch) continue;
+    const d=document.createElement('details'), s=document.createElement('summary'), pre=document.createElement('pre');
+    for(const text of [r.id,r.say,r.goal,r.ok?'通过':'未过']){
+      const item=document.createElement(s.children.length===3?'b':'span');
+      item.textContent=text;
+      s.append(item);
+    }
+    pre.textContent=JSON.stringify(r,null,2);
+    if(r.studioMismatch) {
+      const note = document.createElement('small');
+      note.textContent = 'Studio 工具或参数与期望有差异，右侧显示业务结果。';
+      d.append(note);
+    }
+    if(!r.ok) d.className='fail';
+    d.prepend(s); d.append(pre); $('rows').append(d);
+  }
+  if (data.length && !$('rows').childElementCount) $('rows').textContent='没有符合筛选条件的场景。';
+}
+$('run').onclick=async()=>{
+  $('run').disabled=true;
+  try{
+    data=await replay(input);
+    for (const r of data) {
+      const row = history.find(x=>x.id===r.id);
+      if (row && !row.ok) r.studioMismatch=row;
+    }
+    const stat=rows=>rows.filter(r=>r.ok).length+'/'+rows.length;
+    const groups=[...new Set(data.map(r=>r.id[0]))];
+    $('stats').textContent='业务检查 '+stat(data)+'　·　主样本 '+stat(data.filter(r=>r.ms!==undefined && !r.id.startsWith('V')))+'　·　'+groups.map(k=>labels[k]+' '+stat(data.filter(r=>r.id.startsWith(k)))).join('　')+
+       '　·　Studio 归档严格匹配 '+stat(history);
+    show(); $('save').disabled=false;
+  }catch(e){ $('stats').textContent=String(e); }
+  finally{ $('run').disabled=false; }
+};
+function filter(next) {
+  mode=mode===next?'all':next;
+  $('filter').textContent=mode==='failed'?'显示所有场景':'仅看未通过';
+  $('routes').textContent=mode==='route'?'显示所有场景':'模型偏差';
+  show();
+}
+$('filter').onclick=()=>filter('failed');
+$('routes').onclick=()=>filter('route');
+$('save').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.download='rokid-field-replay.json'; a.click(); URL.revokeObjectURL(a.href);
+};
+</script></html>

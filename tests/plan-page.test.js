@@ -31,6 +31,7 @@ const { loadPage } = require('./page.js');
 
   // ---- 新草稿：方案一，还没有动作。只有 选动作 / 整套节奏 ----
   const plan = await open();
+  assert.equal(plan.voiceContext().visiblePlan, null, '空草稿可以编辑，不能宣布有可练方案');
   assert.equal(plan.data.tag, '自己排');
   assert.equal(plan.data.name, '方案一');
   assert.equal(texts(plan), '选动作,整套节奏');
@@ -44,6 +45,7 @@ const { loadPage } = require('./page.js');
   // ---- 从动作库回来（在详情里点了「加入方案」）：草稿多了动作，选中停在「选动作」上 ----
   app.globalData.draft.blocks.push({ slug: 'push-up', sets: 2, workSec: 30, restSec: 15 });
   plan.onShow();
+  assert.equal(plan.voiceContext().visiblePlan, plan.draft, '编辑页的可见方案就是当前草稿');
   assert.equal(texts(plan), '俯卧撑,选动作,整套节奏,保存方案');
   assert.equal(plan.data.rows[0].meta, '2组 · 30秒 · 休15秒');
   assert.equal(plan.data.context, '1 个动作 · 2 组 · 01:15');
@@ -161,5 +163,10 @@ const { loadPage } = require('./page.js');
   assert.equal(nav.pop(), '返回');
   assert.equal(store.myPlans.length, 0, '确认后才删');
 
+  app.globalData.draft = { id: 'manual-3', name: '晚练', blocks: [{ slug: 'plank', sets: 2, workSec: 30, restSec: 0 }] };
+  const edited = await open();
+  app.globalData.draft = null;
+  tap(edited, '平板支撑'); tap(edited, '组数'); edited.tapMore(); edited.tapMore(); edited.tapConfirm();
+  assert.equal(edited.voiceContext().draft.minutes, 2, '手工调参后时长刷新，即使全局草稿被换课清掉，语音也能取得当前草稿');
   console.done('plan-page.test.js');
 })().catch((error) => { console.error(error); process.exit(1); });

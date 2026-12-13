@@ -6,7 +6,7 @@ require('../tests/tap.js');
 //   今天练什么 → 训练记录（去训练记录页）
 // 确认方案那一层：主操作在最上面，下面是返回换方案，再往下是每个动作（只给人看）。
 // 这里测的是：每一层显示什么、每一行通向哪。菜单机制本身在 menu.test.js。
-const { menuLevel, createHomeMenu } = require('./home.js');
+const { menuLevel, createHomeMenu, profileWithWeight, visiblePlanRows } = require('./home.js');
 const { screenView } = require('./menu.js');
 
 const names = (lv) => lv.rows.map((r) => r.name).join(',');
@@ -167,11 +167,23 @@ console.assert(names(tm.level()) === '胸部激活,胸部力量,胸部强化' &&
 const many = Array.from({ length: 7 }, (_, i) => ({ id: `m${i}`, name: `方案${i + 1}`, blocks: [{ slug: 'push-up', sets: 2, workSec: 30, restSec: 15 }] }));
 const mp = createHomeMenu(() => many);
 mp.enter(); mp.enter();                                               // 开始跟练 → 自拟方案（七套，比一屏长）
+console.assert(visiblePlanRows(mp).map(r => r.i).join() === '0,1,2,3,4', '第一页只收本屏可见的方案');
 mp.page(1);
+console.assert(visiblePlanRows(mp).map(r => r.i).join() === '2,3,4,5,6', '翻页后用镜腿和手机相同的开窗规则');
 console.assert(mp.sel() === 5 && mp.level().title === '自拟方案', '往后翻一屏：从第 1 行跳到第 6 行');
 mp.page(1);
 console.assert(mp.sel() === 6, '一直往后翻：停在最后一行');
 mp.page(-1);
 console.assert(mp.sel() === 1, '往前翻一屏：往回跳 5 行');
+
+mp.open(['plans', 'personal']);
+mp.page(1);
+console.assert(visiblePlanRows(mp).map(r => r.i).join() === '3,4,5,6', '末尾自己排按钮不算方案');
+mp.open(['plans', 'personal', many[0].id]);
+console.assert(mp.level().plan === many[0] && !visiblePlanRows(mp).length, '自拟详情只有眼前这一套可开练');
+console.assert(profileWithWeight({ height: 180 }, 68).height === 180 && profileWithWeight(null, 68).weight === 68, '语音调整体重保留其它字段');
+for (const invalid of [29, 201, 68.5, '68', null, Infinity]) {
+  console.assert(profileWithWeight(null, invalid) === null, '体重越界或类型错误拒绝写入');
+}
 
 console.done('home.test.js');

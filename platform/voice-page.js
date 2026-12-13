@@ -1,5 +1,6 @@
-import { hear, submitVoiceText } from './agent.js';
+import { hear, submitVoiceText, discardProposal } from './agent.js';
 import { createVoiceMode } from './listen.js';
+import { stageOf } from '../rules/turn.js';
 import { speak } from './speech.js';
 import { setOpenPath } from './appstate.js';
 
@@ -7,10 +8,15 @@ let foreground = null, modeOn = false, modeHint = '';
 const showMode = () => {
   if (!foreground) return;
   const { page, listening } = foreground;
-  if (listening) listening(modeOn && modeHint === '请说指令');
+  if (listening) {
+    const awake = modeOn && modeHint === '请说指令';
+    listening(awake);
+    if (awake) foreground.origin = stageOf(foreground.where());
+    else if (modeHint !== '处理中…') foreground.origin = null;
+  }
   page.setData({ voiceModeOn: modeOn, voiceModeHint: modeHint });
 };
-const mode = createVoiceMode((text, done) => foreground && submitVoiceText(text, foreground.where, foreground.apply, done),
+const mode = createVoiceMode((text, done) => foreground && submitVoiceText(text, foreground.where, foreground.apply, done, foreground.origin),
   (on, hint) => { modeOn = on; modeHint = hint; showMode(); });
 // 状态（说「健健」唤起 / 请说指令 / 处理中 / 收音失败的原因）显示在当前页面顶部的亮色状态条里
 
@@ -22,6 +28,7 @@ export function showVoicePage(page, where, apply, listening) {
   const entry = { page, where, apply, listening, cancel: null };
   foreground = entry;
   page.cancelVoice = () => {
+    discardProposal(where);
     if (entry.cancel) entry.cancel();
     if (foreground === entry) mode.cancelCommand();
   };
@@ -51,6 +58,8 @@ export function wakeOn(page, event) {
   if (foreground?.page !== page) return;
   if (mode.isOn()) { event?.preventDefault?.(); return; }
   const entry = foreground;
+  // 已识别、仍在等模型时再次按下助手键，允许用户打断。收音期间的重复键仍不叠开。
+  if (entry.cancel && !page.data.voiceListening) entry.cancel();
   const cancel = hear(event, entry.where, entry.apply, (active) => {
     if (entry.listening) entry.listening(active);
     page.setData({ voiceListening: active });

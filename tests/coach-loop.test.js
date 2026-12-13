@@ -1,0 +1,104 @@
+require('./tap.js');
+// 复用 Studio 模型对合成句的实际输出做离线回归。不申请任何设备权限。
+const assert = require('node:assert/strict');
+const { loadPage } = require('./page.js');
+const { evaluate, host } = require('../tools/agent-eval/coach/replay.js');
+const { quickCall } = require('../rules/shortcuts.js');
+const { clarifyPlan } = require('../rules/turn.js');
+const samples = require('../docs/coach-loop/studio.json').concat(require('../docs/coach-loop/extra.json'));
+const modelPlan = args => ({name:'plan_make',args});
+const nextTick = () => new Promise(resolve => setImmediate(resolve));
+
+async function check() {
+  const pages = {};
+  for (const key of ['index','train','plan','ai-plan','library','history']) pages[key] = await loadPage(key);
+  const items = await evaluate(samples, pages);
+  // 久坐单动作不足时，验证同场景系统课片段、实算时长和跳转后的反馈。
+  const stretch = items.find(x => x.id === 'P04');
+  assert.equal(stretch.end.sec,290);
+  assert.equal(stretch.end.title,'久坐拉伸4分50秒');
+  assert.match(stretch.end.said.join(''),/4 分 50 秒/);
+  assert.equal(items.length,121);
+  assert.deepEqual(items.filter(x => !x.ok).map(x=>x.id), []);
+  assert.equal(items.filter(x=>x.id.startsWith('L')).length,11);
+  assert.equal(items.filter(x=>x.id.startsWith('V')).length,16);
+  assert.deepEqual(quickCall('按上次再练一次',{page:'history',selectedAt:123}).args,{index:1});
+  assert.deepEqual(clarifyPlan(modelPlan({minutes:10,noJump:false,noLunge:false}),'只改十分钟').args,{minutes:10});
+  assert.equal(clarifyPlan(modelPlan({noJump:false}),'这回可以跳').args.noJump,false);
+
+  const bad = host(pages);
+  try {
+    bad.setup('plan');
+    for (const args of ['{', null, [], 'false']) {
+      await bad.ask('给我存一下', [{name:'plan_save', args}, {name:'plan_start', args:{}}]);
+      assert.equal(bad.read().saved,0,'损坏的参数不能按默认方案保存');
+      assert.equal(bad.read().page,'plan','忽略第二个工具事件');
+    }
+  } finally { bad.close(); }
+  for (const how of ['cancel','expire','accept','manual','safety','hide']) {
+    const h = host(pages);
+    try {
+      h.setup('rest');
+      const original = h.page().plan;
+      await h.ask('在健身房，想看看上肢',modelPlan({part:'肩臂',gear:true}));
+      assert.equal(h.page().plan,original);
+      assert.match(h.page().data.hint,/确认换课/);
+      assert.equal(h.db.memory,undefined);
+      if (how==='expire') h.tick(21);
+      if (how==='cancel') await h.ask('不换了');
+      if (how==='manual') h.page().tapToggle();
+      if (how==='safety') await h.ask('我膝盖很疼');
+      if (how==='hide') { h.page().onHide(); h.page().onShow(); }
+      await h.ask('确认换课');
+      assert.doesNotMatch(h.page().data.hint,/确认换课/);
+      if (how==='accept') {
+        assert.equal(h.page().plan.part,'肩臂');
+        assert.equal(h.db.memory.gear,true);
+        assert.equal(h.db.records.at(-1).plan.part,'腿');
+        assert.ok(h.page().session.state.phase==='ready');
+      } else {
+        assert.equal(h.page().plan,original);
+        assert.equal(h.db.memory,undefined);
+      }
+    } finally { h.close(); }
+  }
+  for (const mode of ['single','continuous']) {
+    const h = host(pages);
+    try {
+      h.setup('rest',mode==='continuous');
+      h.tick(19);
+      if (mode==='continuous') h.emit('健健');
+      else h.page().onVoiceWakeup({preventDefault(){}});
+      h.tick(2);
+      h.emit('跳过');
+      await nextTick();
+      assert.equal(h.read().phase,'work','转写跨越休息边界不能跳掉新组');
+      assert.equal(h.read().set,2);
+      assert.equal(h.read().signals,0);
+    } finally { h.close(); }
+  }
+  const h = host(pages);
+  try {
+    h.setup('work');
+    for (const [action, text] of [['pause','千万别停'],['next-exercise','别切到下一个动作'],['quit','我没说要结束训练']]) {
+      await h.ask(text,{name:'training',args:{action}});
+      assert.equal(h.read().phase,'work');
+      assert.equal(h.read().paused,false);
+    }
+    await h.ask('结束休息');
+    assert.equal(h.read().phase,'work');
+    assert.equal(h.read().signals,0);
+    await h.ask('我练了多久了','只剩下最后一分钟');
+    assert.doesNotMatch(h.spoken.join(''),/最后一分钟/);
+    h.tick(40);
+    await h.ask('这组不做了');
+    assert.equal(h.read().phase,'rest');
+    await h.ask('以后不要安排这个动作');
+    assert.equal(h.db.memory,undefined,'休息中不猜当前或下一动作');
+    await h.ask('我觉得这套还不错',{name:'plan_save', args:{name:'训练副本'}});
+    const saved=JSON.stringify(h.db.myPlans);
+    await h.ask('后面每个动作少做一组');
+    assert.equal(JSON.stringify(h.db.myPlans),saved,'已存的副本不能随临时调整变动');
+  } finally { h.close(); }
+}
+check().then(()=>console.done('coach-loop.test.js')).catch(e=>{ console.error(e);process.exitCode=1; });

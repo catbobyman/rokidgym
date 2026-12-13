@@ -7,7 +7,7 @@
 <script setup>
 import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
 import { loadPlans, savePlans } from '../../platform/storage.js';
-import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
+import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, refreshDraft, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 import { letSystemHandle } from '../../rules/input.js';
@@ -32,7 +32,7 @@ export default {
   },
   // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
   onShow() {
-    showVoicePage(this, () => ({ page: 'plan' }), (e) => {
+    showVoicePage(this, () => this.voiceContext(), (e) => {
       if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
       if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
       if (e.type !== 'screen') return false;
@@ -47,6 +47,11 @@ export default {
       this.fromPicker = false;
     }
     this.refresh();
+  },
+
+  // 训练中换课会清空共享草稿。退回编辑页时，以本页显示的草稿为准。
+  voiceContext() {
+    return { page: 'plan', draft: this.draft, visiblePlan: this.draft.blocks.length ? this.draft : null };
   },
 
   // 这一层显示什么。正在调数值时，下面那一排（手机点的 − ＋ 取消 确认）跟着显示
@@ -65,8 +70,8 @@ export default {
     const res = menu.enter();
     if (res && res.pick) {                                           // 数值行：单击正在调的那一项 = 确认；单击别的项 = 换成调那一项
       if (this.editing && this.editing.field === res.pick.field && this.editing.index === res.pick.index) {
-        this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value;
-        this.editing = null;
+        this.confirm();
+        return;
       } else this.editing = { index: res.pick.index, field: res.pick.field, value: this.draft.blocks[res.pick.index][res.pick.field] };
       this.refresh();
       return;
@@ -107,7 +112,13 @@ export default {
 
   // 调数值：向前滑加一档，向后滑减一档
   adjust(d) { this.editing.value = stepValue(this.editing.field, this.editing.value, d); this.refresh(); },
-  confirm() { this.editing = null; this.refresh(); },               // 手机点「确认」：正在调的那一项本来就在选中上
+  confirm() {
+    const { index, field, value } = this.editing;
+    this.draft.blocks[index][field] = value;
+    refreshDraft(this.draft);
+    this.editing = null;
+    this.refresh();
+  },
 
   tapRow(e) { this.cancelVoice?.(); this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
   tapNext() { this.cancelVoice?.(); this.menu.page(1); this.refresh(); },
@@ -115,7 +126,7 @@ export default {
   tapLess() { this.cancelVoice?.(); if (this.editing) this.adjust(-1); },
   tapMore() { this.cancelVoice?.(); if (this.editing) this.adjust(1); },
   tapCancel() { this.cancelVoice?.(); if (this.editing) this.back(); },
-  tapConfirm() { this.cancelVoice?.(); if (this.editing) { this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value; this.confirm(); } },
+  tapConfirm() { this.cancelVoice?.(); if (this.editing) this.confirm(); },
 
   onKeyUp(event) {
     const act = draftKey(event.code, this.menu.path(), !!this.editing);

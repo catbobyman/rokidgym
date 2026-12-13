@@ -14,8 +14,14 @@ export function makeRecord(at, plan, moves, outcome, profile) {
   if (!outcome.any) return null;
   const prof = typeof profile === 'number' ? { weight: profile } : normalizeProfile(profile);   // 也接体重数字（老调用）
   const blocks = plan.blocks.map((b) => ({ slug: b.slug, ...(b.side ? { side: b.side } : {}), name: moves[b.slug].name, part: moves[b.slug].part, sets: b.sets, workSec: b.workSec, restSec: b.restSec, met: moveMet(moves[b.slug]) }));
+  // 按历史方案重练仍可遵循这次明确说过的限制，不把训练时的可变对象存进记录。
+  const context = {};
+  for (const field of ['part', 'level', 'minutes', 'needsGear', 'autoName']) {
+    if (plan[field] !== undefined) context[field] = plan[field];
+  }
+  if (plan.constraints) context.constraints = { ...plan.constraints, exclude: (plan.constraints.exclude || []).slice() };
   return { at, seconds: outcome.seconds, finished: outcome.finished, profile: prof, kcal: energyOf(plan, outcome.results, outcome.seconds, moves, prof).kcal,
-    plan: { id: plan.id, name: plan.name, ...(plan.equipment ? { equipment: plan.equipment } : {}), blocks }, results: outcome.results.slice() };
+    plan: { id: plan.id, name: plan.name, ...context, ...(plan.equipment ? { equipment: plan.equipment } : {}), blocks }, results: outcome.results.slice() };
 }
 
 // 每个部位做满了几组：每个做满的组算到它那个动作的部位上，不看方案叫什么

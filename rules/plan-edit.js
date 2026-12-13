@@ -15,6 +15,7 @@ const blockName = (b) => (MOVES[b.slug] ? MOVES[b.slug].name : b.name || b.slug)
 export function stepValue(field, value, direction) {
   return Math.min(MAX[field], Math.max(MIN[field], value + direction * STEP[field]));
 }
+export const validValue = (field, value) => FIELDS.includes(field) && Number.isInteger(value) && value >= MIN[field] && value <= MAX[field];
 
 export const editValue = (field, value) => `${value} ${unit(field)}`;
 export const fieldLabel = (field) => LABEL[field];
@@ -37,7 +38,8 @@ export function chineseNumber(n) {
 
 // 新草稿默认叫「方案一」「方案二」……（2026-12-08 小陈定的），跳过已经用过的名字和标识
 export function manualDraft(plan, saved = []) {
-  if (plan) return { ...plan, blocks: plan.blocks.map((b) => ({ ...b })) };
+  if (plan) return { ...plan, blocks: plan.blocks.map((b) => ({ ...b })),
+    ...(plan.constraints ? { constraints: { ...plan.constraints, exclude: (plan.constraints.exclude || []).slice() } } : {}) };
   let n = 1;
   while (saved.some((p) => p.id === `manual-${n}` || p.name === `方案${chineseNumber(n)}`)) n++;
   return { id: `manual-${n}`, name: `方案${chineseNumber(n)}`, blocks: [] };
@@ -49,6 +51,7 @@ export function toggleDraftMove(draft, slug) {
     const { sets, workSec, restSec } = LEVEL_RULE['入门'];
     draft.blocks.push(...blocksOf(slug, sets, workSec, restSec));
   }
+  refreshDraft(draft);
 }
 
 // 整套节奏的三个档（小陈在 HTML 原型里定的）：名字、每个动作几组、单组做几秒、组间休几秒
@@ -60,6 +63,7 @@ export function applyRhythm(draft, rhythm) {
   const slugs = [];
   draft.blocks.forEach((b) => { if (slugs.indexOf(b.slug) < 0) slugs.push(b.slug); });
   draft.blocks = slugs.reduce((all, slug) => all.concat(blocksOf(slug, sets, workSec, restSec)), []);
+  refreshDraft(draft);
 }
 
 // 一套方案练下来多少秒：每段「组数 ×（单组时长 + 休息）」，最后一段不算休息
@@ -82,11 +86,11 @@ const EDIT = { rowH: 33, mainH: 34, metaW: 150 };
 export function draftLevel(path, draft, saved, adjusting) {
   const [a, b] = path;
   const index = Number(String(a || '').slice(5));
-  const edit = () => ({ ...EDIT, tag: '自己排', title: draft.name, context: planSummary(draft), hint: '单击动作改数值 · 双击返回，不自动保存', rows: [
+  const edit = () => ({ ...EDIT, tag: '自己排', title: draft.name, context: planSummary(draft), hint: draft.shortage || '单击动作改数值 · 双击返回，不自动保存', rows: [
     ...draft.blocks.map((x, i) => ({ id: `move-${i}`, icon: 'pencil-simple', name: blockName(x), value: `${x.sets}组 · ${x.workSec}秒 · 休${x.restSec}秒`, next: [`move-${i}`] })),
     { id: 'add', icon: 'barbell', name: '选动作', value: `${new Set(draft.blocks.map((x) => x.slug)).size} 个已选`, go: 'library' },
     { id: 'rhythm', icon: 'timer', name: '整套节奏', next: ['rhythm'] },
-    // 原型里还有「语音改名」，项目里没有语音识别，没做；方案存过又把动作删光了，这里换成「删除方案」
+    // 方案存过又把动作删光了，这里换成「删除方案」
     ...(draft.blocks.length ? [{ id: 'save', icon: 'check', name: '保存方案', main: true, go: 'save' }] : saved ? [{ id: 'remove', icon: 'x', name: '删除方案', next: ['remove'] }] : []),
   ] });
   if (a === undefined) return edit();
@@ -106,10 +110,21 @@ export function draftLevel(path, draft, saved, adjusting) {
 
 export const createDraftMenu = (getLevel) => createMenu(getLevel);
 
-// 一套方案练下来大约几分钟：按组数和时长算，四舍五入到整分钟，至少 1 分钟（排课器和偏好记忆用）
-export function planMinutes(plan) {
-  const sec = plan.blocks.reduce((a, b) => a + b.sets * (b.workSec + b.restSec), 0);
-  return Math.max(1, Math.round(sec / 60));
+// 统计和屏幕使用同一时长，最后一组后的休息不计入。
+export const planMinutes = plan => Math.max(1, Math.round(planSeconds(plan) / 60));
+export function durationText(plan) {
+  const sec = planSeconds(plan);
+  if (!sec || sec < 60) return `${sec} 秒`;
+  return sec % 60 ? `${Math.floor(sec / 60)} 分 ${sec % 60} 秒` : `${sec / 60} 分钟`;
+}
+
+// 手动和语音都对副本编辑。用户自取的名字不跟时长改，自动生成的名称则跟随实际内容。
+export function refreshDraft(draft) {
+  draft.minutes = draft.blocks.length ? planMinutes(draft) : 0;
+  draft.needsGear = draft.blocks.some(b => MOVES[b.slug]?.gear);
+  if (draft.autoName) draft.name = draft.part + durationText(draft).replace(/ /g, '');
+  if (draft.notes) draft.notes = [];
+  delete draft.shortage;
 }
 
 // 读个人方案时跳过已经不在动作库的动作；不再有动作的方案不列出。

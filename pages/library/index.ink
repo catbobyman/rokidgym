@@ -5,10 +5,12 @@
 </script>
 
 <script setup>
-import { catalog, createPickerState, DETAIL, moveDetail, pickerView, pickerKey, pickerMoves, pickerPage } from '../../rules/library.js';
+import { catalog, createPickerState, demoError, DETAIL, focusMove, moveDetail, pickerView, pickerKey, pickerMoves, pickerPage } from '../../rules/library.js';
 import { MOVES } from '../../data/moves.js';
 import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
+import { loadMemory } from '../../platform/storage.js';
+import { allowedMove } from '../../rules/coach-plan.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 import { letSystemHandle } from '../../rules/input.js';
@@ -30,26 +32,53 @@ export default {
 
   onLoad(query = {}) {
     this.list = catalog(MOVES);                                      // 数据是动作库 data/moves.js，只放已经有动画的（hasSprite）
-    this.picking = query.pick === '1';                               // 从排课页「选动作」进来：手里有草稿
-    this.draft = this.picking ? currentDraft() : null;
+    this.draft = query.pick === '1' ? currentDraft() : null;         // 从排课页「选动作」进来：手里有草稿
+    this.picking = !!this.draft;
     this.p = createPickerState();
     this.demo = undefined;                                           // 详情里看的是哪个动作（列表里的标识）
     this.right = false;                                              // 详情里看的是不是另一边的示范
+    if (query.demo) this.voiceEffect({ type: 'demo', slug: query.demo, right: query.right === '1', op: 'view' });
   },
   onShow() {
-    showVoicePage(this, () => ({ page: 'library', recordOnly: this.picking }), (e) => {
-      if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: '/pages/plan/index' }); return; }
-      if (e.type !== 'screen') return false;
-      if (e.target === 'exit') return exitAgent();
-      if (e.target === 'home') return voiceBack(true);
-      if (e.target === 'back') { if (this.inDetail()) this.leaveDetail(); else voiceBack(); return; }
-      return false;
-    });
+    showVoicePage(this, () => this.voiceContext(), (e) => this.voiceEffect(e));
     this.draw();
   },
 
-  // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改。
-  // 挑动作时只开放只读的历史查询，不让语音换掉正在编辑的草稿。
+  voiceContext() {
+    const move = this.inDetail() ? MOVES[this.demo] : this.p.zone === 'moves' && pickerMoves(this.p, this.list)[this.p.focus];
+    return { page: 'library', recordOnly: this.picking, currentMove: move?.name };
+  },
+  voiceEffect(e) {
+    if (e.type === 'goto' && e.page === 'plan' && !this.picking) { wx.navigateTo({ url: '/pages/plan/index' }); return; }
+    if (e.type === 'demo') {
+      const error = demoError(e.slug, e.right);
+      if (error) return error;
+      if (e.op !== 'view') {
+        if (e.op !== 'add' && e.op !== 'remove') return false;
+        const reason = this.setChosen(e.slug, e.op === 'add');
+        if (reason) return reason;
+      }
+      focusMove(this.p, this.list, e.slug);
+      this.openDetail(e.slug, e.right);
+      if (e.op === 'add') return `${MOVES[e.slug].name}已加入方案。`;
+      if (e.op === 'remove') return `${MOVES[e.slug].name}已移出方案。`;
+      return;
+    }
+    if (e.type !== 'screen') return false;
+    if (e.target === 'exit') return exitAgent();
+    if (e.target === 'home') return voiceBack(true);
+    if (e.target === 'back') { if (this.inDetail()) this.leaveDetail(); else voiceBack(); return; }
+    return false;
+  },
+  // 语音可重复下同一条指令，不能用 toggle 把上次的改动撤销掉。
+  setChosen(slug, chosen) {
+    if (!this.picking) return '请先从方案里进入选动作。';
+    const found = this.draft.blocks.some((b) => b.slug === slug);
+    if (found === chosen) return chosen ? '方案里已有这个动作。' : '方案里没有这个动作。';
+    if (chosen && !allowedMove(slug, this.draft, loadMemory())) return '这个动作不符合当前方案或偏好限制。';
+    toggleDraftMove(this.draft, slug);
+  },
+
   onHide() { hideVoicePage(this); },
   onUnload() { hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
@@ -75,9 +104,9 @@ export default {
       { c1: v.c1, c2: v.c2, c3: v.c3, c4: v.c4, c5: v.c5, c6: v.c6 }));
   },
 
-  openDetail(id) {
+  openDetail(id, right = false) {
     this.demo = id;
-    this.right = false;
+    this.right = right;
     this.detailMenu = createMenu(() => ({ rows: moveDetail(this.demo, this.list, this.picking, false, this.right).rows }));
     this.draw();
   },
@@ -85,8 +114,10 @@ export default {
   enterDetail() {
     const res = this.detailMenu.enter();
     if (!res) return;
-    if (res.go === 'toggle' && this.picking) toggleDraftMove(this.draft, String(this.demo).split(':')[0]);   // 单侧的动作按动作选，进草稿时拆成左右两段
-    else if (res.go === 'side') this.right = !this.right;
+    if (res.go === 'toggle' && this.picking) {
+      const reason = this.setChosen(this.demo, !this.draft.blocks.some((b) => b.slug === this.demo));
+      if (reason) { this.setData({ hint: reason }); return; }
+    } else if (res.go === 'side') this.right = !this.right;
     else if (res.go === 'back') { this.leaveDetail(); return; }
     this.draw();
   },

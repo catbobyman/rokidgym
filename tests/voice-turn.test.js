@@ -128,7 +128,8 @@ async function modelTimeout() {
 }
 
 async function executeReply(apply) {
-  wake(apply);
+  // 训练中的换课需二次确认，这里用首页排课单独测试 apply 的失败反馈。
+  hear({ preventDefault() {} }, () => ({page:'home'}), apply);
   const mic = microphones.at(-1), before = prompts.length;
   mic.say('我想练十分钟的腿，徒手');
   mic.say('我想练十分钟的腿，徒手');

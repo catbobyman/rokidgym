@@ -1,6 +1,6 @@
 // 平台接口：听一句话，只接最终结果（interimResults 保持 false，见 docs/aiui-rules.md 第 6 节）。
 // start() 必须在用户交互中同步调用；Studio 已验证 onVoiceWakeup 可以启动。
-import { voiceInput, WAKE_HINT } from '../rules/voice-mode.js';
+import { voiceBatch, WAKE_HINT } from '../rules/voice-mode.js';
 
 const TIMEOUT_MS = 6000;
 // Ink 0.20.1 的 clearTimeout 只收整数，传 undefined 会抛 TypeError（Node 里是空操作）：没有在等的定时器就不清
@@ -54,10 +54,11 @@ export function listenOnce(onText, onNothing) {
 // 连续三次一句都没听到才放弃，免得宿主立刻结束时空转。submit 返回这条指令的取消函数。
 export function createVoiceMode(submit, show) {
   let current = null;
-  const waiting = (s) => { s.phase = 'wake'; show(true, WAKE_HINT); };
+  const waiting = (s) => { s.interruptUntil = 0; s.phase = 'wake'; show(true, WAKE_HINT); };
   const dropTimer = (s) => { clearTimer(s.timer); s.timer = undefined; };
   const clearCommand = (s) => {
     dropTimer(s);
+    s.interruptUntil = 0;
     const cancel = s.cancel;
     s.cancel = null;
     s.turn = null;
@@ -73,12 +74,47 @@ export function createVoiceMode(submit, show) {
   };
   // 提示都显示在顶部的亮色状态条里，所以不超过十个字。
   const failure = (event) => failureKind(event) === 'permission' ? '麦克风权限未开启。' : '收音失败，请回首页重开';
+  const listenFor = (s, phase, ms) => {
+    dropTimer(s);
+    s.phase = phase;
+    show(true, '请说指令');
+    s.timer = setTimeout(() => { if (current === s) waiting(s); }, ms);
+  };
+  function handleBatch(s, lines) {
+    const now = Date.now();
+    const batch = voiceBatch(lines, s.phase, s.interruptUntil > now);
+    if (!batch) return;                  // 只有标点时不消费也不延长唤起窗口
+    s.got = true;
+    const { text, awake } = batch;
+    if (!text) {
+      if (s.phase === 'busy') s.interruptUntil = awake ? now + TIMEOUT_MS : 0;
+      else if (awake) { s.interruptUntil = 0; listenFor(s, 'command', TIMEOUT_MS); }
+      else if (s.phase === 'interrupt') { dropTimer(s); waiting(s); }
+      return;
+    }
+    clearCommand(s);
+    s.phase = 'busy';
+    if (awake) s.interruptUntil = now + TIMEOUT_MS;
+    show(true, '处理中…');
+    const id = s.turn = {};
+    const done = () => {
+      if (current !== s || s.turn !== id) return;
+      s.turn = s.cancel = null;
+      const remaining = s.interruptUntil - Date.now();
+      if (remaining > 0) listenFor(s, 'interrupt', remaining);
+      else waiting(s);
+    };
+    const cancel = submit(text, done);
+    if (!cancel) done();
+    else if (s.turn === id) s.cancel = cancel;
+  }
   const arm = (s) => {
-    const fail = (event) => { if (current === s) stop(failure(event)); };
+    let rec;
+    const fail = (event) => { if (current === s && (!rec || s.rec === rec)) stop(failure(event)); };
     s.seen = 0;
     s.got = false;
     try {
-      const rec = s.rec = new SpeechRecognition();
+      rec = s.rec = new SpeechRecognition();
       rec.lang = 'zh-CN';
       rec.continuous = true;
       rec.interimResults = false;
@@ -90,36 +126,16 @@ export function createVoiceMode(submit, show) {
         arm(s);
       };
       rec.onresult = ({ results, resultIndex }) => {
-        if (current !== s || !results) return;
-        s.got = true;
+        if (current !== s || s.rec !== rec || !results) return;
+        const lines = [];
         for (let i = Math.max(s.seen, resultIndex || 0); i < results.length; i++) {
           const result = results[i];
           if (result?.isFinal === false) break;
           s.seen = i + 1;
           const text = String(result?.[0]?.transcript || '').trim();
-          const input = voiceInput(s.phase, text);
-          if (input === 'wake') {
-            dropTimer(s);
-            s.phase = 'command';
-            show(true, '请说指令');
-            s.timer = setTimeout(() => { if (current === s) waiting(s); }, TIMEOUT_MS);
-          } else if (input === 'command') {
-            dropTimer(s);
-            s.phase = 'busy';
-            s.seen = results.length;                 // 同批剩余语音不再作为新的一轮唤起
-            show(true, '处理中…');
-            const id = s.turn = {};
-            const done = () => {
-              if (current !== s || s.turn !== id) return;
-              s.turn = s.cancel = null;
-              waiting(s);
-            };
-            const cancel = submit(text, done);
-            if (!cancel) done();
-            else if (s.turn === id) s.cancel = cancel;
-            return;
-          }
+          if (text) lines.push(text);
         }
+        if (lines.length) handleBatch(s, lines);
       };
       const started = rec.start();
       if (started && typeof started.then === 'function') Promise.resolve(started).catch(fail);

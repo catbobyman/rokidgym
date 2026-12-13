@@ -65,7 +65,7 @@ console.assert(w.pos === '1 / 3' && w.prev === false && w.next === false && w.in
 const wl = screenView(long, 2, false);
 console.assert(wl.pos === '3 / 3' && wl.rows[2].sel === true && wl.rows[2].text === '先不练', '选中最后一行「先不练」');
 const shortNote = aiLevel(['make'], cond({ minutes: 60, part: '肩臂', level: '中等' }));
-console.assert(shortNote.note.indexOf('动作不够，只排到 21 分钟') >= 0, '排不满时说明真实时长（记在 note 里）: ' + shortNote.note);
+console.assert(shortNote.note.indexOf('动作不够，只排到 20 分 30 秒') >= 0, '排不满时说明真实时长（记在 note 里）: ' + shortNote.note);
 
 // ---- 单侧的动作：排出来左边、右边各一行，名字后面写明左右，各带自己的组数；每一行的标识都不一样 ----
 const relax = aiLevel(['make'], cond({ minutes: 10, part: '拉伸', level: '放松' }));
@@ -109,7 +109,7 @@ console.assert(sm.cond().level === '放松', '在拉伸里选场景');
 sm.select(1); sm.enter(); sm.select(3); sm.enter();                  // 部位 → 肩臂
 console.assert(sm.cond().part === '肩臂' && sm.cond().level === '入门' && names(sm.level()) === '时长,部位,难度,器械,排课', '从拉伸换到肩臂：「放松」对不上，回到「入门」，那一行又叫回难度');
 sm.select(4); sm.enter();                                            // 「排课」
-console.assert(sm.level().title === '肩臂20分钟' && sm.level().context === '5 个动作 · 25 组 · 18:30 · 徒手' && sm.row().name === '开始跟练', '换完部位排课，按对上的条件算（标题还是 20 分钟；没器械只排到 18 分半，概要写真实时长）: ' + sm.level().context);
+console.assert(sm.level().title === '肩臂18分30秒' && sm.level().hint === '动作不够，只排到 18 分 30 秒' && sm.level().context === '5 个动作 · 25 组 · 18:30 · 徒手' && sm.row().name === '开始跟练', '换完部位排课，按对上的条件算（不足时标题、提醒和概要均显示实算时长）: ' + sm.level().context);
 
 // ---- 默认条件是页面传进来的（页面从偏好记忆里取）；在值层选了什么，要告诉页面去记 ----
 const picks = [];

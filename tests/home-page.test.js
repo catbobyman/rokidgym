@@ -196,5 +196,44 @@ global.getApp = () => app;
   jump.onShow();
   console.assert(jump.data.name === '方案与动作', '只打开一次：双击回到方案与动作，之后再显示不会又跳回自拟方案');
 
+  // 序号相对于屏幕，不能当成全部方案的下标。确认页和展开明细都应开始同一套。
+  const { quickCall, run } = require('../rules/commands.js');
+  const voiced = await open();
+  const say = (text) => {
+    const ctx = voiced.voiceContext(), res = run(quickCall(text, ctx), ctx);
+    return res.ok ? voiced.voiceEffect(res.effects[0]) : res.say;
+  };
+  say('系统方案'); say('核心');
+  console.assert(voiced.voiceContext().visibleLabels.join() === '核心激活,核心力量,核心强化', '语音拿到的是当前分类可见三个名字');
+  console.assert(say('选第四个') && voiced.data.name === '系统方案', '越界序号不会绕到第一套');
+  say('选第二个');
+  console.assert(voiced.voiceContext().visiblePlan.name === '核心力量' && voiced.voiceContext().confirmPlan, '语音选第二套定位到当前分类');
+  voiced.tapMore();
+  say('开始跟练');
+  console.assert(global.wx.navigated.at(-1) === '/pages/train/index' && app.globalData.plan.name === '核心力量', '从动作明细可以直接语音开练');
+  global.wx.store.myPlans = Array.from({ length: 7 }, (_, i) => ({ id: 'sel' + i, name: '重名方案', blocks: [{slug: 'plank', sets: 2, workSec: 30, restSec: 10}] }));
+  say('回首页');
+  voiced.tapRow(tap(1)); voiced.tapRow(tap(0)); voiced.tapNext();
+  const expected = voiced.data.rows[1].id;
+  console.assert(expected !== 'sel1' && voiced.voiceContext().visibleLabels.length === 4, '翻页后可见方案不含自己排');
+  say('选第二个');
+  console.assert(voiced.voiceContext().visiblePlan.id === expected && voiced.data.tag === '自拟方案', '打开重名自拟方案按可见序号准确定位');
+  say('开练');
+  console.assert(app.globalData.plan.id === expected, '自拟详情直接语音开练');
+  say('个人资料'); voiced.tapRow(tap(0)); voiced.tapRow(tap(0));
+  global.wx.store.profile.height = 185;
+  const weight = (weight) => voiced.voiceEffect({ type: 'profile', weight });
+  console.assert(weight(29) && global.wx.store.profile.weight === 66 && voiced.adjust, '越界不改存储，也不取消手动编辑');
+  console.assert(weight(68).includes('68') && !voiced.adjust && voiced.data.rows[0].meta === '68 公斤' && global.wx.store.profile.height === 185, '体重确认后刷新界面且不误改身高');
+  const demo = { type: 'demo', op: 'view', right: true };
+  console.assert(!!voiced.voiceEffect({ ...demo, slug: 'plank' }), '缺少右侧示范时明确说明');
+  voiced.voiceEffect({ ...demo, slug: 'side-plank' });
+  console.assert(global.wx.navigated.at(-1) === '/pages/library/index?demo=side-plank&right=1', '首页直接打开指定动作的右侧示范');
+  global.wx.store.records = [{ at: 1, plan: global.wx.store.myPlans[1] }, { at: 2, plan: global.wx.store.myPlans[2] }];
+  say('回首页'); say('再练一次');
+  console.assert(app.globalData.plan.id === 'sel2', '首页默认重练最近一次');
+  voiced.voiceEffect({type:'screen',target:'repeat',index:2});
+  console.assert(app.globalData.plan.id === 'sel1', '首页可以点名重练第二条记录');
+
   console.done('home-page.test.js');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -5,11 +5,13 @@
 </script>
 
 <script setup>
-import { loadPlans, loadProfile, saveProfile } from '../../platform/storage.js';
+import { loadPlans, loadProfile, saveProfile, loadRecords } from '../../platform/storage.js';
 import { normalizeProfile, stepProfile } from '../../rules/energy.js';
 import { setCurrentDraft, setCurrentPlan, takeOpenPath } from '../../platform/appstate.js';
 import { menuAction } from '../../rules/menu.js';
-import { createHomeMenu, voiceChoices, voiceChoice } from '../../rules/home.js';
+import { createHomeMenu, profileWithWeight, visiblePlanRows, voiceChoices, voiceChoice } from '../../rules/home.js';
+import { repeatRecord } from '../../rules/history.js';
+import { demoError } from '../../rules/library.js';
 import { manualDraft } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, toggleVoiceMode, exitAgent } from '../../platform/voice-page.js';
 import { letSystemHandle } from '../../rules/input.js';
@@ -96,23 +98,47 @@ export default {
   onVoiceWakeup(event) { wakeOn(this, event); },
   voiceContext() {
     const path = this.menu.path(), choices = voiceChoices(path, loadPlans());
-    return { page: 'home', confirmPlan: !!this.menu.level().rows.find((r) => r.id === 'begin'),
-      selecting: path[1] === 'personal' || path[1] === 'presets', selectionLabels: choices.flatMap((c) => c.names) };
+    const visiblePlan = this.menu.level().plan;
+    const visibleLabels = visiblePlanRows(this.menu).map((r) => r.text);
+    return { page: 'home', visiblePlan, confirmPlan: !!visiblePlan, visibleLabels,
+      selecting: path.length === 2 && (path[1] === 'personal' || path[1] === 'presets'), selectionLabels: choices.flatMap((c) => c.names) };
   },
   voiceEffect(e) {
-    if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
+    if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: PAGES.plan }); return; }
+    if (e.type === 'profile') {
+      const profile = profileWithWeight(loadProfile(), e.weight);
+      if (!profile) return '体重请说三十到二百之间的整数公斤。';
+      saveProfile(profile);
+      if (this.adjust?.field === 'weight') this.adjust = null;
+      this.refresh();
+      return `体重已改为${profile.weight}公斤。`;
+    }
+    if (e.type === 'demo') {
+      if (e.op !== 'view') return '请先从方案里进入选动作。';
+      const error = demoError(e.slug, e.right);
+      if (error) return error;
+      wx.navigateTo({ url: PAGES.library + '?demo=' + e.slug + (e.right ? '&right=1' : '') });
+      return;
+    }
     return e.type === 'screen' ? this.voiceNav(e) : false;
   },
-  voiceNav({ target, label }) {
+  voiceNav({ target, label, index }) {
     const menu = this.menu, path = menu.path();
     if (target === 'exit') return exitAgent();
     if (target === 'back') {
       if (this.adjust !== null) this.adjust = null;
       else if (!menu.back()) return '已经在首页了。';
-    } else if (target === 'begin') {
-      const i = menu.level().rows.findIndex((r) => r.id === 'begin');
-      if (i < 0) return false;
-      menu.select(i); this.enter(); return;
+    } else if (target === 'begin' || target === 'repeat') {
+      // 明细展开时菜单的单击只会收起明细，语音开始始终使用当前可见方案。
+      const result = target === 'repeat' ? repeatRecord(loadRecords(), index) : menu.level();
+      if (!result.plan) return result.say || '请先选一套方案。';
+      setCurrentPlan(result.plan);
+      wx.navigateTo({ url: PAGES.train });
+      return;
+    } else if (target === 'select' && index !== undefined) {
+      const row = Number.isInteger(index) && visiblePlanRows(menu)[index - 1];
+      if (!row || (label && label !== row.text)) return '当前屏幕没有这套方案。';
+      menu.select(row.i); this.enter(); return;
     } else if (target === 'select') {
       const found = voiceChoice(label, voiceChoices(path, loadPlans()));
       if (found.length > 1) return '有重名方案，请直接选屏幕上要练的那一套。';
@@ -124,7 +150,7 @@ export default {
       wx.navigateTo({ url: PAGES[target] }); return;
     } else {
       const base = path[0] === 'plans' ? 'plans' : 'start';
-      const paths = { home: [], start: ['start'], personal: [base, 'personal'], presets: [base, 'presets'] };
+      const paths = { home: [], start: ['start'], personal: [base, 'personal'], presets: [base, 'presets'], profile: ['profile'] };
       if (!paths[target]) return false;
       menu.open(paths[target]);
     }

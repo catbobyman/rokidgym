@@ -39,11 +39,14 @@ global.getApp = () => app;
   const page = await open();
   const AT = now;                                                    // 这一次的开练时刻
 
-  // ---- 打开：先数 3 秒，屏幕正中只有数字。这时没有口令、没有记录，按键也没反应 ----
+  // ---- 打开：先数 3 秒，屏幕正中只有数字。没有记录，可提前暂停 ----
   console.assert(page.data.showReady === true && page.data.timerText === '3' && page.data.readyCls === 'ready' && page.data.runCls === 'run hidden' && page.data.doneCls === 'finish hidden', '一进来是准备倒计时 3');
   console.assert(recs().length === 0 && mem() === undefined && typeof timer === 'function', '准备时没有训练记录、偏好记忆没动，定时器在跑');
   let e = key('Enter'); page.onKeyUp(e);
-  console.assert(e.prevented && page.data.showReady === true, '准备时单击没反应，也不交给系统');
+  console.assert(e.prevented && page.data.showReady && page.data.hint.includes('已暂停'), '准备时单击可以暂停');
+  tick(4);
+  console.assert(page.data.showReady && page.data.timerText === '3' && recs().length === 0, '准备暂停后不自动开始');
+  page.tapToggle();
   e = key('ArrowUp'); page.onKeyUp(e);
   console.assert(e.prevented && page.data.showReady === true, '准备时向前滑没反应，也不交给系统');
   page.onShow(); page.onReady();
@@ -216,6 +219,33 @@ global.getApp = () => app;
   console.assert(late.stopped && late.destroyed && !late.played && voice.data.showRest, '跳过后迟到的旧数字不播放');
   voice.onUnload();
   delete global.AudioPlayer;
+
+  // 语音层实际调用的页面效果，验证定时器延迟时的上下文、画面、已保存成绩与确认反馈。
+  now += 1000;
+  const original = app.globalData.plan = { id: 'adjust', name: '临时调整', blocks: [
+    { slug: 'plank', sets: 2, workSec: 30, restSec: 15 },
+    { slug: 'hip-thrust', sets: 3, workSec: 30, restSec: 15 },
+  ] };
+  const adjusting = await open();
+  const before = adjusting.voiceContext();
+  now += 33000;
+  const after = adjusting.voiceContext();
+  console.assert(before.session.phase === 'ready' && after.session.phase === 'rest' && before.sessionId === after.sessionId && after.phaseId > before.phaseId, '读取语音上下文时补算，前一份快照不随时间变化');
+  console.assert(adjusting.sessionEffect({ action: 'extend-rest', seconds: 15 }).includes('30秒') && adjusting.data.timerText === '00:30', '延时休息同步画面');
+  console.assert(adjusting.sessionEffect({ action: 'progress', field: 'seconds' }) === '休息还剩30秒。', '读当前阶段精确秒数');
+  adjusting.sessionEffect({ action: 'adjust-sets', delta: -1 });
+  console.assert(adjusting.data.segments.length === 4 && recs().at(-1).results.join() === 'fn,nn', '临时减组更新进度和存档');
+  adjusting.sessionEffect({ action: 'replace-move', slug: 'push-up' });
+  console.assert(adjusting.data.name === '下一个：俯卧撑' && recs().at(-1).plan.blocks.map(b=>b.slug).join() === 'plank,push-up,hip-thrust' && original.blocks.length === 2, '原动作存档保留，预告和新记录变更，来源不动');
+  console.assert(adjusting.sessionEffect({ action: 'safety-pause' }).includes('就医') && adjusting.data.cueText.includes('就医') && adjusting.data.barTag === '已暂停', '疼痛暂停，页面与口令都提示就医');
+  tick(31);
+  console.assert(adjusting.data.timerText === '00:30' && adjusting.sessionEffect({ action: 'history' }) === false, '安全暂停后不自动继续，不能练到一半打开记录');
+  adjusting.tapToggle(); tick(200);
+  let opened;
+  global.wx.navigateTo = ({ url }) => { opened = url; };
+  adjusting.sessionEffect({ action: 'history' });
+  console.assert(opened === '/pages/history/index' && recs().at(-1).finished && recs().at(-1).results.join() === 'f,f,ff', '完成后能打开记录，保存实际做满的组数');
+  adjusting.onUnload();
 
   Date.now = real.now; global.setInterval = real.si; global.clearInterval = real.ci;
   console.done('train-page.test.js');
