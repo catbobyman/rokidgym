@@ -134,7 +134,7 @@ function turn(where, apply, begin, listening, onDone, origin) {
   try {
     muted = !!listening;
     if (muted) { listening(true); started = stageOf(where()); }
-    stopListening = begin(answer, (why) => done(ASR_SAY[why] || SAY.offline));
+    stopListening = begin(answer, (why) => done(why === 'cancelled' ? '' : ASR_SAY[why] || SAY.offline));
   } catch (_) { done(SAY.offline); }
   return cancel;
 }

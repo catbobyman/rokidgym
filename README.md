@@ -165,6 +165,10 @@ python -I -X utf8 tools/subset_font.py <仓库根目录> <原始字体.ttf> asse
 
 ## 导入 AIUI Studio
 
+在 Studio 右侧「语音输入」中慢慢打字时，用 `node tools/studio-preview.mjs /tmp/rokidgym-wait-send` 生成一份专用副本，选择「本地导入」并选中新目录。目标目录须尚未创建。点击模拟麦克风后，输入框一直等到发送、取消或会话结束。发送一条后再次点击可输入下一条。Studio 重新运行可能仍使用导入时的快照，更新副本后需确认已同步。
+
+该副本仅用于 Studio 文字调试。真机请从仓库直接打包，保留单句收音 6 秒时限。连续模式的唤起窗口和模型响应超时不受此设置影响。
+
 - 本地导入：导入整个项目文件夹即可，根目录的 `.aixignore` 会让打包跳过 `.git`、`tests`、`tools`、`docs`（不带 `.git` 的话导入和打包都快很多）
 - GitHub 导入：`kissie-77/rokid-fitcoach` 或团队的 `catbobyman/rokidgym`（公开），导入会限流，优先用本地导入
 - 眼镜是单色绿（480×352）还是全彩（Rokid Color，内容区宽 448）都能跑同一套页面：颜色只用 `#40FF5E` 的亮度阶梯加纯黑底，横向尺寸用 rpx，全彩上自动缩到 93%

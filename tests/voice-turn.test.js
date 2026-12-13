@@ -105,6 +105,38 @@ async function recognitionFailures() {
   assert.equal(playback.at(-1), false, '失败或取消都恢复跟练口令');
 }
 
+function studioInput() {
+  app.globalData.studioTextInput = true;
+  const before = prompts.length;
+  try {
+    const cancel = wake();
+    const pending = microphones.at(-1);
+    assert.equal(timers.size, 0, 'Studio 等待手动发送，不能用真机超时关闭输入框');
+    assert.equal(wake(), undefined, '重复唤醒不另开会话');
+    cancel();
+    pending.say('暂停');
+    pending.onend();
+    assert.ok(pending.aborted && !playback.at(-1), '离开页面释放输入，忽略迟到内容');
+    wake();
+    const dismissed = microphones.at(-1);
+    dismissed.onerror({error:'aborted'});
+    dismissed.onend();
+    assert.equal(playback.at(-1), false);
+    wake();
+    microphones.at(-1).onend();
+    assert.deepEqual(spoken, [], '主动取消输入不提示没听到');
+    wake();
+    const submitted = microphones.at(-1);
+    submitted.say('暂停');
+    submitted.onend();
+    submitted.say('暂停');
+    assert.deepEqual(effects.splice(0), [{type:'session',action:'toggle'}], '发送后只执行一次');
+    assert.equal(prompts.length,before);
+    assert.equal(playback.at(-1),false);
+    assert.equal(timers.size,0);
+  } finally { delete app.globalData.studioTextInput; }
+}
+
 async function modelTimeout() {
   let create;
   global.LanguageModel.create = () => new Promise((resolve) => { create = resolve; });
@@ -176,6 +208,7 @@ async function main() {
   global.clearTimeout = (id) => { if (id === undefined) throw new TypeError("Error converting from js 'undefined' into type 'i32'"); timers.delete(id); };
   try {
     await recognitionFailures();
+    studioInput();
     await modelTimeout();
     await effectFeedback();
     localCommand();

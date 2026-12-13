@@ -2,7 +2,8 @@
 // start() 必须在用户交互中同步调用；Studio 已验证 onVoiceWakeup 可以启动。
 import { voiceBatch, WAKE_HINT } from '../rules/voice-mode.js';
 
-const TIMEOUT_MS = 6000;
+const MIC_TIMEOUT_MS = 6000;
+const WAKE_WINDOW_MS = 6000;
 // Ink 0.20.1 的 clearTimeout 只收整数，传 undefined 会抛 TypeError（Node 里是空操作）：没有在等的定时器就不清
 const clearTimer = (id) => { if (id !== undefined) clearTimeout(id); };
 export const canListen = () => typeof SpeechRecognition !== 'undefined';
@@ -20,6 +21,8 @@ function failureKind(event) {
 // 只回调一次：onText(那句话) 或 onNothing(固定的原因类别)。主动取消不回调。
 export function listenOnce(onText, onNothing) {
   if (!canListen()) { onNothing('unavailable'); return; }
+  // Studio 右侧的模拟输入框只有在点击发送时才产生最终结果。真机和未知环境保留收音上限。
+  const waitForSend = typeof getApp === 'function' && getApp()?.globalData?.studioTextInput === true;
   let rec, timer, settled = false;
   const finish = (fn, value, release = true) => {
     if (settled) return;
@@ -30,7 +33,7 @@ export function listenOnce(onText, onNothing) {
     }
     if (fn) fn(value);
   };
-  const fail = (event) => finish(onNothing, failureKind(event));
+  const fail = (event) => finish(onNothing, waitForSend && event?.error === 'aborted' ? 'cancelled' : failureKind(event));
   try {
     rec = new SpeechRecognition();
     rec.lang = 'zh-CN';
@@ -42,8 +45,8 @@ export function listenOnce(onText, onNothing) {
       if (text) finish(onText, text); else finish(onNothing, 'silence');
     };
     rec.onerror = fail;
-    rec.onend = () => finish(onNothing, 'silence', false);
-    timer = setTimeout(() => finish(onNothing, 'silence'), TIMEOUT_MS);
+    rec.onend = () => finish(onNothing, waitForSend ? 'cancelled' : 'silence', false);
+    if (!waitForSend) timer = setTimeout(() => finish(onNothing, 'silence'), MIC_TIMEOUT_MS);
     const started = rec.start();
     if (started && typeof started.then === 'function') Promise.resolve(started).catch(fail);
   } catch (e) { fail(e); }
@@ -87,14 +90,14 @@ export function createVoiceMode(submit, show) {
     s.got = true;
     const { text, awake } = batch;
     if (!text) {
-      if (s.phase === 'busy') s.interruptUntil = awake ? now + TIMEOUT_MS : 0;
-      else if (awake) { s.interruptUntil = 0; listenFor(s, 'command', TIMEOUT_MS); }
+      if (s.phase === 'busy') s.interruptUntil = awake ? now + WAKE_WINDOW_MS : 0;
+      else if (awake) { s.interruptUntil = 0; listenFor(s, 'command', WAKE_WINDOW_MS); }
       else if (s.phase === 'interrupt') { dropTimer(s); waiting(s); }
       return;
     }
     clearCommand(s);
     s.phase = 'busy';
-    if (awake) s.interruptUntil = now + TIMEOUT_MS;
+    if (awake) s.interruptUntil = now + WAKE_WINDOW_MS;
     show(true, '处理中…');
     const id = s.turn = {};
     const done = () => {
