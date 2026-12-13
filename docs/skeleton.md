@@ -51,6 +51,11 @@ platform/              平台接口：全项目只有这里调用平台的功能
   storage.js              本机存储：个人方案、偏好记忆、训练记录（票 24）、提示显示过几次
   account.js              账号级存储：跟账号走（同步测试页在用，能不能跨设备读到还没实测）
   speech.js               让眼镜说话、停
+  listen.js               收音：一次（listenOnce）和全局语音模式的持续会话（createVoiceMode，宿主一句一断时接着开下一句）
+  agent.js                被叫醒 → 听一句 → 选工具 → 执行 → 效果落地（和页面的交接在这一层）
+  model.js                问大模型：只挑工具、不执行，一句话一个会话，超时或取消就销毁
+  voice-page.js           全局语音模式：当前页面的登记、开关、状态和指令提交
+  personal-records.js     个人记录（账号接口）的只读入口，页面和智能体走同一个规则入口
   appstate.js             页面之间传：当前要练的方案、排到一半的草稿、让首页下次显示时直接打开哪一层
 data/                  数据：内容，不是逻辑
   moves.js                动作库，脚本生成（tools/gen_moves.py 读 tools/moves-final.json），不手改

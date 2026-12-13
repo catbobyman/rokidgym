@@ -164,6 +164,9 @@ async function testVoiceMode() {
     const beforeEnd = microphones.length;
     ended.onend();                                                     // 宿主说完一句就断开：空会话 1
     console.assert(page.data.voiceModeOn && microphones.length === beforeEnd + 1 && page.data.voiceModeHint.includes('健健') && !ended.aborted, '宿主每说完一句就结束会话，模式开着就接着听下一句');
+    const wakeHint = page.data.voiceModeHint;
+    ended.onresult({ resultIndex: 0, results: [final('健健')] });       // 被换掉的那个会话迟到的结果
+    console.assert(page.data.voiceModeHint === wakeHint, '旧会话迟到的结果不处理，新会话的进度不被改');
     microphones.at(-1).onend();                                        // 空会话 2
     console.assert(page.data.voiceModeOn, '宿主断一次会话不算结束');
     microphones.at(-1).onend();                                        // 空会话 3 才放弃

@@ -3,6 +3,7 @@
 import { voiceInput, WAKE_HINT } from '../rules/voice-mode.js';
 
 const TIMEOUT_MS = 6000;
+const EMPTY_LIMIT = 3;                                         // 连续这么多句一句都没听到，就当宿主真的不收音了
 // Ink 0.20.1 的 clearTimeout 只收整数，传 undefined 会抛 TypeError（Node 里是空操作）：没有在等的定时器就不清
 const clearTimer = (id) => { if (id !== undefined) clearTimeout(id); };
 export const canListen = () => typeof SpeechRecognition !== 'undefined';
@@ -85,12 +86,12 @@ export function createVoiceMode(submit, show) {
       rec.onerror = fail;
       rec.onend = () => {
         if (current !== s || s.rec !== rec) return;      // 旧会话迟到的结束事件不管
-        s.blank = s.got ? 0 : (s.blank || 0) + 1;
-        if (s.blank >= 3) { stop('收音结束，请回首页重开'); return; }
+        s.blank = s.got ? 0 : s.blank + 1;
+        if (s.blank >= EMPTY_LIMIT) { stop('收音结束，请回首页重开'); return; }
         arm(s);
       };
       rec.onresult = ({ results, resultIndex }) => {
-        if (current !== s || !results) return;
+        if (current !== s || s.rec !== rec || !results) return;      // 被换掉的旧会话迟到的结果不管
         s.got = true;
         for (let i = Math.max(s.seen, resultIndex || 0); i < results.length; i++) {
           const result = results[i];
