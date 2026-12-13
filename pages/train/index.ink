@@ -42,6 +42,8 @@ export default {
   onLoad() {
     this.hidden = false;
     this.listening = false;
+    this.shown = false;                              // 首屏的开场口令等 onShow 再念：onLoad 时音频还没准备好
+    this.pending = null;
     this.trainingSpeech = createTrainingSpeech();
     this.begin(currentPlan() || defaultPlan());      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身有氧基础」
     this.startTimer();
@@ -55,7 +57,9 @@ export default {
     this.kept = '';                                                   // 上一次存下的记录是什么样，没变就不重复存
     this.doneSel = 0;                                                 // 练完那一屏选中的是第几行（0 完成，1 查看记录）
     this.apply();
-    this.say(this.session.start());
+    const opening = this.session.start();
+    if (this.shown) this.say(opening);              // 跟练中换一套：页面已经在显示，直接念
+    else this.pending = opening;                    // 首次进页：等 onShow
   },
 
   // 跟练中换一套（说了想换一套练，新排的那套在工作台上）：手上这一次到此为止，已经做的照样存进训练记录，然后就在这一页开练新的。
@@ -96,8 +100,11 @@ export default {
     }, (active) => {
       this.listening = active;
       if (active) this.trainingSpeech.stop();
+      else if (this.pending) { const ev = this.pending; this.pending = null; this.say(ev); }
     });
     this.hidden = false;
+    this.shown = true;
+    if (this.pending && !this.listening) { const ev = this.pending; this.pending = null; this.say(ev); }
   },
   // 首次显示完会触发一次（平台文档：onLoad → onShow → onReady）。万一 onShow 被意外抢在前面，这里兜底把语音恢复
   onReady() { this.hidden = false; },

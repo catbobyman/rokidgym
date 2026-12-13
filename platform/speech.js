@@ -37,8 +37,8 @@ export function createTrainingSpeech() {
       if (!e || !e.text) return;
       const request = {};
       current = request;
-      quietly(() => speak(e.text));
       const short = e.type === 'count' || e.type === 'start';
+      quietly(() => speak(e.text, short));                     // 读数和开始插队，别被上一句预告堵住
       setTimeout(() => {
         if (current !== request) return;
         current = null;
