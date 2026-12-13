@@ -12,7 +12,7 @@ import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
-import { letSystemHandle } from '../../rules/input.js';
+import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
 
 // 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
 // 不用先进入分类；名称是一屏 5 行的列表，视图是一屏 3 × 2 张的图墙；最下面是数量和 上一页 / 下一页 / 完成。
@@ -116,8 +116,9 @@ export default {
   tapPickerNext() { this.cancelVoice?.(); pickerPage(this.p, this.count(), 1); this.draw(); },
   tapDone() { this.cancelVoice?.(); wx.navigateBack(); },
 
-  onKeyDown(event) { diagKey(this, 'down', event); },
+  onKeyDown(event) { keyDown(event); diagKey(this, 'down', event); },
   onKeyUp(event) { diagKey(this, 'up', event);
+    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
     const code = event.code;
     if (this.inDetail()) {
       const act = menuAction(code, ['detail']);                       // 详情只有一层：双击 = 回列表（path 给一项，menuAction 才把双击当成返回）

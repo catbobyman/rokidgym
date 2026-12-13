@@ -15,3 +15,19 @@ export function dirOf(code) {
 // 一次滑动连带送来的别的键就被放行，系统自己滚动或挪焦点，高亮跳回去。拦掉双击会退不出智能体，所以它例外。
 // 【未验证：真机】2026-12-13 按小陈的反馈改（12-01 那版以后眼镜上滑动一直不对）；模拟器只转发标准键，在这里验证不了。
 export const letSystemHandle = (code) => code === 'Backspace';
+
+// 眼镜上实测：向前滑，按住时页面收到 ArrowUp，一松手又收到一个 ArrowDown，两次方向相抵（向后滑反之）。
+// 松手那个键只有抬起、没有对应的按下。所以收到过方向键的按下以后，方向键的抬起必须有同码的按下才算一次滑动，
+// 没有按下的抬起丢掉。宿主从不给方向键发按下事件时退回全收，模拟器和只转发标准键的环境不受影响。
+const held = new Set();
+let sawSwipeDown = false;
+export function keyDown(event) {
+  if (!dirOf(event.code)) return;
+  held.add(event.code);
+  sawSwipeDown = true;
+}
+// true = 这次抬起是松手补送的反方向键，不当作滑动
+export function echoKey(event) {
+  if (!dirOf(event.code) || !sawSwipeDown) return false;
+  return !held.delete(event.code);
+}

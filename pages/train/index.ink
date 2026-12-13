@@ -17,7 +17,7 @@ import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent } from '../../platform/voice-page.js';
 import { showDiag, diagKey, diagLoad } from '../../platform/diag.js';
-import { letSystemHandle } from '../../rules/input.js';
+import { letSystemHandle, keyDown, echoKey } from '../../rules/input.js';
 
 const READY_SEC = 3;                               // 开练前先数这么多秒（屏幕正中只有数字）
 // 行上的 go 写的是页面名，地址只在这里写
@@ -175,8 +175,9 @@ export default {
     else this.exit();
   },
 
-  onKeyDown(event) { diagKey(this, 'down', event); },
+  onKeyDown(event) { keyDown(event); diagKey(this, 'down', event); },
   onKeyUp(event) { diagKey(this, 'up', event);
+    if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动
     const a = trainKey(this.session.state, event.code, this.doneSel);
     if (!a) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击，别的拦掉
     event.preventDefault();
