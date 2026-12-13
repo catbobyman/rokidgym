@@ -123,18 +123,29 @@ async function testVoiceMode() {
     sayMode(' 健健！');
     console.assert(page.data.voiceModeHint === '请说指令', '单独说健健，提示说指令');
     sayMode('系统方案');
-    console.assert(page.data.name === '系统方案' && page.data.voiceModeHint.includes('健健'), '第一句指令执行后重新等待健健');
+    console.assert(page.data.name === '系统方案' && page.data.voiceModeHint === '请说指令', '说过健健后指令直接执行，指令窗口保持打开');
     sayMode('切到背部');
-    console.assert(page.data.context.startsWith('全身'), '一轮只听一句，不连着执行第二句');
-    sayMode('渐渐'); sayMode('切到背部');
-    console.assert(page.data.context.startsWith('背部') && microphones.length === 1, '识别把健健写成同音字也能唤起，第二轮复用同一个麦克风会话');
+    console.assert(page.data.context.startsWith('背部'), '窗口内不用再说健健，直接说下一条指令');
+    const setTimer2 = global.setTimeout;
+    let expireWindow;
+    global.setTimeout = (fn) => { expireWindow = fn; };
+    try { sayMode('切到上肢'); }
+    finally { global.setTimeout = setTimer2; }
+    console.assert(page.data.context.startsWith('上肢'), '窗口内继续直接说');
+    expireWindow();
+    sayMode('切到背部');
+    console.assert(page.data.context.startsWith('上肢') && page.data.voiceModeHint.includes('健健'), '窗口到期收回指令状态，再说不算指令');
+    sayMode('健健'); sayMode('切到背部');
+    console.assert(page.data.context.startsWith('背部') && microphones.length === 1, '重新说健健，复用同一个麦克风会话');
     mic.onresult({ resultIndex: 0, results });
     console.assert(page.data.context.startsWith('背部'), '重复送达的累计结果不重新执行');
+    sayMode('渐渐'); sayMode('切到上肢');
+    console.assert(page.data.context.startsWith('上肢'), '识别把健健写成同音字也能唤起，窗口内接着直接说');
     const final = (transcript) => Object.assign([{ transcript }], { isFinal: true });
     const batchStart = results.length;
-    results.push(...['健健', '切到上肢', '健健', '切到拉伸'].map(final));
+    results.push(...['健健', '切到拉伸', '健健', '切到背部'].map(final));
     mic.onresult({ resultIndex: batchStart, results });
-    console.assert(page.data.context.startsWith('上肢'), '宿主一次送来多句也只执行唤起后的第一句');
+    console.assert(page.data.context.startsWith('拉伸'), '宿主一次送来多句也只执行第一句指令');
     console.assert(!page.data.hasVoiceMode, '进入选方案后不再显示开关');
     sayMode('健健'); sayMode('切到背部');
     sayMode('健健'); sayMode('选背部激活');

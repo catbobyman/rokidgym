@@ -11,8 +11,9 @@ const showMode = () => {
   page.setData({ voiceModeOn: modeOn, voiceModeHint: modeHint });
 };
 const mode = createVoiceMode((text, done) => foreground && submitVoiceText(text, foreground.where, foreground.apply, done),
-  (on, hint) => { modeOn = on; modeHint = hint; showMode(); });
-// 状态（说「健健」唤起 / 请说指令 / 处理中 / 收音失败的原因）显示在当前页面顶部的亮色状态条里
+  (on, hint) => { modeOn = on; modeHint = hint; showMode(); },
+  () => !foreground?.listening);                  // 菜单页保留 5 分钟指令窗口；跟练页要播报口令，说完一句就等唤起
+// 状态（说「健健」唤起 / 请说指令 / 处理中 / 收音失败的原因）显示在当前页面的底部提示行里（普通排版，眼镜上看得见）
 
 // 页面切换只交接指令，不新开识别。App 退后台才关闭整个模式。
 export function showVoicePage(page, where, apply, listening) {
@@ -21,6 +22,7 @@ export function showVoicePage(page, where, apply, listening) {
   if (!modeOn) modeHint = '';                       // 上一页留下的收音失败提示不带到这一页
   const entry = { page, where, apply, listening, cancel: null };
   foreground = entry;
+  if (listening && mode.isOn()) mode.cancelCommand();   // 从菜单带过来的长窗口，到会播报的页面先收回
   page.cancelVoice = () => {
     if (entry.cancel) entry.cancel();
     if (foreground === entry) mode.cancelCommand();

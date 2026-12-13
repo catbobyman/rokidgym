@@ -3,6 +3,7 @@
 import { voiceInput, WAKE_HINT } from '../rules/voice-mode.js';
 
 const TIMEOUT_MS = 6000;
+const COMMAND_WINDOW_MS = 5 * 60 * 1000;                       // 说过「健健」以后，这些话都直接当指令；每说一句重新计时
 const EMPTY_LIMIT = 3;                                         // 连续这么多句一句都没听到，就当宿主真的不收音了
 // Ink 0.20.1 的 clearTimeout 只收整数，传 undefined 会抛 TypeError（Node 里是空操作）：没有在等的定时器就不清
 const clearTimer = (id) => { if (id !== undefined) clearTimeout(id); };
@@ -53,10 +54,18 @@ export function listenOnce(onText, onNothing) {
 
 // 宿主（Studio 模拟器就是这样）每说完一句就结束一次会话：模式还开着就接着开下一句，
 // 连续三次一句都没听到才放弃，免得宿主立刻结束时空转。submit 返回这条指令的取消函数。
-export function createVoiceMode(submit, show) {
+// holdWindow() 决定说完一句以后还留不留着指令状态：菜单页留 5 分钟；会自己播报的跟练页不留，免得口令被收音。
+export function createVoiceMode(submit, show, holdWindow = () => true) {
   let current = null;
-  const waiting = (s) => { s.phase = 'wake'; show(true, WAKE_HINT); };
   const dropTimer = (s) => { clearTimer(s.timer); s.timer = undefined; };
+  const waiting = (s) => { dropTimer(s); s.phase = 'wake'; show(true, WAKE_HINT); };
+  // 说过「健健」：给一句话的时间说指令，没说就收回
+  const expectCommand = (s) => {
+    dropTimer(s);
+    s.phase = 'command';
+    show(true, '请说指令');
+    s.timer = setTimeout(() => { if (current === s) waiting(s); }, TIMEOUT_MS);
+  };
   const clearCommand = (s) => {
     dropTimer(s);
     const cancel = s.cancel;
@@ -74,6 +83,14 @@ export function createVoiceMode(submit, show) {
   };
   // 提示都显示在顶部的亮色状态条里，所以不超过十个字。
   const failure = (event) => failureKind(event) === 'permission' ? '麦克风权限未开启。' : '收音失败，请回首页重开';
+  // 说完一句：菜单页把指令状态再留 5 分钟（每说一句重新计时），跟练页回到等唤起
+  const afterCommand = (s) => {
+    if (!holdWindow()) { waiting(s); return; }
+    dropTimer(s);
+    s.phase = 'command';
+    show(true, '请说指令');
+    s.timer = setTimeout(() => { if (current === s) waiting(s); }, COMMAND_WINDOW_MS);
+  };
   const arm = (s) => {
     const fail = (event) => { if (current === s) stop(failure(event)); };
     s.seen = 0;
@@ -100,10 +117,7 @@ export function createVoiceMode(submit, show) {
           const text = String(result?.[0]?.transcript || '').trim();
           const input = voiceInput(s.phase, text);
           if (input === 'wake') {
-            dropTimer(s);
-            s.phase = 'command';
-            show(true, '请说指令');
-            s.timer = setTimeout(() => { if (current === s) waiting(s); }, TIMEOUT_MS);
+            expectCommand(s);
           } else if (input === 'command') {
             dropTimer(s);
             s.phase = 'busy';
@@ -113,7 +127,7 @@ export function createVoiceMode(submit, show) {
             const done = () => {
               if (current !== s || s.turn !== id) return;
               s.turn = s.cancel = null;
-              waiting(s);
+              afterCommand(s);
             };
             const cancel = submit(text, done);
             if (!cancel) done();
@@ -141,7 +155,7 @@ export function createVoiceMode(submit, show) {
       const s = current;
       if (!s || s.phase === 'wake') return;
       clearCommand(s);
-      waiting(s);
+      afterCommand(s);
     },
   };
 }
