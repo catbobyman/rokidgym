@@ -12,6 +12,7 @@ import { menuAction } from '../../rules/menu.js';
 import { createHomeMenu, voiceChoices, voiceChoice } from '../../rules/home.js';
 import { manualDraft } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, toggleVoiceMode, exitAgent } from '../../platform/voice-page.js';
+import { showDiag, diag } from '../../platform/diag.js';
 import { letSystemHandle } from '../../rules/input.js';
 import { iconOf } from '../../data/icons.js';
 
@@ -39,7 +40,7 @@ export default {
     this.menu = createHomeMenu(() => loadPlans(), undefined, () => loadProfile(), () => this.adjust, true);
     this.setData({ voiceIcon: iconOf('microphone'), voiceModeOn: false, voiceModeHint: '' });
   },
-  onShow() {
+  onShow() { showDiag(this);
     showVoicePage(this, () => this.voiceContext(), (e) => this.voiceEffect(e));
     const pending = takeOpenPath();                        // 别的页面让首页直接打开某一层（AI 排课的结果加入自拟方案以后）
     if (pending) this.menu.open(pending);
@@ -91,8 +92,8 @@ export default {
   tapMore() { this.cancelVoice?.(); this.menu.more(); this.refresh(); },
   tapVoiceMode() { if (this.data.hasVoiceMode) toggleVoiceMode(this); },
 
-  onHide() { hideVoicePage(this); },
-  onUnload() { hideVoicePage(this); },
+  onHide() { diag(this, '隐藏'); hideVoicePage(this); },
+  onUnload() { diag(this, '卸载'); hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
   voiceContext() {
     const path = this.menu.path(), choices = voiceChoices(path, loadPlans());
@@ -132,7 +133,7 @@ export default {
     this.refresh();
   },
 
-  onKeyUp(event) {
+  onKeyUp(event) { diag(this, '键 ' + event.code + (event.repeat ? ' 重复' : ''));
     const menu = this.menu;
     const act = menuAction(event.code, menu.path());
     if (act === 'enter') {
@@ -159,6 +160,7 @@ export default {
   <view class="root">
     <view class="bar">
       <text class="tag">{{tag}}</text>
+      <text class="diag">{{diag}}</text>
       <view class="acts">
         <text class="pos">{{pos}}</text>
         <text class="tap" ink:if="{{prev}}" bindtap="tapPrev">‹</text>
@@ -253,6 +255,7 @@ export default {
 .bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
 /* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
 .tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
+.diag { flex: 1; margin-left: 8px; font-size: 12px; line-height: 23px; color: #40FF5E; white-space: nowrap; }
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */

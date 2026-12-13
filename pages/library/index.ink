@@ -11,6 +11,7 @@ import { createMenu, menuAction, screenView } from '../../rules/menu.js';
 import { currentDraft } from '../../platform/appstate.js';
 import { toggleDraftMove } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
+import { showDiag, diag } from '../../platform/diag.js';
 import { letSystemHandle } from '../../rules/input.js';
 
 // 动作库页就是「名称 / 视图」双视图（小陈 2026-12-09 定的）：顶部并列「名称 / 视图」两种看法，下面一行按类别平铺筛选，
@@ -36,7 +37,7 @@ export default {
     this.demo = undefined;                                           // 详情里看的是哪个动作（列表里的标识）
     this.right = false;                                              // 详情里看的是不是另一边的示范
   },
-  onShow() {
+  onShow() { showDiag(this);
     showVoicePage(this, () => ({ page: 'library', recordOnly: this.picking }), (e) => {
       if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: '/pages/plan/index' }); return; }
       if (e.type !== 'screen') return false;
@@ -50,8 +51,8 @@ export default {
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改。
   // 挑动作时只开放只读的历史查询，不让语音换掉正在编辑的草稿。
-  onHide() { hideVoicePage(this); },
-  onUnload() { hideVoicePage(this); },
+  onHide() { diag(this, '隐藏'); hideVoicePage(this); },
+  onUnload() { diag(this, '卸载'); hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
 
   inDetail() { return this.demo !== undefined; },
@@ -114,7 +115,7 @@ export default {
   tapPickerNext() { this.cancelVoice?.(); pickerPage(this.p, this.count(), 1); this.draw(); },
   tapDone() { this.cancelVoice?.(); wx.navigateBack(); },
 
-  onKeyUp(event) {
+  onKeyUp(event) { diag(this, '键 ' + event.code + (event.repeat ? ' 重复' : ''));
     const code = event.code;
     if (this.inDetail()) {
       const act = menuAction(code, ['detail']);                       // 详情只有一层：双击 = 回列表（path 给一项，menuAction 才把双击当成返回）
@@ -142,7 +143,8 @@ export default {
     <view class="{{pickerCls}}">
       <view class="ptop">
         <text class="ptitle">{{title}}</text>
-          <view class="chips tabs">
+        <text class="diag">{{diag}}</text>
+        <view class="chips tabs">
       <view class="chipbox" ink:for="{{tabs}}" ink:key="i" data-i="{{item.i}}" bindtap="tapChip">
         <view class="ring" style="border-color: {{item.ring}}">
           <text class="chip" style="color: {{item.color}}; background-color: {{item.bg}}; border: 1px solid {{item.edge}}; font-weight: {{item.fw}}; opacity: {{item.opacity}}">{{item.text}}</text>
@@ -299,6 +301,7 @@ export default {
 .bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
 /* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
 .tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
+.diag { flex: 1; margin-left: 8px; font-size: 12px; line-height: 23px; color: #40FF5E; white-space: nowrap; }
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */

@@ -10,6 +10,7 @@ import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
+import { showDiag, diag } from '../../platform/diag.js';
 import { letSystemHandle } from '../../rules/input.js';
 
 // 行上的 go 写的是页面名，地址只在这里写
@@ -31,7 +32,7 @@ export default {
     this.menu = createDraftMenu(() => draftLevel(this.menu.path(), this.draft, this.saved, this.editing));
   },
   // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
-  onShow() {
+  onShow() { showDiag(this);
     showVoicePage(this, () => ({ page: 'plan' }), (e) => {
       if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
       if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
@@ -98,8 +99,8 @@ export default {
   },
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。已经在工作台上了，新排的那份直接换上来，不用跳页；说开始就开练
-  onHide() { hideVoicePage(this); },
-  onUnload() { hideVoicePage(this); },
+  onHide() { diag(this, '隐藏'); hideVoicePage(this); },
+  onUnload() { diag(this, '卸载'); hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
   reload() { this.fromPicker = false; this.onLoad(); },            // 工作台上换了一套：从头来（选中回第一行，不在调数值）
   toEdit() { while (this.menu.back()); this.refresh(); },           // 回到「编辑方案」那一层
@@ -117,7 +118,7 @@ export default {
   tapCancel() { this.cancelVoice?.(); if (this.editing) this.back(); },
   tapConfirm() { this.cancelVoice?.(); if (this.editing) { this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value; this.confirm(); } },
 
-  onKeyUp(event) {
+  onKeyUp(event) { diag(this, '键 ' + event.code + (event.repeat ? ' 重复' : ''));
     const act = draftKey(event.code, this.menu.path(), !!this.editing);
     if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击（第一层的双击交给系统），别的拦掉
     event.preventDefault();
@@ -135,6 +136,7 @@ export default {
   <view class="root">
     <view class="bar">
       <text class="tag">{{tag}}</text>
+      <text class="diag">{{diag}}</text>
       <view class="acts">
         <text class="pos">{{pos}}</text>
         <text class="tap" ink:if="{{prev}}" bindtap="tapPrev">‹</text>
@@ -201,6 +203,7 @@ export default {
 .bar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; height: 23px; flex-shrink: 0; }
 /* 顶栏左边是这一层是什么，右边是选中第几行。汉字用细体，数字和字母用打包的等宽粗体（原型里就是这样） */
 .tag { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; color: #8FC397; }
+.diag { flex: 1; margin-left: 8px; font-size: 12px; line-height: 23px; color: #40FF5E; white-space: nowrap; }
 .acts { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; }
 .pos, .tap { display: block; font-family: 'Rokidgym Mono', sans-serif; font-size: 12px; line-height: 23px; font-weight: bold; color: #8FC397; }
 .tap { width: 22px; text-align: center; }              /* 列表比一屏长时手机的翻页 ‹ › */
