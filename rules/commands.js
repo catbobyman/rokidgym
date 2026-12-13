@@ -1,5 +1,6 @@
 // 模型和本地指令共用同一张工具表及执行器。只生成效果，不碰页面或存储。
 import { trainKey } from './session.js';
+import { replanIntent } from './shortcuts.js';
 import { checkCall, visible } from './tools.js';
 import { executeRecordAction } from './personal-records.js';
 import { allowedMove, alternateMove, moveSlug, planMake, editPlan, savePlan, preference } from './coach-plan.js';
@@ -87,7 +88,7 @@ function remember(args, ctx) {
   return preference({...args, name}, ctx);
 }
 const RUN = {
-  plan_make: planMake, plan_edit: editPlan, plan_save: savePlan, plan_start: planStart,
+  plan_edit: editPlan, plan_save: savePlan, plan_start: planStart,
   records_query: recordsQuery, record_review: recordReview, open_screen: openScreen,
   record_repeat: ({index}) => effect({type:'screen',target:'repeat',index}),
   training, none, demo, preference:remember,
@@ -115,8 +116,14 @@ export function replyOf(text) {
   return end > 0 ? cut.slice(0, end + 1) : cut;
 }
 
-export function run(raw, ctx) {
+export function run(raw, ctx, text = '') {
   const c = ctx || {};
   const call = checkCall(raw, c);
-  return call ? RUN[call.name](call.args, c) : NOT_DONE;
+  if (!call) return NOT_DONE;
+  if (call.name === 'plan_make') {
+    const intent = replanIntent(text);
+    if (intent === 'keep') return refuse('已保留原方案。');
+    return planMake(call.args, c, !!intent);
+  }
+  return RUN[call.name](call.args, c);
 }

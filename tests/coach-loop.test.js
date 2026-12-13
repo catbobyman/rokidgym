@@ -26,6 +26,71 @@ async function check() {
   assert.deepEqual(clarifyPlan(modelPlan({minutes:10,noJump:false,noLunge:false}),'只改十分钟').args,{minutes:10});
   assert.equal(clarifyPlan(modelPlan({noJump:false}),'这回可以跳').args.noJump,false);
 
+  // 与 Studio 相同的路线，进入调组数子页后整套重排，再指定新条件。
+  const edit = host(pages);
+  const log = console.log, lines = [];
+  try {
+    edit.setup('home');
+    console.log = (...parts) => lines.push(parts.join(' '));
+    await edit.ask('练腿十分钟不要跳',modelPlan({part:'腿',minutes:10,noJump:true,gear:false}));
+    assert.equal(lines.length,0,'普通构建不打印对话');
+    getApp().globalData.studioTextInput = true;
+    const old = edit.page().draft;
+    edit.tap(0); edit.tap(0);
+    assert.equal(edit.page().data.editing,true);
+    await edit.ask('帮我重新排课');
+    assert.equal(edit.page().data.editing,false);
+    assert.deepEqual(edit.page().menu.path(),[]);
+    assert.equal(edit.read().calls.length,1);
+    assert.notDeepEqual(edit.page().draft.blocks,old.blocks);
+    assert.deepEqual(edit.page().draft.constraints,old.constraints);
+    assert.match(edit.page().data.hint,/已重排/);
+    const after = edit.page().draft;
+    await edit.ask('换一套');
+    assert.notDeepEqual(edit.page().draft.blocks,after.blocks);
+    for (const [text, reply] of [['重新给我排课', null], ['想试试别的练法', modelPlan({})],
+      ['还有别的搭配吗',modelPlan({part:'腿',minutes:10,level:'入门'})]]) {
+      const prev = edit.page().draft;
+      await edit.ask(text,reply);
+      assert.notDeepEqual(edit.page().draft.blocks,prev.blocks,text);
+      assert.deepEqual(edit.page().draft.constraints,prev.constraints);
+    }
+    const kept = edit.page().draft;
+    await edit.ask('不要重新排课');
+    assert.equal(edit.page().draft,kept);
+    await edit.ask('重新排课，改练腹部十五分钟',modelPlan({part:'腹',minutes:15}));
+    assert.equal(edit.read().part,'腹');
+    assert.equal(edit.page().draft.constraints.minutes,15);
+    assert.ok(edit.page().draft.constraints.noJump);
+    assert.ok(lines.some(x=>x.includes('用户输入') && x.includes('帮我重新排课')));
+    assert.ok(lines.some(x=>x.includes('本地指令') && x.includes('plan_make')));
+    assert.ok(lines.some(x=>x.includes('模型输出') && x.includes('plan_make')));
+    assert.ok(lines.some(x=>x.includes('Agent 输出') && x.includes('已重排')));
+    assert.ok(!lines.some(x=>/records|signals|globalData|blocks/.test(x)));
+    await edit.ask('换成久坐五分钟',modelPlan({part:'拉伸',minutes:5,level:'久坐'}));
+    const desk = edit.page().draft;
+    await edit.ask('重新排课');
+    assert.equal(edit.page().draft,desk);
+    assert.match(edit.spoken.at(-1),/已保留原课/);
+  } finally { console.log = log; edit.close(); }
+  for (const at of ['result','work']) {
+    const h = host(pages);
+    try {
+      h.setup(at);
+      const before = h.read().moves || h.page().voiceContext().visiblePlan.blocks.map(b=>b.slug);
+      await h.ask('重新排课');
+      assert.equal(h.prompts.length,0);
+      if (at === 'result') {
+        assert.equal(h.read().page,'plan');
+        assert.notDeepEqual(h.read().moves,before);
+      } else {
+        assert.deepEqual(h.read().moves,before);
+        assert.match(h.page().data.hint,/确认换课/);
+        await h.ask('取消');
+        assert.deepEqual(h.read().moves,before);
+      }
+    } finally {h.close();}
+  }
   const bad = host(pages);
   try {
     bad.setup('plan');

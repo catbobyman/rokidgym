@@ -25,7 +25,17 @@ for (const mode of ['noJump', 'noLunge']) {
     if (!first) continue;
     const second = make({ minutes: minutes === 60 ? 55 : minutes + 5 }, { page: 'plan', draft: first, memory: { ...emptyMemory(), gear: !gear } });
     assert.ok(second);
-    for (const p of [first, second]) {
+    const rerun = planMake({}, { page:'plan', draft:first });
+    const alternate = draftOf(rerun);
+    if (alternate) {
+      assert.notDeepEqual(alternate.blocks, first.blocks, '不能用相同的动作与节奏冒充重排');
+      assert.deepEqual(alternate.constraints,first.constraints);
+      assert.match(rerun.say,/已重排/);
+    } else {
+      rejected(rerun);
+      assert.match(rerun.say,/已保留原课/);
+    }
+    for (const p of [first, second, alternate].filter(Boolean)) {
       assert.equal(p.constraints.gear, gear);
       assert.equal(p.constraints[mode], true);
       assert.ok(p.blocks.every(b => gear || !MOVES[b.slug].gear));

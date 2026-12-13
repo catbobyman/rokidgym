@@ -24,7 +24,9 @@ export default {
   data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '',
     editing: false, valueText: '' },
 
-  onLoad() {
+  onLoad() { this.reload(); },
+  reload() {
+    this.fromPicker = false;
     this.draft = currentDraft() || manualDraft(null, loadPlans());   // 首页「编辑方案」带着的那套；「自己排」进来的是一份空草稿，名字跳过已经用过的
     setCurrentDraft(this.draft);                                     // 去动作库选动作时改的就是它
     this.editing = null;                                             // 正在调的那个数：{ index 第几段, field 哪一项, value 暂存的新值 }
@@ -34,7 +36,7 @@ export default {
   onShow() {
     showVoicePage(this, () => this.voiceContext(), (e) => {
       if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
-      if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
+      if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(e.hint); return; }
       if (e.type !== 'screen') return false;
       if (e.target === 'exit') return exitAgent();
       if (e.target === 'home') return voiceBack(true);
@@ -55,11 +57,13 @@ export default {
   },
 
   // 这一层显示什么。正在调数值时，下面那一排（手机点的 − ＋ 取消 确认）跟着显示
-  refresh() {
+  refresh(hint) {
     const menu = this.menu;
     menu.select(menu.sel());                                        // 行变少时，把选中拉回范围内
     const e = this.editing;
-    this.setData(Object.assign(screenView(Object.assign({}, menu.level(), { belowH: e ? 32 : 0 }), menu.sel(), true), {
+    const level = menu.level();
+    if (hint && !this.draft.shortage) level.hint = hint;
+    this.setData(Object.assign(screenView(Object.assign({}, level, { belowH: e ? 32 : 0 }), menu.sel(), true), {
       editing: !!e, valueText: e ? `${e.value} ${e.field === 'sets' ? '组' : '秒'}` : '',
     }));
   },
@@ -106,7 +110,6 @@ export default {
   onHide() { hideVoicePage(this); },
   onUnload() { hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
-  reload() { this.fromPicker = false; this.onLoad(); },            // 工作台上换了一套：从头来（选中回第一行，不在调数值）
   toEdit() { while (this.menu.back()); this.refresh(); },           // 回到「编辑方案」那一层
   exit() { setCurrentDraft(null); wx.navigateBack(); },
 

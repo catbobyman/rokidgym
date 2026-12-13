@@ -44,6 +44,14 @@ function training(phrase,ctx) {
   return null;
 }
 const QUICK_SCREEN = { 首页: 'home', 开始跟练: 'start', 自拟方案: 'personal', 系统方案: 'presets', 动作库: 'library', 训练记录: 'history', ai排课: 'ai-plan', 个人资料:'profile' };
+// 只有不带新条件的整句才直接重排。带部位、时长等条件的仍交给模型提取。
+const AGAIN = /^(?:请|麻烦)?(?:你)?(?:帮我|给我|替我)?(?:按(?:照)?(?:原来|之前|刚才|相同)的?条件|条件不变)?(?:重新(?:给我|帮我)?排(?:一下|一次|个|一套|一节)?(?:课|训练课|方案|训练计划)?|重排(?:一下|一次)?(?:课|方案)?|再(?:给我)?排一套|再来一套|换一套|换个方案|换个计划|换一套动作|重新生成(?:一套)?(?:方案|训练计划))(?:吧|好吗|可以吗)?$/;
+export function replanIntent(text) {
+  const p = compact(text);
+  if (/(?:别|不要|不用|不想|无需|不要再)(?:给我|帮我)?(?:重新(?:给我|帮我)?排|重排|重新生成|换一套)/.test(p)) return 'keep';
+  if (AGAIN.test(p)) return 'again';
+  return /重新(?:给我|帮我)?排|重排|换一套|再排一套|重新生成/.test(p) ? 'change' : '';
+}
 export function quickCall(text, ctx) {
   const phrase = compact(text);
   const urgent = urgentAction(text);
@@ -51,6 +59,10 @@ export function quickCall(text, ctx) {
   if (ctx.page === 'train' && urgent) return call('training',{action:'pause'});
   const pref = phrase.match(/^(?:帮我记住|记住)?(?:以后|下次)(不要再?|别再?|不再|恢复|允许)(?:安排|做|练)?(.{1,16})$/);
   if (pref && !ctx.recordOnly) return call('preference',{name:pref[2],exclude:!['恢复','允许'].includes(pref[1])});
+  if (!ctx.recordOnly && ['plan','ai-plan','train'].includes(ctx.page)) {
+    if (replanIntent(phrase) === 'again') return call('plan_make');
+    if (/^(?:请)?(?:别|不用|不要)(?:给我|帮我)?(?:重新排课|重排|重新排|换一套)了?$/.test(phrase)) return call('none',{reason:'negated'});
+  }
   if (ctx.page === 'train') return training(phrase,ctx);
   const args = /^(返回|返回上一页|上一页|返回换方案)$/.test(phrase) ? { target: 'back' }
     : /^(退出|退出智能体|关闭智能体)$/.test(phrase) ? { target: 'exit' }

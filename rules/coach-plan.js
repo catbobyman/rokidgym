@@ -52,7 +52,7 @@ export function alternateMove(plan, index, memory, records) {
 }
 
 // 重新排课只改明确说到的值。目标时长和实算时长分开，排不满也不缩短下次要求。
-export function planMake(args, ctx) {
+export function planMake(args, ctx, again = false) {
   const mem = ctx.memory || null, records = ctx.records || [];
   const cond = defaults(mem, records, ctx.now || 0);
   if (ctx.page === 'ai-plan' && ctx.planConditions) Object.assign(cond, ctx.planConditions);
@@ -63,6 +63,19 @@ export function planMake(args, ctx) {
     if (held.minutes || held.blocks?.length) {
       const minutes = held.minutes || planMinutes(held);
       if (Number.isFinite(minutes)) cond.minutes = clampMinutes(minutes);
+    }
+  }
+  // 模型常把“给我换个练法”识别为无参排课，或复述当前条件。两种情况都要参考眼前方案。
+  const reuse = !args.change && ['minutes', 'part', 'level', 'gear'].every(k => args[k] === undefined || args[k] === cond[k] || args[k] === held?.constraints?.[k]);
+  const previous = (again || reuse) && held?.blocks?.length ? held.blocks : null;
+  if (previous && !PARTS.includes(held.part)) {
+    // 手排草稿没有排课条件，尽量从当前动作及实际时长还原。
+    const moves = previous.map(b => MOVES[b.slug]).filter(Boolean);
+    if (moves.length) {
+      cond.part = moves.every(m => m.part === moves[0].part) ? moves[0].part : '全身';
+      if (moves.every(m => m.level === moves[0].level)) cond.level = moves[0].level;
+      cond.minutes = clampMinutes(planMinutes(held));
+      if (moves.some(m => m.gear)) cond.gear = true;
     }
   }
   const old = held?.constraints || {};
@@ -85,14 +98,31 @@ export function planMake(args, ctx) {
   const rank = LEVELS.indexOf(cond.level);
   if (args.change && !fits(args.level) && rank >= 0) cond.level = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, rank + (args.change === 'easier' ? -1 : 1)))];
 
+  if (previous) cond.previous = [...new Set(previous.map(b => b.slug))];
   const plan = makeGuidedPlan(cond, ctx.moves || MOVES, likesOf(mem, records), mem);
   if (!plan.blocks.length) return refuse(plan.notes.join('。') + '。');
+  let change = '';
+  if (previous) {
+    const same = fields => previous.length === plan.blocks.length &&
+      previous.every((b,i) => fields.every(key => b[key] === plan.blocks[i][key]));
+    const fresh = [...new Set(plan.blocks.map(b => b.slug))].filter(slug => !cond.previous.includes(slug));
+    if (fresh.length) change = '已重排，换入' + fresh.map(slug => MOVES[slug]?.name || slug).slice(0,2).join('、');
+    else if (!same(['slug','side'])) {
+      const index = plan.blocks.findIndex((b,i) => b.slug !== previous[i]?.slug || b.side !== previous[i]?.side);
+      const move = plan.blocks[index];
+      change = move ? '已重排，第' + (index + 1) + '项改为' + (MOVES[move.slug]?.name || move.slug) : '已重排，减少了动作';
+    }
+    else if (!same(['sets','workSec','restSec'])) change = '已重排组数或时长';
+    else if (held.constraints && JSON.stringify(held.constraints) !== JSON.stringify(plan.constraints)) change = '动作不变，已更新排课条件';
+    else return refuse('没排出不同的方案，已保留原课，可改时长或部位。');
+  }
   // 同样条件会得到同一个 ai-* 标识。新草稿不能冒充已存方案，避免随后手动保存时覆盖。
   if (ctx.plans?.some(p => p.id === plan.id)) plan.id = freshId(ctx);
   const effects = [];
   if (args.gear !== undefined) effects.push({ type: 'saveMemory', memory: setGear(mem, args.gear) });
   effects.push({ type: 'setDraft', draft: manualDraft(plan) }, { type: 'goto', page: ctx.page === 'train' ? 'train' : 'plan' });
-  return { ok: true, say: readback(plan), effects };
+  if (change && ctx.page === 'plan') effects[effects.length - 1].hint = change;
+  return { ok: true, say: (change ? change + '，' : '') + readback(plan), effects };
 }
 
 export function readback(plan) {

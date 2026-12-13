@@ -42,9 +42,20 @@ function candidates(cond, moves, likes) {
   const other = (p, lv) => (part === '全身' ? `加入了${lv}动作` : `加入了${p}${lv}动作`);
   const noteOf = (p, lv) => (lv === level ? (p === part || part === '全身' ? null : `加入了${p}的动作`) : other(p, lv));
   const score = (c) => likes[c.slug] || 0;
+  // 只在相同部位、档位、好感分组内轮换，不借更难的动作来制造差异。
+  const rotate = list => {
+    if (!cond.previous || list.length < 2) return list;
+    const previous = cond.previous.filter(slug => list.some(c => c.slug === slug));
+    if (!previous.length) return list;
+    // 候选全用过时把上次首项移到后面，否则从上次最后一项之后选起。
+    const anchor = previous.length === list.length ? previous[0] : previous[previous.length - 1];
+    const start = list.findIndex(c => c.slug === anchor) + 1;
+    const next = list.slice(start).concat(list.slice(0, start));
+    return next.filter(c => !previous.includes(c.slug)).concat(next.filter(c => previous.includes(c.slug)));
+  };
   const split = (list) => {                                          // [ 不扣分的（按好感度排好）, 负分的 ]
     const sorted = list.map((c, i) => ({ c, i })).sort((a, b) => score(b.c) - score(a.c) || a.i - b.i).map((x) => x.c);
-    return [sorted.filter((c) => score(c) >= 0), sorted.filter((c) => score(c) < 0)];
+    return [rotate(sorted.filter((c) => score(c) >= 0)), rotate(sorted.filter((c) => score(c) < 0))];
   };
   const good = [], bad = [];
   if (part === '全身') {
@@ -83,7 +94,10 @@ export function makePlan(cond, moves = MOVES, likes = {}, memory = null) {
     let filled = 0;
     for (const p of cand) {
       const need = moves[p.slug].spriteR ? 2 : 1;                     // 单侧的动作左边一组、右边一组，算两段
-      if (filled + need > sets) break;
+      if (filled + need > sets) {
+        if (cond.previous && filled < sets) continue;   // 还差一段时，找完整的非单侧动作
+        break;
+      }
       picked.push(p);
       filled += need;
     }
