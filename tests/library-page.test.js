@@ -37,13 +37,13 @@ global.getApp = () => app;
   // 一直向前滑，直到选中的那一行叫 name（最多 30 次）
   const reach = (p, name) => { for (let i = 0; i < 30 && sel(p) !== name; i++) p.onKeyUp(key('ArrowUp')); assert.ok(sel(p) === name, `没找到「${name}」: ` + sel(p)); };
 
-  // ---- ② 真的数据：102 个动作共有 118 张图，都是 32 帧单行 6400×200（单侧的另有右边的镜像图）；assets 里没有用不到的图 ----
+  // ---- ② 真的数据：102 个动作共有 118 张图；进包的是 tools/shrink_images.js 压出来的 16 帧单行 2560×160 索引色 PNG（单侧的另有右边的镜像图）；assets 里没有用不到的图 ----
   const { MOVES } = await import('../data/moves.js');
   const done = Object.keys(MOVES).filter((k) => MOVES[k].hasSprite);
   console.assert(done.length === 102, '102 个动作全部有动画: ' + done.length);
-  const pngSize = (file) => { const b = fs.readFileSync(file); return b.length < 24 ? null : [b.readUInt32BE(16), b.readUInt32BE(20)]; };   // PNG 的第 16–24 字节是宽高
+  const pngSize = (file) => { const b = fs.readFileSync(file); return b.length < 26 ? null : [b.readUInt32BE(16), b.readUInt32BE(20), b[25]]; };   // PNG 的第 16–24 字节是宽高，第 25 字节是颜色类型（3 = 索引色）
   const used = new Set();
-  let sided = 0;
+  let sided = 0, sheetBytes = 0;
   for (const slug of done) {
     const m = MOVES[slug];
     const files = [m.sprite].concat(m.spriteR ? [m.spriteR] : []);
@@ -53,10 +53,12 @@ global.getApp = () => app;
       const file = path.join(root, 'assets', s + '.png');
       console.assert(fs.existsSync(file), m.name + ' 的图在: assets/' + s + '.png');
       const size = fs.existsSync(file) ? pngSize(file) : null;
-      console.assert(size && size[0] === 6400 && size[1] === 200, m.name + ' 的图是 32 帧单行 6400×200: ' + size);
+      console.assert(size && size[0] === 2560 && size[1] === 160 && size[2] === 3, m.name + ' 的图是 16 帧单行 2560×160 的索引色 PNG（AIX 包上限 2 MiB）: ' + size);
+      if (fs.existsSync(file)) sheetBytes += fs.statSync(file).size;
     }
   }
   console.assert(sided === 16 && used.size === 118, '单侧的动作 16 个，各有左右两张图；整库共有 118 张图: ' + used.size);
+  console.assert(sheetBytes < 1.4 * 1024 * 1024, '118 张雪碧图合计不超过 1.4 MiB（留给代码和示意图）: ' + (sheetBytes / 1024).toFixed(0) + ' KB');
   const stray = fs.readdirSync(path.join(root, 'assets')).filter((f) => /^(kf-|mixamo-)/.test(f) && !used.has(f));
   console.assert(stray.length === 0, 'assets 里没有动作库不用的动画图: ' + stray.join());
 
@@ -119,7 +121,7 @@ global.getApp = () => app;
   assert.equal(focus(), '坐姿推胸');
   assert.equal(pick.data.gridCls, 'grid');
   assert.equal(pick.data.c1.chosen, true);
-  assert.equal(pick.data.c1.thumb, url('kf-seated-chest-press') + '; background-size: 2304px 72px; background-position: 0 0');
+  assert.equal(pick.data.c1.thumb, url('kf-seated-chest-press') + '; background-size: 1152px 72px; background-position: 0 0');
   slide('ArrowUp', ['坐姿夹胸', '俯卧撑', '上斜俯卧撑', '跪姿俯卧撑', '墙壁俯卧撑', '下一页', '完成']);
   slide('ArrowDown', ['下一页', '墙壁俯卧撑']);
   slide('ArrowUp', ['下一页']);
@@ -174,13 +176,17 @@ global.getApp = () => app;
   hips.tapRow(tap(0));
   console.assert(draft.blocks.slice(-2).map((b) => `${b.slug}:${b.side}:${b.sets}`).join() === 'hip-circle:l:1,hip-circle:r:1', '髋部环绕可手动加入方案，左右各一组');
 
-  // ---- 页面上的动画样式：数据里出现过的每个周期都要有，而且都是 32 帧、走满 6400px ----
+  // ---- 页面上的动画样式：数据里出现过的每个周期都要有，而且都是 16 帧、走满 3200px ----
   const ink = fs.readFileSync(path.join(root, 'pages', 'library', 'index.ink'), 'utf8');
   for (const c of new Set(done.map((k) => MOVES[k].cycleMs))) {
     const rule = (ink.match(new RegExp('\\.sprite-' + c + ' \\{[^}]*\\}')) || [''])[0];
-    console.assert(/width: 200px; height: 200px;/.test(rule) && rule.includes('animation: play-' + c + ' ' + c + 'ms steps(32) infinite'), '周期 ' + c + ' 的动画样式: ' + rule);
-    console.assert(ink.includes('@keyframes play-' + c + ' { from { background-position: 0 0; } to { background-position: -6400px 0; } }'), '周期 ' + c + ' 的动画走满 32 帧');
+    console.assert(/width: 200px; height: 200px;/.test(rule) && rule.includes('animation: play-' + c + ' ' + c + 'ms steps(16) infinite'), '周期 ' + c + ' 的动画样式: ' + rule);
+    console.assert(ink.includes('@keyframes play-' + c + ' { from { background-position: 0 0; } to { background-position: -3200px 0; } }'), '周期 ' + c + ' 的动画走满 16 帧');
   }
+  // 雪碧图里的帧数变了，各页手写的 background-size（整张图缩到「帧数 × 元素宽」）和动画终点要跟着变
+  const train = fs.readFileSync(path.join(root, 'pages', 'train', 'index.ink'), 'utf8');
+  console.assert(/\.sprite \{ width: 190px; height: 190px; background-size: 3040px 190px;/.test(train) && train.includes('@keyframes play-m-2400 { from { background-position: 0 0; } to { background-position: -3040px 0; } }'), '跟练页：190 的小人按 16 帧缩放整张图（3040 = 190 × 16）');
+  console.assert(/\.sprite \{ width: 110px; height: 110px; background-size: 1760px 110px;/.test(ink) && ink.includes('@keyframes play-s-2400 { from { background-position: 0 0; } to { background-position: -1760px 0; } }'), '动作库：110 的小人按 16 帧缩放整张图（1760 = 110 × 16）');
   console.assert(!/ink:if="\{\{[!=>]/.test(ink), '模板里的 ink:if 只写开关，不取反、不比较');
   // 小人和图墙的缩略图不能等进了那个画面才创建（ink:if）：节点是新建的、同一次更新里又要换图片和样式，眼镜上会黑屏（小陈 2026-12-04 在 Rokid 上遇到）.
   // 跟练页的写法是节点一直放着、用样式开关，从来没黑过。这里照它：从小人往上一层层的开关上不能有 ink:if，缩略图也一样

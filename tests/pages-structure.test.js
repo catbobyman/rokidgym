@@ -148,6 +148,6 @@ for (const [slug, m] of Object.entries(MOVES)) {
   const fig = path.join(root, 'assets', 'moves', `${m.sprite}.png`);
   if (!fs.existsSync(fig) || !fs.readFileSync(fig).subarray(0, 8).equals(PNG_SIG)) missingFigures.push(`${slug}:${m.sprite}`);
 }
-check(missingFigures.length === 0, `缺少动作示意图（运行 node tools/gen_move_figures.js 生成）: ${missingFigures.slice(0, 5).join(', ')} (共 ${missingFigures.length} 个)`);
+check(missingFigures.length === 0, `缺少动作示意图（运行 node tools/shrink_images.js 生成）: ${missingFigures.slice(0, 5).join(', ')} (共 ${missingFigures.length} 个)`);
 
 console.done(`pages-structure.test.js: ${n} checks`);

@@ -126,7 +126,7 @@ console.assert(v.rows.map((x) => x.text + '/' + x.meta + (x.sel ? '/▶' : '')).
 console.assert(v.count === '全部 5 个 · 已选 1 个' && v.pagePrev.dim === true && v.pagePrev.opacity === 0.35 && v.pageNext.dim === true && v.pagePrev.text === '上一页' && v.done.text === '完成', '底部：数量、已选几个；5 个正好一屏，上一页 / 下一页都灰掉');
 const pv = pickerView(Object.assign(createPickerState(), { part: '腿', focus: 2 }), list, { blocks: [] });   // 腿只有 3 个：一屏就放得下
 console.assert(pv.pagePrev.dim === true && pv.pageNext.dim === true && pv.rows.length === 3, '一屏放得下：两页都灰掉');
-console.assert(v.c1.name === '丙' && v.c1.cls === 'card sel' && v.c1.sel === true && v.c1.chosen === false && v.c2.name === '甲' && v.c2.chosen === true && v.c2.cls === 'card' && v.c2.edge === '#294F2E' && v.c2.bg === '#081609' && v.c2.color === '#ABDAB1' && v.c6.cls === 'card hidden' && v.c1.thumb === 'background-image:url(/assets/kf-c.png); background-size: 2304px 72px; background-position: 0 0' && v.c1.edge === '#40FF5E' && v.c1.bg === '#122718' && v.c1.color === '#40FF5E', '图墙的卡片：这一屏的动作，已选的带标记，没有动作的位置藏起来；缩略图是雪碧图的第一帧整张缩小到 72 高');
+console.assert(v.c1.name === '丙' && v.c1.cls === 'card sel' && v.c1.sel === true && v.c1.chosen === false && v.c2.name === '甲' && v.c2.chosen === true && v.c2.cls === 'card' && v.c2.edge === '#294F2E' && v.c2.bg === '#081609' && v.c2.color === '#ABDAB1' && v.c6.cls === 'card hidden' && v.c1.thumb === 'background-image:url(/assets/kf-c.png); background-size: 1152px 72px; background-position: 0 0' && v.c1.edge === '#40FF5E' && v.c1.bg === '#122718' && v.c1.color === '#40FF5E', '图墙的卡片：这一屏的动作，已选的带标记，没有动作的位置藏起来；缩略图是雪碧图的第一帧整张缩小到 72 高');
 const g = createPickerState();
 g.mode = 'grid'; g.zone = 'nav'; g.nav = 1;
 const gv = pickerView(g, list, draft, true);

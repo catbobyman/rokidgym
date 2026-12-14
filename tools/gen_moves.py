@@ -28,9 +28,10 @@ def png_size(path):
     return struct.unpack(">II", head[16:24])
 
 
-CELL = 200                                                                # 素材一帧的原始尺寸；页面上元素也这么大
+CELL = 160                                                                # 进包雪碧图一帧的像素（由 tools/shrink_images.js 压缩）
+DISPLAY = 200                                                             # 原始尺寸动画类的显示宽高
 SMALL = 110                                                               # 动作库的动作详情里的小人这么大（一屏放不下 200）
-FRAMES = 32                                                               # 图都是 32 帧单行
+FRAMES = 16                                                               # 图都是 16 帧单行
 for m in moves:
     for k in ("name", "part", "level", "cue", "type"):
         if not m.get(k):
@@ -84,8 +85,8 @@ for page in ("train", "library"):
     tag, size = SIZES[page]
     css = ["/* SPRITE-CSS-BEGIN */", ".sprite.hidden { display: none; }"]
     for c in cycles:
-        css.append(".sprite-%d { width: %dpx; height: %dpx; animation: play-%d %dms steps(%d) infinite; }" % (c, CELL, CELL, c, c, FRAMES))
-        css.append("@keyframes play-%d { from { background-position: 0 0; } to { background-position: -%dpx 0; } }" % (c, CELL * FRAMES))
+        css.append(".sprite-%d { width: %dpx; height: %dpx; animation: play-%d %dms steps(%d) infinite; }" % (c, DISPLAY, DISPLAY, c, c, FRAMES))
+        css.append("@keyframes play-%d { from { background-position: 0 0; } to { background-position: -%dpx 0; } }" % (c, DISPLAY * FRAMES))
         css.append(".sprite-%s-%d { animation: play-%s-%d %dms steps(%d) infinite; }" % (tag, c, tag, c, c, FRAMES))
         css.append("@keyframes play-%s-%d { from { background-position: 0 0; } to { background-position: -%dpx 0; } }" % (tag, c, size * FRAMES))
     css.append("/* SPRITE-CSS-END */")

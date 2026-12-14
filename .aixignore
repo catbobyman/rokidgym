@@ -13,6 +13,10 @@
 /.git
 /.gitignore
 /.claude/
+/.spice/
+/.postman/
+/postman/
+/assets/fonts/fusion-pixel-12px.ttf
 /CLAUDE.md
 /CODING_STANDARDS.md
 /GLOSSARY.md

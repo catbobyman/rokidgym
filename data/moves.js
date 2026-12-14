@@ -1,5 +1,5 @@
 // 由 tools/gen_moves.py 生成，勿手改。数据来自 tools/moves-final.json。
-// hasSprite=false 的动作还没有动画，只显示文字。有动画的：sprite 是图名（assets/<sprite>.png，都是 32 帧单行），cycleMs 是一轮多长，
+// hasSprite=false 的动作还没有动画，只显示文字。有动画的：sprite 是图名（assets/<sprite>.png，都是 16 帧单行），cycleMs 是一轮多长，
 // spriteR 是单侧动作右边的镜像图名。level 是难度；拉伸不分难度，写的是场景（热身 / 放松 / 久坐）。gear / jump 是筛选用的标签。
 export const MOVES = {
   "machine-chest-press": { name: "坐姿推胸", part: "胸", level: "入门", cue: "背贴靠背，推到手臂伸直慢回", hasSprite: true, sprite: "kf-seated-chest-press", cycleMs: 2400, gear: "machine", jump: false },
