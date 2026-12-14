@@ -11,7 +11,10 @@ const DAY = 24 * 60 * 60 * 1000;
 // 一张空表。signals：动作好感度的每一次加减 { at, slug, delta }；gear：有没有器械（null = 用户还没说）
 export const emptyMemory = () => ({ signals: [], level: null, gear: null, exclude: { jump: false, lunge: false, slugs: [] } });
 // 票 24 之前表里还有一份开练流水 sessions，「器械」那一项以前叫 dumbbell，现在都不用了：读到就当没有，下次存的时候它们就不在了
-const table = (mem) => { const { sessions, dumbbell, ...rest } = mem || emptyMemory(); return rest; };
+const table = (mem) => {
+  const { sessions, dumbbell, ...rest } = mem || {};
+  return { ...emptyMemory(), ...rest, signals: Array.isArray(rest.signals) ? rest.signals : [] };
+};
 
 // 动作好感度加或减：点名要 +2、主动加入 +1、换掉删掉 −1、练中跳过 −1（加几减几由调用处定）
 export const bump = (mem, slug, delta, at) => {
@@ -25,6 +28,20 @@ export const skipSignal = (snap) => (snap.phase === 'work' && !snap.paused && !s
 // 等级、有没有器械（哑铃 / 杠铃 / 健身房器械都算）：用户明确说了（或在排课页自己选了）才记
 export const setLevel = (mem, level) => Object.assign({}, table(mem), { level });
 export const setGear = (mem, flag) => Object.assign({}, table(mem), { gear: flag });
+
+// 记住整类或单项的排除。类别和具体动作独立，例如恢复箭步蹲不会取消整类弓步限制。
+export function setExclusion(mem, key, skip) {
+  const m = table(mem);
+  const exclude = { ...emptyMemory().exclude, ...m.exclude };
+  if (key === 'jump' || key === 'lunge') exclude[key] = skip;
+  else {
+    const slugs = new Set(exclude.slugs);
+    if (skip) slugs.add(key);
+    else slugs.delete(key);
+    exclude.slugs = Array.from(slugs);
+  }
+  return { ...m, exclude };
+}
 
 // 在排课页选了一个值：难度和器械记下来；时长和部位不记，它们各有各的算法
 export const notePick = (mem, pick) => {

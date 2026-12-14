@@ -1,21 +1,24 @@
-import { hear, submitVoiceText } from './agent.js';
+import { hear, submitVoiceText, discardProposal } from './agent.js';
 import { createVoiceMode } from './listen.js';
+import { stageOf } from '../rules/turn.js';
 import { speak } from './speech.js';
-import { setOpenPath } from './appstate.js';
 import { iconOf } from '../data/icons.js';
 
-let foreground = null, modeOn = false, modeHint = '';
+let foreground = null, modeOn = false, modeHint = '', modePhase = 'wake';
 const showMode = () => {
   if (!foreground) return;
   const { page, listening } = foreground;
-  if (listening) listening(modeOn && modeHint === '请说指令');
+  if (listening) {
+    const awake = modeOn && (modePhase === 'command' || modePhase === 'interrupt');
+    listening(awake);
+    if (awake) foreground.origin = stageOf(foreground.where());
+    else if (modePhase !== 'busy') foreground.origin = null;
+  }
   page.setData({ voiceIcon: iconOf('microphone'), voiceModeOn: modeOn, voiceModeHint: modeHint });
 };
-const mode = createVoiceMode((text, done) => foreground && submitVoiceText(text, foreground.where, foreground.apply, done),
-  (on, hint) => { modeOn = on; modeHint = hint; showMode(); },
-  () => !foreground?.listening);                  // 菜单页保留 5 分钟指令窗口；跟练页要播报口令，说完一句就等唤起
-// 状态（说「健健」唤起 / 请说指令 / 处理中 / 收音失败的原因）显示在顶栏左侧的实心签里（普通排版，眼镜上看得见）
-
+const mode = createVoiceMode((text, done) => foreground && submitVoiceText(text, foreground.where, foreground.apply, done, foreground.origin),
+  (on, hint, phase) => { modeOn = on; modeHint = hint; modePhase = phase; showMode(); },
+  () => !foreground?.listening);  // 菜单页可连续说，进入跟练页时收回窗口
 // 页面切换只交接指令，不新开识别。App 退后台才关闭整个模式。
 export function showVoicePage(page, where, apply, listening) {
   if (foreground) hideVoicePage(foreground.page);
@@ -25,6 +28,7 @@ export function showVoicePage(page, where, apply, listening) {
   foreground = entry;
   if (listening && mode.isOn()) mode.cancelCommand();   // 从菜单带过来的长窗口，到会播报的页面先收回
   page.cancelVoice = () => {
+    discardProposal(where);
     if (entry.cancel) entry.cancel();
     if (foreground === entry) mode.cancelCommand();
   };
@@ -54,9 +58,11 @@ export function wakeOn(page, event) {
   if (foreground?.page !== page) return;
   if (mode.isOn()) { event?.preventDefault?.(); return; }
   const entry = foreground;
+  // 已识别、仍在等模型时再次按下助手键，允许用户打断。收音期间的重复键仍不叠开。
+  if (entry.cancel && !page.data.voiceListening) entry.cancel();
   const cancel = hear(event, entry.where, entry.apply, (active) => {
     if (entry.listening) entry.listening(active);
-    page.setData({ voiceListening: active, voiceModeHint: active ? '正在听…' : '' });   // 底部提示行是普通排版，眼镜上看得见
+    page.setData({ voiceListening: active, voiceModeHint: active ? '正在听…' : '' });
   });
   if (cancel) entry.cancel = cancel;
 }
@@ -67,13 +73,6 @@ export function exitAgent() {
   wx.exitMiniProgram({ fail: () => speak('退出没成功，请双击镜腿。') });
 }
 
-export function voiceBack(home = false) {
-  if (home) setOpenPath([]);
-  wx.navigateBack({ delta: home ? 99 : 1, fail: () => {
-    if (home) {
-      setOpenPath(null);
-      if (typeof wx.redirectTo === 'function') wx.redirectTo({ url: '/pages/index/index', fail: () => speak('现在回不了首页。') });
-      else speak('现在回不了首页。');
-    } else speak('已经没有上一页了。');
-  } });
+export function voiceBack() {
+  wx.navigateBack({delta:1, fail:() => speak('已经没有上一页了。')});
 }

@@ -294,13 +294,16 @@ retry.back(retryTime + 10000);
 const repeatedFinal = retry.skip(retryTime + 10000)[0].text;
 console.assert(lateFinal.length === 1 && lateFinal[0].type === 'count' && lateFinal[0].text === '2' && heardFinal.includes('b1') && heardFinal.includes(FINAL) && repeatedFinal === '第1组，B，6秒。', '丢掉的最后一组开场不占次数；实际返回口令后不再重复: ' + JSON.stringify({ lateFinal, heardFinal, repeatedFinal }));
 
-// ---- 准备倒计时：开练前读 3、2、1；不算训练用时、不留记录；只认双击 = 取消开练 ----
+// ---- 准备倒计时：开练前读 3、2、1；不算训练用时、不留记录；允许暂停，双击取消开练 ----
 const sr = createSession(plan, { moves: MOVES, readySec: 3 });
 console.assert(sr.state.phase === 'ready' && sr.snapshot().remain === 3, '给了 readySec：一开始在准备倒计时，从 3 开始');
 const er = sr.start();
 let tr = Date.now();
-console.assert(trainKey(sr.state, 'Enter') === null && trainKey(sr.state, 'ArrowUp') === null && trainKey(sr.state, 'Backspace') === 'exit', '准备时只认双击 = 取消开练');
-console.assert(sr.pause().length === 0 && sr.skip(tr).length === 0 && sr.back(tr).length === 0 && sr.state.phase === 'ready', '准备时暂停、跳过、倒退都不起作用');
+console.assert(trainKey(sr.state, 'Enter') === 'toggle' && trainKey(sr.state, 'ArrowUp') === null && trainKey(sr.state, 'Backspace') === 'exit', '准备时允许暂停，双击取消开练');
+console.assert(sr.pause()[0].type === 'pause' && sr.skip(tr).length === 0 && sr.back(tr).length === 0 && sr.state.phase === 'ready', '准备时只允许暂停和退出');
+tr += 8000;
+console.assert(sr.tick(tr).length === 0 && sr.state.remain === 3 && !sr.outcome().any, '准备中暂停不会自动开练或生成记录');
+console.assert(sr.resume(tr)[0].type === 'resume', '主动继续后再开始倒数');
 tr += 1000; er.push(...sr.tick(tr));
 console.assert(sr.state.phase === 'ready' && sr.snapshot().remain === 2, '第一秒准备倒计时减到 2');
 tr += 1000; er.push(...sr.tick(tr));
@@ -338,5 +341,80 @@ for (const [id, workSec] of [['personal', 29], ['course-hiit', 30]]) {
   console.assert(!spoken.some(e => e.type === 'coach') && (id !== 'course-hiit' || !spoken[0].text.includes('夹臀收腹')), '短组没有中点提示，HIIT 也不读长要领: ' + JSON.stringify(spoken));
 }
 
+// 进度随实际会话变化，不读计划标题；休息加秒只改这一段。
+const live = createSession(plan, { moves: MOVES, readySec: 3 });
+live.start();
+const t0 = live.state.lastTick;
+console.assert(live.progress('remaining') === '整套还剩15秒。' && live.progress('sets') === '还剩3组。' && live.progress('moves') === '后面还有2个动作。', '准备在总倒计时内，不算训练用时');
+const startId = live.snapshot().phaseId;
+live.tick(t0 + 4000);
+const workId = live.snapshot().phaseId;
+console.assert(workId > startId && live.progress('seconds') === '本组还剩2秒。' && live.progress('elapsed') === '已练1秒。' && live.progress('remaining') === '整套还剩11秒。', '准备切到训练，墙钟与剩余时间一致');
+console.assert(live.progress('sets') === '含本组，还剩3组。' && live.progress('current').includes('A，第1组') && live.progress('next') === '接着练B。', '查询当前动作、下个动作、剩余组数');
+console.assert(live.extendRest(15).includes('不在休息') && live.snapshot().remain === 2, '训练中不能延长本组');
+live.tick(t0 + 6000);
+const restId = live.snapshot().phaseId;
+console.assert(restId > workId && live.progress('sets') === '还剩2组。' && live.progress('remaining') === '整套还剩9秒。', '自然进入休息时阶段号改变');
+for (const bad of [0, -1, 301, 1.2, NaN, '15']) live.extendRest(bad);
+console.assert(live.state.remain === 2 && live.extendRest(15).includes('17秒') && live.progress('remaining') === '整套还剩24秒。', '只接受有效的延时秒数');
+live.tick(t0 + 23000);
+console.assert(live.snapshot().phaseId > restId && live.state.set === 2 && live.state.remain === 3, '精确在加时后的休息结束时进入第二组');
+live.tick(t0 + 26000);
+console.assert(live.state.remain === 2 && plan.blocks[0].restSec === 2, '后续休息和保存的方案不被改变');
+live.tick(t0 + 30000);
+console.assert(live.progress('elapsed') === '已练27秒。' && live.progress('remaining') === '训练已完成。', '完成后用时准确');
+const skipped = createSession(chainPlan, { moves: MOVES });
+skipped.start(); skipped.nextExercise(); skipped.nextExercise();
+console.assert(skipped.progress('moves') === '后面还有1个动作。' && skipped.progress('sets') === '还剩1组。' && skipped.progress('remaining') === '整套还剩5秒。', '提前离开动作后，不算没做的几组和已跳过动作');
+
+const futurePlan = { blocks: [plan.blocks[0], sidePlan.blocks[0], sidePlan.blocks[1], { ...plan.blocks[1], sets: 3 }] };
+const edit = createSession(futurePlan, { moves: MOVES });
+edit.start(); edit.tick(edit.state.lastTick + 3000);
+console.assert(edit.adjustSets(-1).includes('2个动作共减少2组') && edit.outcome().results.join() === 'fn,n,n,nn' && edit.snapshot().total === 6, '后续左右两侧合计减一次，当前动作和成绩不动');
+console.assert(edit.adjustSets(1).includes('共增加2组') && edit.outcome().results.join() === 'fn,nn,n,nnn', '增加后组数与成绩对齐');
+edit.adjustSets(-9); edit.adjustSets(-9);
+console.assert(edit.outcome().results.join() === 'fn,n,n,n' && futurePlan.blocks[3].sets === 3, '每侧至少一组，原件不变');
+edit.tick(edit.state.lastTick + 30000);
+console.assert(edit.outcome().finished && edit.outcome().results.join() === 'ff,f,f,f', '调整后仍可正常结算');
+
+const looping = createSession({ blocks: [plan.blocks[0], ...sidePlan.blocks, ...sidePlan.blocks] }, { moves: MOVES });
+looping.start();
+console.assert(looping.adjustSets(-1).includes('2个动作共减少2组') && looping.outcome().results.join() === 'pn,nn,n,n,n,n', '循环课同动作只减一次，先减后轮。同侧只剩一组时保留配对');
+looping.adjustSets(-2);
+console.assert(looping.outcome().results.join() === 'pn,nn,n,n', '减两组时成对删去重复轮次，不改变前面一轮');
+looping.nextExercise();
+looping.skip();
+console.assert(looping.canSwitchSide(), '减轮后仍识别左右配对');
+const change = createSession(jumpPlan, { moves: MOVES });
+change.start();
+const changeTime = change.state.lastTick;
+change.tick(changeTime + 6000);
+change.pause();
+const before = change.snapshot().phaseId;
+console.assert(change.replaceMove('unknown').includes('没有') && change.snapshot().phaseId === before, '换成未知动作不生效');
+console.assert(change.replaceMove('b', changeTime + 6000).includes('换成B') && change.snapshot().paused && change.snapshot().phaseId > before, '暂停中换动作不恢复');
+console.assert(change.plan.blocks.map(b => b.slug + b.sets).join() === 'a1,b2,b1' && change.outcome().results.join() === 'f,pn,n', '已做满仍属于原动作，未完成部分从本组重计');
+console.assert(change.state.remain === 3 && change.state.set === 1 && jumpPlan.blocks[0].sets === 3, '换动作仅修改会话的副本');
+change.resume(changeTime + 6000);
+change.tick(changeTime + 18000);
+console.assert(change.outcome().results.join() === 'f,ff,f' && change.outcome().seconds === 18, '替换后训练计时和记录都能结束');
+const between = createSession(jumpPlan, { moves: { ...MOVES, c: { name: 'C', spriteR: '右图' } } });
+between.start(); between.tick(between.state.lastTick + 3000);
+between.replaceMove('c');
+console.assert(between.state.phase === 'rest' && between.progress('current').includes('左边C') && between.outcome().results.join() === 'f,n,n,n', '休息时从下一组开始替换，两侧各保留一组');
+between.skip();
+console.assert(between.canSwitchSide() && between.snapshot().pairedNext && between.progress('moves') === '后面还有1个动作。' && between.progress('next') === '接着练B。', '换成单侧动作后重新识别配对');
+between.replaceMove('a');
+console.assert(!between.canSwitchSide() && between.outcome().results.join() === 'f,pn,n', '换成双侧动作后不再重复另一侧');
+const { replaceExercise } = require('./training-adjust.js');
+const pair = [{slug:'a',side:'l',sets:1}, {slug:'a',side:'r',sets:1}];
+const pairedResults = [['n'], ['f']];
+const refusedEdit = replaceExercise('b', {phase:'work',block:0,set:1}, pair, pairedResults, new Set([0]), null, MOVES);
+console.assert(refusedEdit.index === undefined && pairedResults[1][0] === 'f' && pair[0].slug === 'a', '右侧有成绩时不能用换动作抹掉整对成绩');
+const safe = createSession(plan, { moves: MOVES });
+safe.start();
+console.assert(safe.safetyPause() === '请停止训练并就医。' && safe.snapshot().safety && safe.state.paused, '疼痛暂停返回固定安全提示');
+safe.safetyPause(); safe.tick(safe.state.lastTick + 50000);
+console.assert(safe.state.paused && safe.outcome().seconds === 0, '重复安全暂停不意外恢复');
 // 放最后：中途打印「全过」的话，后面再有断言失败就自相矛盾
 console.done('session.test.js');

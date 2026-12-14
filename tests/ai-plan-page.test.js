@@ -4,6 +4,8 @@ require('./tap.js');
 // 页面放到假的 wx / getApp 上真跑。界面长什么样只能在模拟器里看。
 // 下面的算例按当前动作库手推；排课条件里的「器械」包括哑铃、杠铃和健身房器械。
 const { loadPage } = require('./page.js');
+const { run } = require('../rules/commands.js');
+const { instructions, toolSpecs } = require('../rules/tools.js');
 
 global.wx = {
   store: {},
@@ -124,8 +126,8 @@ console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE4
   phone.tapRow(tap(5));                                                // 30 分钟：列表里的第 6 行，屏幕上只是第 2 行
   console.assert(phone.data.name === 'AI 排课' && values(phone) === '30 分钟,胸,入门,没有,', '点的是列表里的那一行，不是屏幕上的第几行: ' + values(phone));
   phone.tapRow(tap(4));                                                // 排课
-  console.assert(phone.data.name === '胸30分钟' && phone.data.rows[0].sel === true && phone.data.pos === '1 / 3' && names(phone) === '开始跟练,加入自拟方案,先不练' && phone.data.info.map((r) => r.text).join() === '俯卧撑,…还有 4 段' && phone.data.rows.map((r) => r.icon).join('') === '\uE3D0\uE260\uE4F6', '点了「排课」：进结果层（没器械：俯卧撑 4 个 + 借来的小燕飞，5 个动作；详情块先给一行）: ' + phone.data.info.map((r) => r.text).join());
-  console.assert(phone.data.context.indexOf('18:30') >= 0 && phone.data.hint === '前后滑选中 · 单击确认', '排不满时真实时长在标题下面的概要里（原型里结果层没有单独的说明行）: ' + phone.data.context);
+  console.assert(phone.data.name === '胸18分30秒' && phone.data.rows[0].sel === true && phone.data.pos === '1 / 3' && names(phone) === '开始跟练,加入自拟方案,先不练' && phone.data.info.map((r) => r.text).join() === '俯卧撑,…还有 4 段' && phone.data.rows.map((r) => r.icon).join('') === '\uE3D0\uE260\uE4F6', '点了「排课」：进结果层（没器械：俯卧撑 4 个 + 借来的小燕飞，5 个动作；详情块先给一行）: ' + phone.data.info.map((r) => r.text).join());
+  console.assert(phone.data.context.indexOf('18:30') >= 0 && phone.data.hint === '动作不够，只排到 18 分 30 秒', '排不满时标题、底栏和概要同时显示实际时长: ' + phone.data.context);
 
   // ---- 手机：直接点开明细、用 ‹ › 翻页、点「返回方案」；手动操作取消语音 ----
   let canceled = 0;
@@ -143,13 +145,13 @@ console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE4
   console.assert(page.data.prev === false && page.data.info[0].text === '上斜推胸' && canceledOnPage === 2, '翻回第一页也取消语音');
   page.tapRow(tap(0));
   phone.tapRow(tap(0));
-  console.assert(phone.data.name === '胸30分钟' && phone.data.rows[0].sel === true && phone.data.hasMore && canceled === 2, '返回原方案和焦点；点按明细时取消语音');
+  console.assert(phone.data.name === '胸18分30秒' && phone.data.rows[0].sel === true && phone.data.hasMore && canceled === 2, '返回原方案和焦点；点按明细时取消语音');
 
   // ---- 加入自拟方案：存成一套个人方案，回首页（并让首页直接打开自拟方案那一层）；那一行变成已加入。先不练：回条件层 ----
   const navBefore = global.wx.backs;
   phone.tapRow(tap(1));                                                // 加入自拟方案
   console.assert(global.wx.backs === navBefore + 1 && JSON.stringify(app.globalData.openPath) === '["plans","personal"]', '加入以后离开这一页，并告诉首页直接打开自拟方案那一层');
-  console.assert(global.wx.store.myPlans && global.wx.store.myPlans.length === 1 && global.wx.store.myPlans[0].id === 'manual-1' && global.wx.store.myPlans[0].name === '胸30分钟' && global.wx.store.myPlans[0].blocks.length === 5, '加入自拟方案：存成一套个人方案（标识用下一个空着的，名字沿用排课器给的）');
+  console.assert(global.wx.store.myPlans && global.wx.store.myPlans.length === 1 && global.wx.store.myPlans[0].id === 'manual-1' && global.wx.store.myPlans[0].name === '胸18分30秒' && global.wx.store.myPlans[0].blocks.length === 5, '加入自拟方案：存成一套个人方案（标识用下一个空着的，名字沿用排课器给的）');
   console.assert(phone.data.rows[1].text === '已加入自拟方案', '那一行改写成已加入');
   phone.tapRow(tap(1));                                                // 已加入自拟方案：再点 = 回首页看
   console.assert(global.wx.backs === navBefore + 2 && global.wx.store.myPlans.length === 1, '再点「已加入自拟方案」：只回首页，不重复存');
@@ -168,7 +170,7 @@ console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE4
   seven.tapRow(tap(6));                                                // 拉伸
   console.assert(values(seven) === '15 分钟,拉伸,热身,没有,' && names(seven) === '时长,部位,场景,器械,排课', '点了拉伸：档位自动回到「热身」，那一行叫「场景」: ' + values(seven));
   seven.tapRow(tap(4));                                                // 排课
-  console.assert(seven.data.name === '拉伸15分钟' && seven.data.pos === '1 / 3' && names(seven) === '开始跟练,加入自拟方案,先不练' && seven.data.info.map((r) => r.text).join() === '踝关节环绕,…还有 4 段', '拉伸排出来：热身 4 个动作 5 段（弓步压腿左右各一段）；详情块先给一行: ' + seven.data.info.map((r) => r.text).join());
+  console.assert(seven.data.name === '拉伸2分20秒' && seven.data.pos === '1 / 3' && names(seven) === '开始跟练,加入自拟方案,先不练' && seven.data.info.map((r) => r.text).join() === '踝关节环绕,…还有 4 段', '拉伸排出来：热身 4 个动作 5 段（弓步压腿左右各一段）；详情块先给一行: ' + seven.data.info.map((r) => r.text).join());
   console.assert(seven.data.showOverview && drawn(seven).length === 4 && seven.menu.level().plan.blocks.length === 5 && drawn(seven).map((c) => c.name).join() !== drawn(quick).map((c) => c.name).join(), '拉伸单侧合成 4 张卡且保留原 5 段，内容跟着排出的方案走');
   console.assert(global.wx.navigated.length === 2, '点了「排课」只是出方案，还没去跟练页');
 
@@ -214,6 +216,42 @@ console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE4
   console.assert(remembered.data.name === '全身20分钟' && names(remembered) === '开始跟练,加入自拟方案,先不练' && remembered.data.info.map((r) => r.text).join() === '臀桥,…还有 5 段', '跳过过的徒手深蹲没被排进来（腿这一组轮到的是臀桥、站姿提踵…；6 个动作，详情块先给一行）');
   console.assert(remembered.menu.level().rows.every((r) => r.name !== '徒手深蹲'), '排出来的里没有徒手深蹲');
   console.assert(global.wx.store.memory.signals.length === 1 && global.wx.store.records.length === 3 && global.wx.store.records[0].results[0].length === 20, '排课本身不改记忆，也不改训练记录');
+
+  const speech = await open();
+  const begin = () => speech.voiceEffect({type:'screen',target:'begin'});
+  console.assert(!speech.voiceContext().visiblePlan && !!begin(), '条件页没有可直接开练的方案');
+  global.wx.store.memory.exclude.slugs = ['hip-thrust'];
+  speech.tapRow(tap(4));
+  const ready = speech.voiceContext().visiblePlan;
+  console.assert(ready.blocks.length && !ready.blocks.some(b => b.slug === 'hip-thrust') && speech.data.name === ready.name, '排课前读取最新排除条件，语音上下文与可见结果一致');
+  const first = ready.blocks[0].slug;
+  global.wx.store.memory = { ...global.wx.store.memory, exclude: { slugs: [first] } };
+  speech.tapMore();
+  app.globalData.draft = { id: 'unrelated', blocks: [] };
+  begin();
+  console.assert(global.wx.navigated.at(-1) === '/pages/train/index' && JSON.stringify(app.globalData.plan) === JSON.stringify(ready), '结果页展开明细时也能语音开始本套，不用旧草稿');
+  speech.onKeyUp(key('Backspace')); speech.onKeyUp(key('Backspace'));
+  speech.tapRow(tap(4));
+  console.assert(!speech.voiceContext().visiblePlan.blocks.some(b => b.slug === first), '结果页当时说的长期排除只影响下一次排课');
+
+  // 先手动选条件，再说“就这样排”。未提到的值沿用当前页面，不回退到默认或旧记忆。
+  global.wx.store = {};
+  const mixed = await open();
+  mixed.tapRow(tap(0)); mixed.tapRow(tap(5)); // 30 分钟
+  mixed.tapRow(tap(1)); mixed.tapRow(tap(3)); // 肩臂
+  const picked = mixed.voiceContext();
+  const byVoice = (ctx, args) => run({ name: 'plan_make', args }, ctx).effects.find(e => e.type === 'setDraft').draft;
+  const untouched = byVoice(picked, {});
+  console.assert(untouched.part === '肩臂' && untouched.constraints.minutes === 30, '口头确认沿用手选部位与目标时长');
+  const changed = byVoice({ ...picked, memory: { level: '进阶', gear: true } }, { minutes: 10 });
+  console.assert(changed.part === '肩臂' && changed.constraints.minutes === 10 && changed.level === '入门' && !changed.constraints.gear, '口头新值优先，手选优先于旧偏好');
+  console.assert(instructions(picked) === instructions({ page: 'ai-plan' }) && JSON.stringify(toolSpecs(picked)) === JSON.stringify(toolSpecs({ page: 'ai-plan' })), '本地条件不发给模型');
+  picked.planConditions.part = '胸';
+  console.assert(mixed.menu.cond().part === '肩臂', '语音拿到条件副本');
+  mixed.tapRow(tap(4));
+  const viewed = mixed.voiceContext();
+  viewed.planConditions.minutes = 10;
+  console.assert(byVoice(viewed, {}).constraints.minutes === 30, '显示结果时以可见方案的原目标为准');
 
   console.done('ai-plan-page.test.js');
 })().catch((e) => { console.error(e); process.exit(1); });

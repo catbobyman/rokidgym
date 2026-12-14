@@ -13,6 +13,8 @@ const root = path.join(__dirname, '..');
 const app = { globalData: { draft: null } };
 global.wx = {
   navigated: [],
+  store: {},
+  getStorageSync: (k) => global.wx.store[k],
   navigateTo: ({ url }) => { global.wx.navigated.push(url); },
   navigateBack: () => { global.wx.navigated.push('back'); },
 };
@@ -189,5 +191,35 @@ global.getApp = () => app;
   }
   console.assert((tpl.match(/class="thumb"/g) || []).length === 6, '图墙固定 6 个位置放缩略图');
   
+  const preview = await open({ demo: 'side-plank', right: '1' });
+  assert.equal(preview.data.spriteStyle, url('kf-side-plank-r'));
+  assert.equal(preview.voiceContext().currentMove, '侧平板');
+  assert.equal(preview.voiceContext().recordOnly, false);
+  assert.ok(preview.voiceEffect({ type:'demo', op:'add', slug:'side-plank' }), '只看动作时不能改草稿');
+  preview.tapRow(tap(1));
+  assert.equal(preview.data.spriteStyle, url('kf-side-plank'), '语音打开右侧后仍可手动切回左侧');
+  preview.voiceEffect({ type:'screen', target:'back' });
+  assert.equal(sel(preview), '侧平板', '从点名的示范回列表时保持选中');
+  assert.ok(preview.voiceEffect({ type:'demo', op:'view', slug:'plank', right:true }) && !preview.inDetail(), '无对应示范不跳转');
+  app.globalData.draft = { id: 'manual-2', name: '方案二', blocks: [], constraints: { noJump: true } };
+  const chooser = await open({ pick: '1' });
+  const demo = (slug, op) => chooser.voiceEffect({type:'demo', slug, op});
+  assert.equal(chooser.voiceContext().recordOnly, true);
+  assert.equal(chooser.voiceEffect({type:'goto',page:'plan'}), false, '选动作时不允许切换到其它草稿');
+  assert.ok(demo('side-plank', 'add').includes('已加入'));
+  assert.ok(demo('side-plank', 'add').includes('已有'));
+  assert.deepEqual(chooser.draft.blocks.map(b => b.side), ['l','r'], '重复语音加入保持左右两侧各一段');
+  assert.equal(chooser.data.rows[0].text, '移出方案');
+  assert.ok(demo('side-plank', 'remove').includes('已移出'));
+  assert.ok(demo('side-plank', 'remove').includes('没有'));
+  assert.equal(chooser.draft.blocks.length, 0);
+  assert.ok(demo('jumping-jack', 'add').includes('限制'), '语音加入不能破坏排课约束');
+  global.wx.store.memory = { exclude: { slugs: ['plank'] } };
+  demo('plank', 'view'); chooser.tapRow(tap(0));
+  assert.ok(chooser.data.hint.includes('限制') && chooser.draft.blocks.length === 0, '手动加入也检查排除条件并说明原因');
+  global.wx.store.memory = null;
+  chooser.tapRow(tap(0));
+  assert.equal(chooser.draft.blocks[0].slug, 'plank', '动作允许后手动加入成功');
+
   console.done('library-page.test.js');
 })().catch((err) => { console.error(err); process.exit(1); });

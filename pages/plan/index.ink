@@ -5,9 +5,10 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { currentDraft, setCurrentDraft, setCurrentPlan, takeDraftOverview } from '../../platform/appstate.js';
 import { loadPlans, savePlans } from '../../platform/storage.js';
-import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
+import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, refreshDraft, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
 import { voiceOverviewKey, voiceOverviewState } from '../../rules/plan-overview.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
@@ -25,8 +26,10 @@ export default {
   data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '',
     editing: false, valueText: '', showOverview: false, overviewCls: 'root overview-root hidden', listCls: 'root', overviewName: '', overviewSummary: '', moveRows: [], moveCards: [], overviewRows: [] },
 
-  onLoad() {
+  onLoad() { this.reload(); },
+  reload() {
     const overview = takeDraftOverview();
+    this.fromPicker = false;
     this.draft = currentDraft() || manualDraft(null, loadPlans());   // 首页「编辑方案」带着的那套；「自己排」进来的是一份空草稿，名字跳过已经用过的
     setCurrentDraft(this.draft);                                     // 去动作库选动作时改的就是它
     this.overview = overview && this.draft.blocks.length > 0;        // 仅新生成的语音方案先显示动作图览
@@ -36,12 +39,12 @@ export default {
   },
   // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
   onShow() {
-    showVoicePage(this, () => ({ page: 'plan', draft: this.draft }), (e) => {
+    showVoicePage(this, () => this.voiceContext(), (e) => {
+      if (e.type === 'route') { setCurrentDraft(this.draft); return navigate(this, e); }
       if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
-      if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
+      if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(e.hint); return; }
       if (e.type !== 'screen') return false;
       if (e.target === 'exit') return exitAgent();
-      if (e.target === 'home') return voiceBack(true);
       if (e.target === 'back') { if (this.editing || this.menu.path().length) this.back(); else voiceBack(); return; }
       return false;
     });
@@ -53,12 +56,19 @@ export default {
     this.refresh();
   },
 
+  // 训练中换课会清空共享草稿。退回编辑页时，以本页显示的草稿为准。
+  voiceContext() {
+    return { page: 'plan', draft: this.draft, visiblePlan: this.draft.blocks.length ? this.draft : null };
+  },
+
   // 这一层显示什么。正在调数值时，下面那一排（手机点的 − ＋ 取消 确认）跟着显示
-  refresh() {
+  refresh(hint) {
     const menu = this.menu;
     menu.select(menu.sel());                                        // 行变少时，把选中拉回范围内
     const e = this.editing;
-    const base = Object.assign(screenView(Object.assign({}, menu.level(), { belowH: e ? 32 : 0 }), menu.sel(), true), {
+    const level = menu.level();
+    if (hint && !this.draft.shortage) level.hint = hint;
+    const base = Object.assign(screenView(Object.assign({}, level, { belowH: e ? 32 : 0 }), menu.sel(), true), {
       editing: !!e, valueText: e ? `${e.value} ${e.field === 'sets' ? '组' : '秒'}` : '',
     });
     if (this.overview && this.draft.blocks.length) {
@@ -84,8 +94,8 @@ export default {
     const res = menu.enter();
     if (res && res.pick) {                                           // 数值行：单击正在调的那一项 = 确认；单击别的项 = 换成调那一项
       if (this.editing && this.editing.field === res.pick.field && this.editing.index === res.pick.index) {
-        this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value;
-        this.editing = null;
+        this.confirm();
+        return;
       } else this.editing = { index: res.pick.index, field: res.pick.field, value: this.draft.blocks[res.pick.index][res.pick.field] };
       this.refresh();
       return;
@@ -120,13 +130,18 @@ export default {
   onHide() { hideVoicePage(this); },
   onUnload() { hideVoicePage(this); },
   onVoiceWakeup(event) { wakeOn(this, event); },
-  reload() { this.fromPicker = false; this.onLoad(); },            // 工作台上换了一套：从头来（选中回第一行，不在调数值）
   toEdit() { while (this.menu.back()); this.refresh(); },           // 回到「编辑方案」那一层
   exit() { setCurrentDraft(null); wx.navigateBack(); },
 
   // 调数值：向前滑加一档，向后滑减一档
   adjust(d) { this.editing.value = stepValue(this.editing.field, this.editing.value, d); this.refresh(); },
-  confirm() { this.editing = null; this.refresh(); },               // 手机点「确认」：正在调的那一项本来就在选中上
+  confirm() {
+    const { index, field, value } = this.editing;
+    this.draft.blocks[index][field] = value;
+    refreshDraft(this.draft);
+    this.editing = null;
+    this.refresh();
+  },
 
   tapRow(e) {
     this.cancelVoice?.();
@@ -140,7 +155,7 @@ export default {
   tapLess() { this.cancelVoice?.(); if (this.editing) this.adjust(-1); },
   tapMore() { this.cancelVoice?.(); if (this.editing) this.adjust(1); },
   tapCancel() { this.cancelVoice?.(); if (this.editing) this.back(); },
-  tapConfirm() { this.cancelVoice?.(); if (this.editing) { this.draft.blocks[this.editing.index][this.editing.field] = this.editing.value; this.confirm(); } },
+  tapConfirm() { this.cancelVoice?.(); if (this.editing) this.confirm(); },
 
   onKeyUp(event) {
     if (echoKey(event)) { event.preventDefault(); return; }          // 松手补送的反方向键不算滑动

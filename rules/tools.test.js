@@ -7,12 +7,20 @@ const HOME = { page: 'index' }, TRAIN = { page: 'train', session: { paused: fals
 const names = (ctx) => toolsAt(ctx).map((t) => t.name).join();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// ---- 给哪些工具：不按页面锁死，只有根本没东西可操作的才不给 ----
-console.assert(names(HOME) === 'records_query,record_review,plan_make,open_screen,none', '首页能查询历史和排课: ' + names(HOME));
-console.assert(['library', 'ai-plan', 'history'].every((page) => names({ page }) === 'records_query,record_review,plan_make,open_screen,none'), '历史工具在各页面可用');
-console.assert(names({ page: 'plan' }) === 'records_query,record_review,plan_make,plan_start,open_screen,none', '排课页多一个开练: ' + names({ page: 'plan' }));
-console.assert(names(TRAIN) === 'records_query,record_review,plan_make,training,none', '跟练中可查历史并控制跟练: ' + names(TRAIN));
-console.assert(['index', 'library', 'ai-plan', 'plan', 'train'].every((page) => names({ page }).split(',').pop() === 'none'), '哪一页都有 none：模型总有「这句话不用办」可选');
+// 按对象和阶段给工具。不可见的草稿不能越页开练。
+console.assert(names(HOME) === 'records_query,record_review,record_repeat,plan_make,preference,safety_pause,demo,profile,open_screen,none', '首页工具: ' + names(HOME));
+for (const page of ['library','ai-plan','history','index','train','plan']) {
+  const n = names({ page }).split(',');
+  console.assert(n.includes('records_query') && n.includes('record_review') && n.includes('safety_pause') && n.at(-1)==='none','所有页面可查历史、安全停训与拒办');
+}
+const draft = {blocks:[{}]};
+console.assert(names({page:'plan',draft}).includes('plan_start,plan_edit,plan_save'), '有草稿才能保存');
+console.assert(!names({page:'ai-plan',draft}).includes('plan_start') && names({page:'ai-plan',visiblePlan:draft}).includes('plan_start'), '可见结果才可开练');
+console.assert(names(TRAIN).includes('training,progress,encourage,adjust_sets') && names(TRAIN).includes('open_screen'),'跟练工具按阶段开放');
+console.assert(names({page:'train',session:{phase:'rest'}}).includes('extend_rest') && !names({page:'train',session:{phase:'work'}}).includes('extend_rest'),'只在休息时追加休息');
+console.assert(checkCall({name:'open_screen',args:{target:'start'}},{page:'library'}),'动作库也能打开选课入口');
+console.assert(!checkCall({name:'record_repeat',args:{index:1.5}},HOME) && !checkCall({name:'profile',args:{weight:'  '}},HOME),'非法数字不会误用默认值');
+console.assert(!checkCall({name:'demo',args:{op:'add'}},{page:'library'}),'浏览模式不改草稿');
 
 // ---- 交给模型的那一份：名字、说明、参数，都是纯数据 ----
 const specs = toolSpecs(HOME);
@@ -30,7 +38,7 @@ console.assert(/练完了/.test(instructions({ page: 'train', session: { done: t
 console.assert(/plan_start/.test(instructions({ page: 'plan', draft: { blocks: [{}] } })), '工作台上摆着方案：告诉模型说开始就开练');
 console.assert(!/plan_start/.test(instructions({ page: 'plan', draft: { blocks: [] } })) && !/plan_start/.test(instructions({ page: 'plan' })), '工作台是空的：不提开练');
 console.assert(/none/.test(instructions(HOME)) && /none/.test(instructions(TRAIN)), '哪种状态都告诉模型办不了、不是对它说的就调 none');
-console.assert(/不要调用任何工具，直接用一句话回答/.test(instructions(HOME)) && /不要调用任何工具，直接用一句话回答/.test(instructions(TRAIN)), '哪种状态都告诉模型：闲聊不调用工具，回一句话');
+console.assert(/不要调用任何工具，直接用一句话回答/.test(instructions(HOME)) && /不闲聊/.test(instructions(TRAIN)), '首页可简短招呼，训练中不闲聊');
 
 // ---- 调用合不合法 ----
 console.assert(same(checkCall({ name: 'plan_make', args: { minutes: 20, part: '胸' } }, HOME), { name: 'plan_make', args: { minutes: 20, part: '胸' } }), '合法的原样通过');

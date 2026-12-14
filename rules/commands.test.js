@@ -22,7 +22,7 @@ console.assert(effect(r, 'goto').page === 'plan', '去的是排课页');
 console.assert(draftOf(r).minutes >= 19 && draftOf(r).minutes <= 21, '总时长和说的差不超过一分钟: ' + draftOf(r).minutes);
 console.assert(draftOf(r).blocks.every((b) => MOVES[b.slug]), '动作都在动作库里');
 console.assert(draftOf(r).level === '入门' && draftOf(r).blocks.every((b) => !MOVES[b.slug].gear), '没说难度和器械：按冷启动的默认，入门、徒手');
-console.assert(/^胸入门，\d+ 分钟，\d+ 个动作/.test(r.say), '复述只说摘要: ' + r.say);
+console.assert(/^胸入门，动作不够，只排到 18 分 30 秒，5 个动作/.test(r.say), '复述只说摘要: ' + r.say);
 
 // ---- 没说的条件由偏好记忆补：第一次用、什么都没说 = 15 分钟全身入门（策划案第 34 条） ----
 r = make({});
@@ -82,7 +82,7 @@ console.assert(does(act('skip')) === 'skip' && does(act('back')) === 'back', '�
 console.assert(does(act('skip', { paused: true })) === null && does(act('back', { paused: true })) === null, '暂停中不跳过、不倒退（镜腿也是）');
 console.assert(does(act('skip', { done: true })) === null && does(act('pause', { done: true })) === null, '练完以后不跳过、不暂停');
 console.assert(does(act('quit')) === 'exit' && does(act('quit', { paused: true })) === 'exit' && does(act('quit', { done: true })) === 'exit', '什么时候都能退出');
-console.assert(does(act('pause', { phase: 'ready' })) === null && does(act('skip', { phase: 'ready' })) === null && does(act('quit', { phase: 'ready' })) === 'exit', '开练前数 3、2、1 的时候：暂停、跳过都不做，能退出');
+console.assert(does(act('pause', { phase: 'ready' })) === 'toggle' && does(act('skip', { phase: 'ready' })) === null && does(act('quit', { phase: 'ready' })) === 'exit', '开练前数 3、2、1 的时候：能暂停和退出，不能跳过');
 console.assert(does(act('pause', { phase: 'rest' })) === 'toggle' && does(act('resume', { phase: 'rest', paused: true })) === 'toggle', '休息里也能说暂停、继续');
 console.assert(act('pause').say === '' && act('quit').say === '', '不回话：口令由会话自己念');
 console.assert(act('pause').effects.length === 1 && act('pause').effects[0].type === 'session', '只有一个效果：对会话做一个操作');
@@ -150,10 +150,10 @@ console.assert(r.ok && draftOf(r).level === '入门', '已经是入门还要轻�
 r = make({ change: 'easier', level: '进阶' }, { page: 'plan', draft: LEG, now: NOW });
 console.assert(draftOf(r).level === '进阶', '说了具体难度：听具体的');
 
-// ---- 跟练中排一套：沿用正在练的那套；排完不去排课页，直接开练新的（结束这一次、存记录是跟练页换之前做的） ----
+// ---- 跟练中排一套：沿用正在练的那套；只产生候选效果，接线层等待明确确认 ----
 r = make({ change: 'easier' }, Object.assign(TRAIN({ paused: true }), { plan: LEG, now: NOW }));
 console.assert(r.ok && draftOf(r).part === '腿' && draftOf(r).level === '入门', '跟练中说换个轻松的：同一个部位降一档: ' + r.say);
-console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto' && effect(r, 'goto').page === 'train', '放上工作台，直接开练新的这一套（去的是跟练页）');
+console.assert(r.effects.map((e) => e.type).join() === 'setDraft,goto' && effect(r, 'goto').page === 'train', '确认后的目标仍是跟练页');
 r = make({ part: '胸' }, Object.assign(TRAIN(), { plan: LEG, now: NOW }));
 console.assert(r.ok && draftOf(r).part === '胸', '练着的时候说我要练胸：照排');
 

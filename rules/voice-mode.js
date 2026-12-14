@@ -1,13 +1,32 @@
-// 连续语音只认独立唤起词；说过一次以后，指令窗口内的话都直接当指令（每说一句重新计时）。
+// 连续模式支持分开唤起和连说。菜单可连续下指令，跟练每句需唤起。
+// 独立唤醒词兼容识别同音字。连说时仅接受句首的完整唤醒词，避免“渐渐累了”误触。
 export const WAKE_HINT = '说「健健」唤起';
-
-// 识别常把「健健」写成同音的别的字（渐渐、见见、贱贱……），只认字面会唤不醒：两个字都念 jian 就算
 const JIAN = '健渐见建简件剑箭间尖检减荐鉴键煎兼肩艰监坚缄溅贱';
-
 export function voiceInput(phase, text) {
   if (!text || phase === 'busy') return null;
   const said = String(text).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
-  const wake = said === 'jianjian' || (said.length >= 2 && said.length <= 4 && [...said].every((ch) => JIAN.includes(ch)));
-  if (wake) return 'wake';
+  if (!said) return null;
+  if (said === 'jianjian' || (said.length >= 2 && said.length <= 4 && [...said].every(ch => JIAN.includes(ch)))) return 'wake';
   return phase === 'command' ? 'command' : null;
+}
+export function joinedCommand(text) {
+  const m = String(text).trim().match(/^(?:健健|jianjian|(?:渐渐|见见|建建)[，,！!\s]+)[\s，,！!。]*(.+)$/i);
+  return m && !/^康康/.test(m[1]) ? m[1].trim() : '';
+}
+
+// 只做唤醒和分句。同批已唤醒的内容一次交给模型，优先级也由模型判断。
+export function voiceBatch(lines, phase, interruptArmed = false) {
+  let awake = phase === 'command' || interruptArmed, heard = false;
+  const phrases = [];
+  for (const line of lines) {
+    const input = voiceInput('command', line);
+    if (!input) continue;
+    heard = true;
+    if (input === 'wake') { awake = true; continue; }
+    const joined = joinedCommand(line);
+    if (!awake && !joined) continue;
+    awake = false;
+    phrases.push(joined || line);
+  }
+  return heard ? { text:phrases.join('，'), awake } : null;
 }

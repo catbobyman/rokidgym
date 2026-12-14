@@ -5,6 +5,7 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { loadMemory, saveMemory, loadRecords, loadPlans, savePlans } from '../../platform/storage.js';
 import { setCurrentPlan, setOpenPath } from '../../platform/appstate.js';
 import { menuAction } from '../../rules/menu.js';
@@ -22,7 +23,7 @@ const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
 //   条件层：时长 / 部位 / 难度 / 器械 四行，最下面一行是主操作「排课」。一进来选中在第一行，不默认停在「排课」上。
 //   值层：单击一个值 = 选它并回到条件层。
 //   结果层：排课器按当前条件现算。最上面是主操作「开始跟练」，下面是「加入自拟方案」「先不练」，再往下是每个动作的详情块（只给人看、不能选中）。
-//          排课器放宽了什么、排不满时的真实时长（note）原型里没有地方显示，先不显示；真实时长在标题下面那行概要里。
+//          概要列真实时长，排不满时在底栏说明。
 // 「加入自拟方案」= 把排出来的这套存成一套个人方案，回到首页的自拟方案列表（和原型一致）。
 // 唤醒后也可直接说训练需求。
 // 眼镜：向前滑、向后滑移动选中，单击进入，双击回上一层；条件层的双击不拦，就是返回首页。
@@ -37,21 +38,33 @@ export default {
     this.kept = false;                                               // 这一套结果已经加入过自拟方案
     this.menu = createAiMenu({
       initial: defaults(mem, records, Date.now()),
+      getMemory: loadMemory,
       likes: likesOf(mem, records),
       onPick: (pick) => saveMemory(notePick(loadMemory(), pick)),    // 在值层手选了难度、器械，记回记忆（记什么由 rules/memory.js 定）
       kept: () => this.kept,
     });
   },
   onShow() {
-    showVoicePage(this, () => ({ page: 'ai-plan' }), (e) => {
-      if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
-      if (e.type !== 'screen') return false;
-      if (e.target === 'exit') return exitAgent();
-      if (e.target === 'home') return voiceBack(true);
-      if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
-      return false;
-    });
+    showVoicePage(this, () => this.voiceContext(), (e) => this.voiceEffect(e));
     this.refresh();
+  },
+
+  voiceContext() {
+    return { page: 'ai-plan', planConditions: { ...this.menu.cond() }, visiblePlan: this.menu.level().plan };
+  },
+  voiceEffect(e) {
+    if (e.type === 'route') return navigate(this, e);
+    if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: PAGES.plan }); return; }
+    if (e.type !== 'screen') return false;
+    if (e.target === 'begin') return this.start(this.voiceContext().visiblePlan);
+    if (e.target === 'exit') return exitAgent();
+    if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
+    return false;
+  },
+  start(plan) {
+    if (!plan?.blocks.length) return '请先排一套方案。';
+    setCurrentPlan(plan);
+    wx.navigateTo({ url: PAGES.train });
   },
 
   refresh() {
@@ -77,7 +90,7 @@ export default {
   enter() {
     const res = this.menu.enter();
     if (!res || res === 'down' || res === 'picked') { this.refresh(); return; }
-    if (res.go === 'train') { setCurrentPlan(res.plan); wx.navigateTo({ url: PAGES.train }); return; }
+    if (res.go === 'train') return this.start(res.plan);
     if (res.go === 'keep') {
       if (!this.kept) {                                              // 存成一套个人方案：标识用下一个空着的「方案 N」，名字沿用排课器给的
         const plans = loadPlans();
@@ -86,7 +99,7 @@ export default {
       }
       this.refresh();                                            // 那一行改写成「已加入自拟方案」（从跟练页回来时看得到）
       setOpenPath(['plans', 'personal']);                           // 回首页直接打开自拟方案那一层，新方案就在列表里
-      wx.navigateBack();
+      wx.navigateBack({delta:99});
       return;
     }
     if (res.go === 'back') { this.menu.back(); }                     // 先不练 / 返回改条件：回条件层

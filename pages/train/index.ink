@@ -5,13 +5,13 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { defaultPlan } from '../../rules/builtin-plans.js';
 import { MOVES } from '../../data/moves.js';
 import { createSession, trainKey } from '../../rules/session.js';
 import { trainView } from '../../rules/train-view.js';
 import { createTrainingSpeech } from '../../platform/speech.js';
-import { currentPlan, setCurrentPlan, currentDraft, setCurrentDraft } from '../../platform/appstate.js';
-import { manualDraft } from '../../rules/plan-edit.js';
+import { currentPlan, setCurrentPlan, currentDraft, setCurrentDraft, suspendedTraining, setSuspendedTraining } from '../../platform/appstate.js';
 import { loadMemory, saveMemory, saveRecord, loadProfile } from '../../platform/storage.js';
 import { bump, skipSignal } from '../../rules/memory.js';
 import { makeRecord, summary } from '../../rules/record.js';
@@ -45,14 +45,30 @@ export default {
     this.shown = false;                              // 首屏的开场口令等 onShow 再念：onLoad 时音频还没准备好
     this.pending = null;
     this.trainingSpeech = createTrainingSpeech();
-    this.begin(currentPlan() || defaultPlan());      // 首页「开始这套训练」带着的那套；直接打开本页时用出厂自带的「全身有氧基础」
+    const saved = suspendedTraining();
+    if (saved) {
+      setSuspendedTraining(null);
+      this.session = saved.session;
+      this.plan = this.session.plan;
+      // 另选了方案也不能静默替换未结束的跟练。先让用户明确结束旧会话。
+      const another = currentPlan() !== this.plan;
+      setCurrentPlan(this.plan);
+      this.at = saved.at;
+      this.doneSel = 0;
+      this.apply();
+      this.pending = another
+        ? [{type:'announce', text:'上次跟练还在暂停，双击结束后再开新方案。'}]
+        : [{type:'pause', text:'已暂停'}];
+    } else this.begin(currentPlan() || defaultPlan());
     this.startTimer();
   },
 
   // 开练一套：从准备倒计时开始。进这一页时用，跟练中换一套时也用
   begin(plan) {
-    this.plan = plan;
+    this.proposal = null;
     this.session = createSession(plan, { moves: MOVES, readySec: READY_SEC });
+    this.plan = this.session.plan;
+    setCurrentPlan(this.plan);
     this.at = Date.now();                                             // 开练时刻，也是这次训练记录的标识
     this.kept = '';                                                   // 上一次存下的记录是什么样，没变就不重复存
     this.doneSel = 0;                                                 // 练完那一屏选中的是第几行（0 完成，1 查看记录）
@@ -62,7 +78,7 @@ export default {
     else this.pending = opening;                    // 首次进页：等 onShow
   },
 
-  // 跟练中换一套（说了想换一套练，新排的那套在工作台上）：手上这一次到此为止，已经做的照样存进训练记录，然后就在这一页开练新的。
+  // 跟练中确认换一套（新排的那套在工作台上）：手上这一次到此为止，已经做的照样存进训练记录，然后就在这一页开练新的。
   // 不退回上一页再进来：这一页可能就是最底下那一页，退不动；定时器也一直是同一个，接着用
   swap() {
     const draft = currentDraft();
@@ -70,9 +86,7 @@ export default {
     this.keep(true);
     this.trainingSpeech.stop();
     setCurrentDraft(null);                                            // 工作台上那份已经拿去练了，不留着
-    const plan = manualDraft(draft);
-    setCurrentPlan(plan);
-    this.begin(plan);
+    this.begin(draft);
   },
 
   // 定时器只启动一次，之后一直跑到页面卸载。2026-12-02 模拟器实测：这个写法倒计时正常。
@@ -83,18 +97,31 @@ export default {
     this.timer = setInterval(() => this.say(this.session.tick()), 1000);
   },
 
+  suspendTraining() {
+    this.trainingSpeech.stop();
+    this.session.pause();
+    this.apply();
+    this.keep(true);
+    setSuspendedTraining({session:this.session, at:this.at});
+  },
+
   // 切走：只停语音。定时器照跑——文档说页面不可见时 setData 无效，跑了也没副作用；会话按真实时间补算，回来倒计时会追上
   onHide() { this.hidden = true; hideVoicePage(this); this.trainingSpeech.stop(); },
   // 回来：恢复语音
   onShow() {
-    showVoicePage(this, () => ({ page: 'train', session: this.session.state, plan: this.plan,
-      hasNextExercise: this.session.hasNextExercise(), canSwitchSide: this.session.canSwitchSide() }), (e) => {
+    showVoicePage(this, () => this.voiceContext(), (e) => {
+      if (e.type === 'route') return navigate(this, e);
+      if (e.type === 'proposal') {
+        this.proposal = e.hint ? e : null;
+        this.apply();
+        return;
+      }
       if (e.type === 'session' && e.action === 'exit-agent') {
         this.keep(true);
         this.trainingSpeech.stop();
         return exitAgent();
       }
-      if (e.type === 'session') this.perform(e.action);
+      if (e.type === 'session') return this.sessionEffect(e);
       else if (e.type === 'goto' && e.page === 'train') this.swap();
       else return false;
     }, (active) => {
@@ -106,6 +133,39 @@ export default {
     this.shown = true;
     if (this.pending && !this.listening) { const ev = this.pending; this.pending = null; this.say(ev); }
   },
+  // 模型可能在两次定时器之间返回。先结算到当前秒，再把不可变的阶段号交给语音层。
+  voiceContext() {
+    const last = this.session.state.lastTick;
+    const events = this.session.tick();
+    if (last !== this.session.state.lastTick) this.say(events);
+    const session = this.session.snapshot();
+    return { page: 'train', session, plan: this.plan, sessionId: this.at, phaseId: session.phaseId,
+      hasNextExercise: this.session.hasNextExercise(), canSwitchSide: this.session.canSwitchSide() };
+  },
+
+  sessionEffect(e) {
+    if (e.action === 'progress') return this.session.progress(e.field);
+    if (e.action === 'history') {
+      if (!this.session.state.done) return false;
+      this.doneSel = 1;
+      this.enterDone();
+      return;
+    }
+    let say;
+    if (e.action === 'safety-pause') {
+      this.trainingSpeech.stop();
+      say = this.session.safetyPause();
+    } else if (e.action === 'extend-rest') say = this.session.extendRest(e.seconds);
+    else if (e.action === 'adjust-sets') say = this.session.adjustSets(e.delta);
+    else if (e.action === 'replace-move') {
+      this.trainingSpeech.stop();
+      say = this.session.replaceMove(e.slug);
+      this.kept = '';   // 组数不变但动作名已变，更新本次记录。
+    } else return this.perform(e.action);
+    this.apply();
+    return say;
+  },
+
   // 首次显示完会触发一次（平台文档：onLoad → onShow → onReady）。万一 onShow 被意外抢在前面，这里兜底把语音恢复
   onReady() { this.hidden = false; },
   onUnload() { hideVoicePage(this); this.keep(true); if (this.timer && typeof clearInterval === 'function') clearInterval(this.timer); this.timer = null; this.trainingSpeech.stop(); },
@@ -121,7 +181,9 @@ export default {
   apply() {
     const snap = this.session.snapshot();
     this.keep(false);
-    this.setData(trainView(snap, this.plan, snap.done && this.record ? summary(this.record) : null, this.session.outcome(), this.doneSel));
+    const view = trainView(snap, this.plan, snap.done && this.record ? summary(this.record) : null, this.session.outcome(), this.doneSel);
+    if (this.proposal && !snap.safety && !snap.done && Date.now() < this.proposal.expires) view.hint = this.proposal.hint;
+    this.setData(view);
   },
 
   // 训练记录：每组的结果变了就存一次；last 是退出或卸载时的最后一次，用时变了也存。一组都没结束过时没有记录，什么都不存
@@ -166,7 +228,7 @@ export default {
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。
   // 控制这一次跟练的，做不做由 rules/commands.js 按会话现在的状态定，和镜腿是同一份规矩。
-  // 说了想换一套练的：新排的那套直接在这一页开练（swap）
+  // 确认换课后就在这一页开练（swap）
   onVoiceWakeup(event) { wakeOn(this, event); },
 
   // 手机：点那一排操作。点了做对应操作该做的事
@@ -205,8 +267,9 @@ export default {
       <text class="tag">{{barRight}}</text>
     </view>
 
-    <view class="{{readyCls}}">
+    <view class="{{readyCls}}" bindtap="tapToggle">
       <text class="ready-number">{{timerText}}</text>
+      <text class="ready-hint" ink:if="{{hint}}">{{hint}}</text>
     </view>
 
     <view class="{{runCls}}">
@@ -345,6 +408,7 @@ export default {
 .root.ready { padding: 0; }                                         /* 准备：只有正中一个数字 */
 /* 准备：146 号的等宽粗体数字放在屏幕正中（像 Keep 的倒计时） */
 .ready { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 352px; flex-shrink: 0; }
+.ready-hint { display: block; width: 442px; font-size: 20px; line-height: 28px; text-align: center; color: #40FF5E; }
 .ready-number { display: block; width: 442px; font-family: 'Rokidgym Mono', sans-serif; font-size: 146px; line-height: 146px; font-weight: bold; text-align: center; color: #40FF5E; }
 .run, .finish { display: flex; flex-direction: column; align-items: stretch; width: 100%; flex-shrink: 0; }
 /* 训练 / 休息：动作名和组次一行；中间左边倒计时加要领（上下居中）、右边 190 高的示范小人 */

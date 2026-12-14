@@ -9,7 +9,7 @@
 // 只给人看、不能选中（小陈 2026-12-08：字要小，是详情，别抢选项的注意力；原型里详情在选项上面，他定的是放在下面）。
 // 菜单的机制（走到哪层、选中怎么移、按键、每行多高多宽）在 menu.js，这里只定每一层显示什么。不碰界面和平台。
 import { mmss, planRows, planSeconds, planSummary } from './plan-edit.js';
-import { normalizeProfile, DEFAULT_PROFILE, FIELDS } from './energy.js';
+import { normalizeProfile, FIELDS, LIMITS } from './energy.js';
 import { builtInPlans } from './builtin-plans.js';
 import { createMenu } from './menu.js';
 import { chip } from './library.js';
@@ -56,7 +56,7 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
       rows: shown.map((p) => folder(p.id, 'barbell', p.name, [a, 'presets'], mmss(planSeconds(p)) + (p.needsGear ? ' · 器械' : ''))) };
   };
   // 确认方案：开始这套训练在最上面，返回换方案在它下面；每个动作是下面的详情块
-  const confirm = (plan) => ({ tag: '跟练 / 确认方案', title: plan.name, context: planSummary(plan), ...(plan.equipment ? { hint: `需准备：${plan.equipment}` } : {}), rows: [
+  const confirm = (plan) => ({ plan, tag: '跟练 / 确认方案', title: plan.name, context: planSummary(plan), ...(plan.equipment ? { hint: `需准备：${plan.equipment}` } : {}), rows: [
     { id: 'begin', icon: 'play', name: '开始这套训练', main: true, go: 'train', plan }, { id: 'back', icon: 'arrow-left', name: '返回换方案', go: 'back' } ], info: planRows(plan), expandInfo: true });
   const preset = presets.filter((p) => p.id === c)[0];
   const plan = mine.filter((p) => p.id === c)[0];
@@ -66,7 +66,7 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
   if (b === 'personal') {
     if (c === undefined || !plan) return mineList(a === 'start');
     if (a === 'start' || d === 'run') return confirm(plan);            // 从「开始跟练」选了一套，或者从方案详情点了「开始跟练」：先确认
-    return { tag: '自拟方案', title: plan.name, context: planSummary(plan), hint: '双击返回自拟方案', rows: [
+    return { plan, tag: '自拟方案', title: plan.name, context: planSummary(plan), hint: '双击返回自拟方案', rows: [
       { ...folder('run', 'play', '开始跟练', [a, 'personal', c]), main: true }, { id: 'edit', icon: 'pencil-simple', name: '编辑方案', go: 'plan', plan } ], info: planRows(plan), expandInfo: true };
   }
   if (a === undefined) return HOME;
@@ -86,12 +86,30 @@ export function menuLevel(path, mine = [], presets = builtInPlans(), profile = n
 }
 
 // 首页的菜单。自己排的方案每次问一遍（存完新的回来能看到）
-export const createHomeMenu = (getMine, getPresets, getProfile, getAdjust, voiceMode = false) => createMenu((path, view) => {
+export const createHomeMenu = (getMine, getPresets, getProfile, getAdjust, voiceMode = false, suspended = () => false) => createMenu((path, view) => {
   const level = menuLevel(path, getMine(), getPresets && getPresets(), getProfile && getProfile(), getAdjust ? getAdjust() : null, view);
-  return voiceMode && path.length === 0 ? { ...level, voiceMode: true } : level;
+  if (path.length) return level;
+  const resume = { id:'resume', icon:'play', name:'回到跟练', value:'已暂停', go:'train' };
+  return { ...level, voiceMode, rows:suspended() ? level.rows.concat(resume) : level.rows };
 });
 
 const spokenName = (name) => String(name).toLowerCase().replace(/\s/g, '');
+
+// 按序号选方案只看当前窗口。保留整表下标，重名或翻页时仍能准确定位。
+export function visiblePlanRows(menu) {
+  const path = menu.path();
+  if (path.length !== 2 || !['personal', 'presets'].includes(path[1])) return [];
+  const rows = menu.level().rows;
+  return menu.draw().rows.filter((r) => rows[r.i].next);
+}
+
+// 口述资料与镜腿调节共用边界。识别出错或越界时不应把夹到边界的数写入。
+export function profileWithWeight(profile, weight) {
+  const [low, high] = LIMITS.weight;
+  if (!Number.isInteger(weight) || weight < low || weight > high) return null;
+  return { ...normalizeProfile(profile), weight };
+}
+
 export function voiceChoices(path, mine, presets = builtInPlans()) {
   const section = path[1], base = path[0] === 'plans' ? 'plans' : 'start';
   const cats = PRESET_TABS.filter(([part]) => presets.some((p) => p.part === part));

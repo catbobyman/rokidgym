@@ -1,6 +1,6 @@
 // 训练记录页的规则：记录的列表 → 一条记录。不碰界面和平台，存取由 platform/ 做。
 // 字、图标、右栏都照 HTML 原型。
-import { mmss } from './plan-edit.js';
+import { mmss, playablePlans } from './plan-edit.js';
 import { countSets } from './record.js';
 import { createMenu } from './menu.js';
 
@@ -18,3 +18,13 @@ export function historyLevel(path, records = []) {
 }
 
 export const createHistoryMenu = (getRecords) => createMenu((path) => historyLevel(path, getRecords()));
+
+// 序号按列表从新到旧，详情页没报序号就用眼前这一条。失效的选中记录不能退回到最新一条。
+export function repeatRecord(records, index, at) {
+  if (!records.length) return { say: '还没有训练记录。' };
+  const record = index !== undefined ? (Number.isInteger(index) && index > 0 && records[records.length - index])
+    : at !== undefined ? records.find((r) => r.at === at) : records[records.length - 1];
+  if (!record) return { say: '没找到这条训练记录。' };
+  const plan = playablePlans([record.plan])[0];
+  return plan ? { plan } : { say: '这条记录的动作已不可用。' };
+}

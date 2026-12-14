@@ -105,6 +105,42 @@ async function recognitionFailures() {
   assert.equal(playback.at(-1), false, '失败或取消都恢复跟练口令');
 }
 
+async function studioInput() {
+  app.globalData.studioTextInput = true;
+  const before = prompts.length;
+  try {
+    const cancel = wake();
+    const pending = microphones.at(-1);
+    assert.equal(timers.size, 0, 'Studio 等待手动发送，不能用真机超时关闭输入框');
+    assert.equal(wake(), undefined, '重复唤醒不另开会话');
+    cancel();
+    pending.say('暂停');
+    pending.onend();
+    assert.ok(pending.aborted && !playback.at(-1), '离开页面释放输入，忽略迟到内容');
+    wake();
+    const dismissed = microphones.at(-1);
+    dismissed.onerror({error:'aborted'});
+    dismissed.onend();
+    assert.equal(playback.at(-1), false);
+    wake();
+    microphones.at(-1).onend();
+    assert.deepEqual(spoken, [], '主动取消输入不提示没听到');
+    wake();
+    const submitted = microphones.at(-1);
+    submitted.say('暂停');
+    submitted.onend();
+    submitted.say('暂停');
+    await flush();
+    assert.equal(prompts.length,before+1);
+    prompts.at(-1).reply('training',{action:'pause'});
+    await flush();
+    assert.deepEqual(effects.splice(0), [{type:'session',action:'toggle'}], '发送后只执行一次');
+
+    assert.equal(playback.at(-1),false);
+    assert.equal(timers.size,0);
+  } finally { delete app.globalData.studioTextInput; }
+}
+
 async function modelTimeout() {
   let create;
   global.LanguageModel.create = () => new Promise((resolve) => { create = resolve; });
@@ -122,13 +158,14 @@ async function modelTimeout() {
   create(late);
   await flush();
   assert.equal(late.destroyed, 1, '超时后迟到的模型会话也释放');
-  assert.equal(prompts.length, 1, '超时后不发送原来的话');
+  assert.equal(prompts.length, 2, '超时后不发送原来的话');
   retry();
   global.LanguageModel.create = createModel;
 }
 
 async function executeReply(apply) {
-  wake(apply);
+  // 训练中的换课需二次确认，这里用首页排课单独测试 apply 的失败反馈。
+  hear({ preventDefault() {} }, () => ({page:'home'}), apply);
   const mic = microphones.at(-1), before = prompts.length;
   mic.say('我想练十分钟的腿，徒手');
   mic.say('我想练十分钟的腿，徒手');
@@ -151,7 +188,7 @@ async function effectFeedback() {
   assert.deepEqual(spoken.splice(0), ['请说出完整的方案名称。'], '页面可返回更明确的反馈，取代规则的摘要');
 }
 
-function localCommand() {
+async function offlineCommand() {
   const before = prompts.length;
   let creates = 0;
   global.LanguageModel.create = () => { creates++; throw new Error('模型不可用'); };
@@ -159,10 +196,11 @@ function localCommand() {
   const mic = microphones.at(-1);
   mic.say('暂停。');
   mic.say('暂停。');
-  assert.deepEqual(effects, [{ type: 'session', action: 'toggle' }], '明确短指令同步走同一套业务校验，只执行一次');
-  assert.equal(creates, 0, '简单指令不需要模型可用');
+  await flush();
+  assert.deepEqual(effects, [], '模型不可用时不猜测意图');
+  assert.equal(creates, 1, '简单指令也要模型处理');
   assert.equal(prompts.length, before);
-  assert.deepEqual(spoken, [], '跟练依旧由会话自己播报');
+  assert.deepEqual(spoken, ['语音助手暂时用不了。']);
   global.LanguageModel.create = createModel;
 }
 
@@ -175,9 +213,10 @@ async function main() {
   global.clearTimeout = (id) => { if (id === undefined) throw new TypeError("Error converting from js 'undefined' into type 'i32'"); timers.delete(id); };
   try {
     await recognitionFailures();
+    await studioInput();
     await modelTimeout();
     await effectFeedback();
-    localCommand();
+    await offlineCommand();
     assert.equal(timers.size, 0, '收音和模型时限均已清除');
   } finally { global.setTimeout = realSetTimeout; global.clearTimeout = realClearTimeout; }
 }

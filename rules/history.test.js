@@ -1,6 +1,6 @@
 require('../tests/tap.js');
 // 训练记录页的规则自检：node rules/history.test.js
-const { historyLevel, createHistoryMenu } = require('./history.js');
+const { historyLevel, createHistoryMenu, repeatRecord } = require('./history.js');
 const { screenView } = require('./menu.js');
 
 const rec = (at, name, seconds, results) => ({ at, seconds, finished: true, plan: { id: 'p' + at, name, blocks: results.map((r, i) => ({ slug: i ? 'plank' : 'push-up', sets: r.length, workSec: 30, restSec: 15 })) }, results });
@@ -32,5 +32,15 @@ console.assert(res.go === 'train' && res.plan.id === 'p200', '单击再练一次
 console.assert(menu.back() === true && menu.level().title === '训练记录' && menu.sel() === 0 && menu.back() === false, '双击回列表；列表是第一层');
 const v = screenView(historyLevel(['200'], records), 0, true);
 console.assert(v.rows[0].sel === true && v.rows[0].main === true && v.rows[0].hasBand === true && v.rows[0].bandColor === '#40FF5E' && v.rows[0].icon === '\uE3D0' && v.pos === '' && v.info.length === 0 && v.hasInfo === false && v.showHint === true && v.hint === '前后滑选中 · 单击确认', '要显示什么：选中在再练一次上（亮绿底的主操作），没有详情块，底部有提示');
+
+console.assert(repeatRecord(records).plan.id === 'p200' && repeatRecord(records, 2).plan.id === 'p100', '重练按列表最新在前，未指定默认最近一次');
+console.assert(repeatRecord(records, undefined, 100).plan.id === 'p100' && repeatRecord(records, 1, 100).plan.id === 'p200', '指定序号优先，未指定则用选中详情');
+for (const invalid of [0, -1, 1.5, 3, '2', null]) {
+  console.assert(!repeatRecord(records, invalid, 100).plan, '非法序号不能改练选中记录或最近一次');
+}
+console.assert(!repeatRecord(records, undefined, 999).plan && !!repeatRecord([]).say, '失效详情或空记录都拒绝重练');
+const old = rec(300, '部分失效', 60, ['f', 'f']);
+old.plan.blocks[0].slug = 'gone';
+console.assert(repeatRecord([old]).plan.blocks.length === 1 && old.plan.blocks.length === 2, '重练时过滤下架动作但保留历史');
 
 console.done('history.test.js');

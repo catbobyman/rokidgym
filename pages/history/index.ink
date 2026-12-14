@@ -5,11 +5,11 @@
 </script>
 
 <script setup>
+import { navigate } from '../navigate.js';
 import { setCurrentPlan } from '../../platform/appstate.js';
 import { loadRecords } from '../../platform/storage.js';
 import { menuAction, screenView } from '../../rules/menu.js';
-import { createHistoryMenu } from '../../rules/history.js';
-import { playablePlans } from '../../rules/plan-edit.js';
+import { createHistoryMenu, repeatRecord } from '../../rules/history.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 import { letSystemHandle, echoKey } from '../../rules/input.js';
 
@@ -25,15 +25,31 @@ export default {
 
   onLoad() { this.menu = createHistoryMenu(() => loadRecords()); },
   onShow() {
-    showVoicePage(this, () => ({ page: 'history' }), (e) => {
-      if (e.type === 'goto' && PAGES[e.page]) { wx.navigateTo({ url: PAGES[e.page] }); return; }
-      if (e.type !== 'screen') return false;
-      if (e.target === 'exit') return exitAgent();
-      if (e.target === 'home') return voiceBack(true);
-      if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
-      return false;
-    });
+    showVoicePage(this, () => this.voiceContext(), (e) => this.voiceEffect(e));
     this.menu.select(this.menu.sel()); this.refresh();
+  },
+
+  selectedAt() { const [at] = this.menu.path(); return at === undefined ? undefined : Number(at); },
+  voiceContext() {
+    const selectedAt = this.selectedAt();
+    const visiblePlan = selectedAt === undefined ? undefined : repeatRecord(loadRecords(), undefined, selectedAt).plan;
+    return { page: 'history', selectedAt, visiblePlan };
+  },
+  voiceEffect(e) {
+    if (e.type === 'route') return navigate(this, e);
+    if (e.type === 'goto' && e.page === 'plan') { wx.navigateTo({ url: PAGES.plan }); return; }
+    if (e.type !== 'screen') return false;
+    if (e.target === 'begin') return this.selectedAt() === undefined ? '请先选一条记录。' : this.repeat();
+    if (e.target === 'repeat') return this.repeat(e.index);
+    if (e.target === 'exit') return exitAgent();
+    if (e.target === 'back') { if (this.menu.back()) this.refresh(); else voiceBack(); return; }
+    return false;
+  },
+  repeat(index) {
+    const { plan, say } = repeatRecord(loadRecords(), index, this.selectedAt());
+    if (!plan) return say;
+    setCurrentPlan(plan);
+    wx.navigateTo({ url: PAGES.train });
   },
 
   refresh() { this.setData(screenView(this.menu.level(), this.menu.sel(), true)); },
@@ -41,13 +57,7 @@ export default {
   // 进入选中的那一行。再练一次：记录里的方案去掉已经不在动作库的动作，还有动作才去跟练页
   enter() {
     const res = this.menu.enter();
-    if (res && res.go === 'train') {
-      const plan = playablePlans([res.plan])[0];
-      if (!plan) return;
-      setCurrentPlan(plan);
-      wx.navigateTo({ url: PAGES.train });
-      return;
-    }
+    if (res && res.go === 'train') return this.repeat();
     this.refresh();
   },
 

@@ -4,7 +4,7 @@ require('../tests/tap.js');
 //   准备：屏幕正中只有倒计时的数字；训练 / 休息 / 暂停：顶栏、动作名和组次、倒计时和要领、示范小人、分格进度条、一排带图标的操作；
 //   练完：做满几组（大字）、用时、完成 / 查看记录两行。样子和尺寸照 HTML 原型在 480 × 352 上量的数（2026-12-09）。
 // 这里把会话快照翻译成要显示的字段。模板不做比较，只看这些字段和开关。
-const { trainView } = require('./train-view.js');
+const { trainView, progressBars } = require('./train-view.js');
 const { createSession } = require('./session.js');
 const { MOVES } = require('../data/moves.js');
 // 一个永远没有动画的测试动作：临时加进动作库（页面测试里加的是同一个）。真动作出一张图就少一个「没有动画」的例子，所以不用真动作
@@ -137,4 +137,14 @@ jump.switchSide();
 v = trainView(jump.snapshot(), jumpPlan, null, jump.outcome());
 console.assert(v.name === '换边：保加利亚分腿蹲 · 右' && v.context === '第 1 / 1 组' && v.spriteStyle === url('kf-bulgarian-split-squat-r'), '主动换边休息：接下来是右侧第一组和镜像图');
 
+v = trainView(snap({ phase: 'ready', paused: true, remain: 2 }), plan);
+console.assert(v.showReady && v.timerText === '2' && v.hint.includes('已暂停'), '准备暂停可见');
+for (const phase of ['work', 'rest', 'ready']) {
+  v = trainView(snap({ phase, paused: true, safety: true }), plan);
+  console.assert(v.barTag === '已暂停' && (phase === 'ready' ? v.hint : v.cueText).includes('就医') && !v.showNext, '安全提醒替代训练指导和预告：' + phase);
+}
+for (const n of [3, 89, 90, 111, 500]) {
+  const segments = progressBars({ results: ['f'.repeat(n)] });
+  console.assert(segments.every(b => b.w > 0 && b.on) && segments.reduce((sum, b) => sum + b.w + (b.gap ? 4 : 0), 0) === 442, '加组后进度条宽度始终有效：' + n);
+}
 console.done('train-view.test.js');

@@ -8,7 +8,7 @@
 // 难度的选项跟着部位走：拉伸不分难度，是三个场景（热身 / 放松 / 久坐），那一行就叫「场景」；换了部位以后档位对不上，就回到这个部位的第一档。
 // 菜单的机制在 menu.js，怎么排在 planner.js。
 import { createMenu } from './menu.js';
-import { makePlan, MINUTES } from './planner.js';
+import { makeGuidedPlan, MINUTES } from './planner.js';
 import { PARTS, levelsOf } from '../data/plans.js';
 import { MOVES } from '../data/moves.js';
 import { planRows, planSummary } from './plan-edit.js';
@@ -25,9 +25,9 @@ const titleOf = (f, cond) => (typeof f.name === 'string' ? f.name : f.name(cond.
 
 // 某一层显示什么。path：[] 条件层；['minutes'] 这类是值层；['make'] 是结果层。likes 是每个动作的好感度，排课时同等条件下分高的优先；
 // kept = 这套结果已经加入过自拟方案（那一行改写「已加入自拟方案」）。
-// 条件层和值层是项目自己加的（原型里 AI 排课是语音说出需求，项目里还没有语音识别）；结果层照 HTML 原型：
+// 条件层和值层供手动选条件，语音排课直接进入可编辑草稿。
 // 主操作在最上面（开始跟练），下面是 加入自拟方案 / 先不练，再下面是每个动作一行（只给人看）。
-export function aiLevel(path, cond, moves, likes, kept) {
+export function aiLevel(path, cond, moves, likes, kept, memory) {
   const [a] = path;
   if (a === undefined) {
     const rows = FIELDS.map((f) => ({ id: f.id, icon: f.icon, name: titleOf(f, cond), value: f.options(cond.part).filter((o) => o.value === cond[f.id])[0].label, next: [f.id] }));
@@ -35,7 +35,7 @@ export function aiLevel(path, cond, moves, likes, kept) {
   }
   const f = FIELDS.filter((x) => x.id === a)[0];
   if (f) return { tag: 'AI 排课', title: titleOf(f, cond), hint: '单击选这个值', rows: f.options(cond.part).map((o) => ({ id: String(o.value), icon: f.icon, name: o.label, pick: { [f.id]: o.value } })) };
-  const plan = makePlan(cond, moves, likes);
+  const plan = makeGuidedPlan(cond, moves, likes, memory);
   const note = plan.notes.join('；');
   if (!plan.blocks.length) return { tag: 'AI 排课 / 结果', title: '没有符合条件的动作', context: note, result: true, note, rows: [{ id: 'back', icon: 'arrow-left', name: '返回改条件', go: 'back' }] };   // 没有能练的，就没有开始跟练
   return {
@@ -43,7 +43,8 @@ export function aiLevel(path, cond, moves, likes, kept) {
     title: plan.name,                                                   // 部位加时长（全身15分钟这种），留存时就用它当个人方案的名字
     context: `${planSummary(plan)} · ${plan.needsGear ? '要器械' : '徒手'}`,
     result: true,
-    note,                                                               // 排课器放宽了什么、排不满时的真实时长（原型里结果层没有这一行说明，先不显示）
+    note,
+    hint: plan.shortage,
     plan,
     info: planRows(plan),                                               // 普通动作行只读，动作图览下始终可展开明细查看每段参数
     expandInfo: 'always',
@@ -65,7 +66,14 @@ const fitting = (cond) => Object.assign({}, cond, { level: levelsOf(cond.part).i
 export function createAiMenu(opts) {
   const o = opts || {};
   const s = { cond: fitting(o.initial || {}), likes: o.likes || {} };
-  return Object.assign(createMenu((path) => aiLevel(path, s.cond, o.moves, s.likes, !!(o.kept && o.kept())), (pick) => {
+  // “下次别排这个动作”只影响下次排课，不能改变已显示、待开练的结果。
+  let memory;
+  const level = path => {
+    if (path[0] !== RESULT) memory = undefined;
+    else if (memory === undefined) memory = o.getMemory?.() || null;
+    return aiLevel(path, s.cond, o.moves, s.likes, !!(o.kept && o.kept()), memory);
+  };
+  return Object.assign(createMenu(level, (pick) => {
     s.cond = fitting(Object.assign({}, s.cond, pick));
     if (o.onPick) o.onPick(pick);
   }), { cond: () => s.cond });

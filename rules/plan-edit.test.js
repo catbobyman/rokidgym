@@ -34,7 +34,7 @@ assert.deepEqual(draft.blocks, []);
 toggleDraftMove(draft, 'push-up');
 assert.equal(planSeconds({ blocks: [{ sets: 2, workSec: 30, restSec: 15 }] }), 75);
 assert.equal(planSeconds({ blocks: [] }), 0);
-assert.equal(planMinutes({ blocks: [{ sets: 2, workSec: 30, restSec: 15 }] }), 2, '排课器和偏好记忆用的还是「大约几分钟」');
+assert.equal(planMinutes({ blocks: [{ sets: 2, workSec: 30, restSec: 15 }] }), 1, '共 75 秒约为 1 分钟，和屏幕一样扣掉末段休息');
 
 // ---- 整套节奏：每个动作改成这档的组数、时长、休息；单侧的左右平分组数 ----
 const two = manualDraft(null);
