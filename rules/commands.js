@@ -53,7 +53,8 @@ function planMake(args, ctx) {
   if (!plan.blocks.length) return { ok: false, say: plan.notes.join('。') + '。', effects: [] };
   const effects = [];
   if (args.gear !== undefined) effects.push({ type: 'saveMemory', memory: setGear(mem, args.gear) });
-  effects.push({ type: 'setDraft', draft: manualDraft(plan) }, { type: 'goto', page: ctx.page === 'train' ? 'train' : 'plan' });
+  const toPlan = ctx.page !== 'train';
+  effects.push({ type: 'setDraft', draft: manualDraft(plan), overview: toPlan }, { type: 'goto', page: toPlan ? 'plan' : 'train' });
   return { ok: true, say: readback(plan), effects };
 }
 

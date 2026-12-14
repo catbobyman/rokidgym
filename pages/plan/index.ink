@@ -5,10 +5,11 @@
 </script>
 
 <script setup>
-import { currentDraft, setCurrentDraft, setCurrentPlan } from '../../platform/appstate.js';
+import { currentDraft, setCurrentDraft, setCurrentPlan, takeDraftOverview } from '../../platform/appstate.js';
 import { loadPlans, savePlans } from '../../platform/storage.js';
 import { applyRhythm, createDraftMenu, draftKey, draftLevel, manualDraft, persist, stepValue } from '../../rules/plan-edit.js';
 import { screenView } from '../../rules/menu.js';
+import { voiceOverviewKey, voiceOverviewState } from '../../rules/plan-overview.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
 import { letSystemHandle, echoKey } from '../../rules/input.js';
 
@@ -22,17 +23,20 @@ const PAGES = { library: '/pages/library/index?pick=1' };
 // 每一层显示什么在 rules/plan-edit.js 的 draftLevel，列表的机制在 rules/menu.js。
 export default {
   data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '',
-    editing: false, valueText: '' },
+    editing: false, valueText: '', showOverview: false, overviewCls: 'root overview-root hidden', listCls: 'root', overviewName: '', overviewSummary: '', moveRows: [], moveCards: [], overviewRows: [] },
 
   onLoad() {
+    const overview = takeDraftOverview();
     this.draft = currentDraft() || manualDraft(null, loadPlans());   // 首页「编辑方案」带着的那套；「自己排」进来的是一份空草稿，名字跳过已经用过的
     setCurrentDraft(this.draft);                                     // 去动作库选动作时改的就是它
+    this.overview = overview && this.draft.blocks.length > 0;        // 仅新生成的语音方案先显示动作图览
+    this.overviewSel = 0;
     this.editing = null;                                             // 正在调的那个数：{ index 第几段, field 哪一项, value 暂存的新值 }
     this.menu = createDraftMenu(() => draftLevel(this.menu.path(), this.draft, this.saved, this.editing));
   },
   // 这套方案是不是已经存过：打开时和每次回来时都问一遍（存过、又把动作删光的，才给「删除方案」）
   onShow() {
-    showVoicePage(this, () => ({ page: 'plan' }), (e) => {
+    showVoicePage(this, () => ({ page: 'plan', draft: this.draft }), (e) => {
       if (e.type === 'goto' && e.page === 'train') { this.start(); return; }
       if (e.type === 'goto' && e.page === 'plan') { this.reload(); this.saved = loadPlans().some((p) => p.id === this.draft.id); this.refresh(); return; }
       if (e.type !== 'screen') return false;
@@ -54,9 +58,24 @@ export default {
     const menu = this.menu;
     menu.select(menu.sel());                                        // 行变少时，把选中拉回范围内
     const e = this.editing;
-    this.setData(Object.assign(screenView(Object.assign({}, menu.level(), { belowH: e ? 32 : 0 }), menu.sel(), true), {
+    const base = Object.assign(screenView(Object.assign({}, menu.level(), { belowH: e ? 32 : 0 }), menu.sel(), true), {
       editing: !!e, valueText: e ? `${e.value} ${e.field === 'sets' ? '组' : '秒'}` : '',
-    }));
+    });
+    if (this.overview && this.draft.blocks.length) {
+      this.setData({ ...base, ...voiceOverviewState(this.draft, this.overviewSel), overviewCls: 'root overview-root', listCls: 'root hidden' });
+      return;
+    }
+    this.setData({ ...base, showOverview: false, overviewCls: 'root overview-root hidden', listCls: 'root', moveRows: [], moveCards: [], overviewRows: [] });
+  },
+
+  // 执行动作图览的规则结果：开练 / 切回同一份草稿编辑 / 保存 / 退出 / 移动焦点
+  runOverview(step) {
+    this.overviewSel = step.sel;
+    if (step.kind === 'start') { this.start(); return; }
+    if (step.kind === 'edit') { this.overview = false; this.refresh(); return; }
+    if (step.kind === 'save') { savePlans(persist(loadPlans(), this.draft)); this.exit(); return; }
+    if (step.kind === 'exit') { this.exit(); return; }
+    this.refresh();
   },
 
   // 进入选中的那一行
@@ -109,7 +128,13 @@ export default {
   adjust(d) { this.editing.value = stepValue(this.editing.field, this.editing.value, d); this.refresh(); },
   confirm() { this.editing = null; this.refresh(); },               // 手机点「确认」：正在调的那一项本来就在选中上
 
-  tapRow(e) { this.cancelVoice?.(); this.menu.select(Number(e.currentTarget.dataset.i)); this.enter(); },
+  tapRow(e) {
+    this.cancelVoice?.();
+    const i = Number(e.currentTarget.dataset.i);
+    if (this.overview) { this.runOverview(voiceOverviewKey('enter', i)); return; }
+    this.menu.select(i);
+    this.enter();
+  },
   tapNext() { this.cancelVoice?.(); this.menu.page(1); this.refresh(); },
   tapPrev() { this.cancelVoice?.(); this.menu.page(-1); this.refresh(); },
   tapLess() { this.cancelVoice?.(); if (this.editing) this.adjust(-1); },
@@ -123,6 +148,7 @@ export default {
     if (!act) { if (!letSystemHandle(event.code)) event.preventDefault(); return; }   // 不处理的键只放行双击（第一层的双击交给系统），别的拦掉
     event.preventDefault();
     this.cancelVoice?.();
+    if (this.overview) { this.runOverview(voiceOverviewKey(act, this.overviewSel)); return; }
     if (act === 'enter') { this.enter(); return; }
     if (act === 'back' || act === 'cancel') { this.back(); return; }
     if (act === 'more' || act === 'less') { this.adjust(act === 'more' ? 1 : -1); return; }
@@ -133,7 +159,35 @@ export default {
 </script>
 
 <page>
-  <view class="root">
+  <view class="{{overviewCls}}">
+    <view class="bar">
+      <view class="voice-chip" ink:if="{{voiceModeHint}}">
+        <text class="voice-chip-ic">{{voiceIcon}}</text>
+        <text class="voice-chip-tx">{{voiceModeHint}}</text>
+      </view>
+      <text class="tag" ink:else>{{tag}}</text>
+      <text class="pos">{{pos}}</text>
+    </view>
+    <view class="overview">
+      <view class="heading">
+        <text class="ov-title">{{overviewName}}</text>
+        <text class="ov-summary">{{overviewSummary}}</text>
+      </view>
+      <view class="board">
+        <view ink:for="{{moveCards}}" ink:key="id" class="move-card" style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px">
+          <text class="move-num">{{item.num}}</text>
+          <image class="move-fig" ink:if="{{item.src}}" src="{{item.src}}" mode="aspectFit" style="width: {{item.figureW}}px; height: {{item.figureH}}px"></image>
+          <text class="move-name" style="font-size: {{item.font}}px">{{item.name}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="overview-actions">
+      <view ink:for="{{overviewRows}}" ink:key="id" class="overview-action" style="width: {{item.w}}px; background-color: {{item.bg}}; border-color: {{item.border}}" data-i="{{item.i}}" bindtap="tapRow">
+        <text class="overview-label" style="color: {{item.color}}">{{item.text}}</text>
+      </view>
+    </view>
+  </view>
+  <view class="{{listCls}}">
     <view class="bar">
       <view class="voice-chip" ink:if="{{voiceModeHint}}">
         <text class="voice-chip-ic">{{voiceIcon}}</text>
@@ -240,4 +294,18 @@ export default {
 .ctl { display: flex; flex-direction: row; align-items: center; justify-content: center; width: 80px; height: 32px; background-color: #0D2110; border: 1px solid #244B2A; border-radius: 4px; }
 .ctl.mid { width: 90px; }
 .ctl-tx { display: block; font-size: 13px; line-height: 15px; font-weight: bold; color: #40FF5E; text-align: center; }
+.overview-root { padding: 8px 19px; }
+.overview { display: flex; flex-direction: column; align-items: stretch; width: 442px; height: 280px; flex-shrink: 0; }
+.heading { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 442px; height: 36px; flex-shrink: 0; }
+.ov-title { display: block; font-size: 21px; line-height: 26px; font-weight: bold; color: #40FF5E; }
+.ov-summary { display: block; font-size: 11px; line-height: 16px; color: #8FC397; }
+.board { position: relative; display: block; width: 442px; height: 244px; flex-shrink: 0; }
+.move-card { box-sizing: border-box; position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; background-color: #0D2110; border: 1px solid #244B2A; flex-shrink: 0; }
+.move-fig { display: block; flex-shrink: 0; }
+.move-num { display: block; position: absolute; left: 4px; top: 2px; font-family: 'Rokidgym Mono', sans-serif; font-size: 9px; line-height: 12px; color: #8FC397; }
+.move-name { display: block; height: 17px; line-height: 17px; font-weight: bold; color: #40FF5E; white-space: nowrap; }
+.overview-actions { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 442px; height: 30px; flex-shrink: 0; }
+.overview-action { box-sizing: border-box; display: flex; flex-direction: row; align-items: center; justify-content: center; height: 28px; border: 1px solid #244B2A; border-radius: 4px; flex-shrink: 0; }
+.overview-label { display: block; font-size: 12px; line-height: 20px; font-weight: bold; color: #8FC397; white-space: nowrap; }
+.root.hidden { display: none; }
 </style>

@@ -42,6 +42,9 @@ console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE4
   quick.onKeyUp(key('Enter'));
   console.assert(quick.data.tag === 'AI 排课 / 结果' && quick.data.name === '全身15分钟' && quick.data.context === '4 个动作 · 20 组 · 14:45 · 徒手' && names(quick) === '开始跟练,加入自拟方案,先不练' && quick.data.rows[0].sel === true && quick.data.rows[0].main === true && quick.data.pos === '1 / 3', '单击「排课」：冷启动那套，主操作「开始跟练」在最上面、一进去就选中它: ' + names(quick));
   console.assert(quick.data.showHint === true && quick.data.hint === '前后滑选中 · 单击确认' && quick.data.next === false && quick.data.prev === false && quick.data.info.map((r) => r.text).join() === '臀桥,…还有 3 段' && quick.data.hasInfo === true, '结果层：只有三行，不用翻页；动作在详情块里（放不下 4 个，先给一行）；提示照原型每次都显示');
+  const drawn = (p) => (p.data.moveRows || []).flatMap((row) => row.cards);
+  console.assert(quick.data.showOverview && quick.data.moveRows?.map((row) => row.cards.length).join() === '2,2' && drawn(quick).map((card) => card.name).join() === '臀桥,俯卧撑,小燕飞,平板支撑', '15 分钟结果首屏显示 2×2 动作示意图');
+  console.assert(drawn(quick).length === 4 && drawn(quick).every((card) => card.src?.startsWith('/assets/moves/')), '每个动作有独立动作示意图');
   quick.onKeyUp(key('Enter'));
   console.assert(global.wx.navigated.join() === '/pages/train/index' && app.globalData.plan.id === 'ai-全身-入门-15', '单击「开始跟练」去跟练页');
 
@@ -166,7 +169,26 @@ console.assert(quick.data.rows.map((r) => r.icon).join('') === '\uE19A\uE2F2\uE4
   console.assert(values(seven) === '15 分钟,拉伸,热身,没有,' && names(seven) === '时长,部位,场景,器械,排课', '点了拉伸：档位自动回到「热身」，那一行叫「场景」: ' + values(seven));
   seven.tapRow(tap(4));                                                // 排课
   console.assert(seven.data.name === '拉伸15分钟' && seven.data.pos === '1 / 3' && names(seven) === '开始跟练,加入自拟方案,先不练' && seven.data.info.map((r) => r.text).join() === '踝关节环绕,…还有 4 段', '拉伸排出来：热身 4 个动作 5 段（弓步压腿左右各一段）；详情块先给一行: ' + seven.data.info.map((r) => r.text).join());
+  console.assert(seven.data.showOverview && drawn(seven).length === 4 && seven.menu.level().plan.blocks.length === 5 && drawn(seven).map((c) => c.name).join() !== drawn(quick).map((c) => c.name).join(), '拉伸单侧合成 4 张卡且保留原 5 段，内容跟着排出的方案走');
   console.assert(global.wx.navigated.length === 2, '点了「排课」只是出方案，还没去跟练页');
+
+  // ---- 长课 60 分钟全身入门有器械：16 个动作 4×4 全在首屏，点明细仍能展开、返回回图览 ----
+  const longPage = await open();
+  longPage.tapRow(tap(0)); longPage.tapNext(); longPage.tapNext(); longPage.tapRow(tap(11)); // 时长 → 60 分钟
+  longPage.tapRow(tap(3)); longPage.tapRow(tap(1));                                          // 器械 → 有
+  longPage.tapRow(tap(4));                                                                   // 排课
+  console.assert(longPage.data.showOverview && longPage.data.moveRows.map((r) => r.cards.length).join() === '4,4,4,4', '60 分钟长课首屏显示 4×4 动作示意图');
+  console.assert(drawn(longPage).length === 16 && drawn(longPage).every((c) => c.src.startsWith('/assets/moves/')), '16 个动作全有独立动作示意图');
+  console.assert(longPage.data.overviewRows[0].bg === '#40FF5E' && longPage.data.overviewRows[1].bg === '#0D2110', '底部操作栏仅选中项高亮，未选中普通项用规范暗底');
+  longPage.tapMore();
+  console.assert(longPage.data.showOverview === false && longPage.data.context === '动作明细', '打开明细切回明细页');
+  longPage.tapRow(tap(0));
+  console.assert(longPage.data.showOverview === true && drawn(longPage).length === 16, '关闭明细回到 4×4 图览');
+
+  // ---- 5 分钟极短课（1–2 个动作）也能打开「明细」查看每段参数 ----
+  const tiny = await open();
+  tiny.tapRow(tap(0)); tiny.tapRow(tap(0)); tiny.tapRow(tap(4));
+  console.assert(tiny.data.showOverview === true && tiny.data.hasMore === true, '1–2 段短课在图览下也保留「明细」入口');
 
   // ---- 偏好记忆：打开时的默认值从记忆里来；手选的难度、器械记回去；跳过的动作被换掉 ----
   // 练过三次胸（20、20、15 分钟的方案），每次都是第一组就跳过，一组都没做满

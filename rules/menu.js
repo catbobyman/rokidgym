@@ -46,13 +46,13 @@ export function createMenu(levelOf, onPick) {
   const draw = () => {
     if (m.infoPage === null) {
       const current = level(), view = summary(current), moreHot = m.zone === 'more', voiceModeHot = m.zone === 'voice';
-      return { ...view, moreHot, hasVoiceMode: !!current.voiceMode, voiceModeHot,
+      return { ...view, inInfo: false, moreHot, hasVoiceMode: !!current.voiceMode, voiceModeHot,
         hint: moreHot ? '单击查看动作明细' : voiceModeHot ? '单击切换语音模式' : view.hint };
     }
     const current = level();
     const view = screenView({ ...current, context: '动作明细', expandInfo: false, infoPage: m.infoPage,
       rows: [{ id: 'close-info', name: '返回方案', icon: 'arrow-left' }] }, 0, true);
-    return { ...view, hasVoiceMode: !!current.voiceMode, voiceModeHot: false, hint: view.prev || view.next ? '前后滑翻页 · 双击返回' : '双击返回' };
+    return { ...view, inInfo: true, hasVoiceMode: !!current.voiceMode, voiceModeHot: false, hint: view.prev || view.next ? '前后滑翻页 · 双击返回' : '双击返回' };
   };
   const more = () => { if (m.infoPage === null && summary().hasMore) m.infoPage = 0; };
   const infoStep = (d) => { if (draw()[d > 0 ? 'next' : 'prev']) m.infoPage += d; };
@@ -219,7 +219,7 @@ export function screenView(level, sel, showHint, anchor = sel) {
     rows: shown,
     tabs, hasTabs: tabs.length > 0,
     info: info.map((r, i) => ({ i, text: r.name, meta: r.value || '', more: !!r.more })), hasInfo: info.length > 0,
-    hasMore: overflow && !!level.expandInfo,
+    hasMore: !!level.expandInfo && all.length > 0 && (overflow || level.expandInfo === 'always'),
     showHint: !!showHint, hint: level.hint || '前后滑选中 · 单击确认',
     blockGap: gap,
     gapT: third + (more > 0 ? 1 : 0), gapB: third + (more > 1 ? 1 : 0), gapF: third,

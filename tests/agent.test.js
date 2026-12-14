@@ -326,11 +326,29 @@ async function testVoiceMode() {
   console.assert(nav.pop() === '/pages/plan/index' && app.globalData.draft.part === '腿', '出过错以后下一句照常办');
 
   // ---- 排课页：已经在工作台上，新排的直接换上来，不跳页 ----
+  const drawn = (p) => (p.data.moveRows || []).flatMap((r) => r.cards);
   const plan = await open('plan');
   console.assert(plan.draft === app.globalData.draft && plan.draft.part === '腿' && plan.data.rows.length > 0, '排课页打开，手上就是刚排的腿');
+  const legMoves = [...new Set(plan.draft.blocks.map((b) => b.slug))];
+  console.assert(plan.data.showOverview === true && drawn(plan).map((c) => c.id).join() === legMoves.join() && drawn(plan).every((c) => c.src.startsWith('/assets/moves/')), '语音排课进排课页先显示刚排出的腿方案动作图览');
   await say(plan, '换成十分钟拉伸', { name: 'plan_make', args: { minutes: 10, part: '拉伸' } });
   console.assert(nav.length === 0, '在排课页上重排：不跳页');
   console.assert(plan.draft === app.globalData.draft && plan.draft.part === '拉伸', '页面手上换成了新排的那份: ' + plan.draft.part);
+  const stretchMoves = [...new Set(plan.draft.blocks.map((b) => b.slug))];
+  console.assert(plan.data.showOverview === true && drawn(plan).map((c) => c.id).join() === stretchMoves.join() && drawn(plan).map((c) => c.id).join() !== legMoves.join(), '重排后图览立即换成新排出的拉伸动作');
+  // 从图览切回「编辑方案」：保留同一份草稿和所有段，退出图览
+  const draftRef = plan.draft, blockCount = plan.draft.blocks.length;
+  plan.onKeyUp({ code: 'ArrowUp', preventDefault() {} });
+  console.assert(plan.data.overviewRows[1].text === '编辑方案' && plan.data.overviewRows[1].border === '#40FF5E', '图览向前滑选中编辑方案');
+  plan.onKeyUp({ code: 'Enter', preventDefault() {} });
+  console.assert(plan.data.showOverview === false && plan.draft === draftRef && plan.draft.blocks.length === blockCount, '点编辑方案切回同一份草稿编辑，不丢段');
+  // 再次语音重排回到图览，默认选中「开始跟练」单击开练
+  await say(plan, '再来十分钟拉伸', { name: 'plan_make', args: { minutes: 10, part: '拉伸' } });
+  console.assert(plan.data.showOverview === true && plan.data.overviewRows[0].text === '开始跟练', '再次语音排课重新显示图览，默认选中开始跟练');
+  plan.onKeyUp({ code: 'Enter', preventDefault() {} });
+  console.assert(nav.pop() === '/pages/train/index' && app.globalData.plan.part === '拉伸', '图览直接单击开始跟练去跟练页');
+  plan.onShow();
+  console.assert(plan.data.showOverview === true, '从跟练页返回不丢当前图览状态');
 
   // 说开始：开练手上这一套，和点「开练」一样
   await say(plan, '开始', { name: 'plan_start', args: {} });
@@ -339,9 +357,14 @@ async function testVoiceMode() {
   console.assert(nav.pop() === '/pages/train/index', '说开始：去跟练页');
   console.assert(app.globalData.plan && app.globalData.plan.part === '拉伸' && app.globalData.plan.blocks.length === plan.draft.blocks.length, '练的就是工作台上那一套');
   console.assert(spoken.length === 0, '开练不回话');
+  // 手动打开已存方案或空工作台：直接进编辑页，不弹图览
+  app.globalData.draft = { id: 'manual-1', name: '方案一', blocks: [{ slug: 'push-up', sets: 2, workSec: 30, restSec: 15 }] };
+  const manual = await open('plan');
+  console.assert(manual.data.showOverview === false, '手动编辑已存方案直接进编辑页，不走语音总览');
   // 工作台是空的：不开练，说为什么
   app.globalData.plan = null; app.globalData.draft = null;
   const blank = await open('plan');
+  console.assert(blank.data.showOverview === false, '空工作台不显示图览');
   await say(blank, '开始', { name: 'plan_start', args: {} });
   console.assert(nav.length === 0 && app.globalData.plan === null && spoken.join() === '方案里还没有动作。', '空的工作台说开始：不开练: ' + spoken);
   await say(blank, '练腿', { name: 'plan_make', args: { part: '腿' } });

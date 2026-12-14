@@ -73,7 +73,7 @@ function turn(where, apply, begin, listening, onDone) {
       for (const e of res.effects) {
         if (active !== cancel) return;
         if (e.type === 'saveMemory') saveMemory(e.memory);
-        else if (e.type === 'setDraft') setCurrentDraft(e.draft);
+        else if (e.type === 'setDraft') setCurrentDraft(e.draft, !!e.overview);
         else {
           const outcome = apply(e);
           if (outcome === false) { done(SAY.cannot); return; }

@@ -5,9 +5,10 @@ const g = () => getApp().globalData;
 export function currentPlan() { return g().plan || null; }
 export function setCurrentPlan(plan) { g().plan = plan; }
 
-// 排到一半的草稿
+// 排到一半的草稿；overview 标记刚通过语音排出的方案，进排课页先展示姿势图览（取一次就清掉）
 export function currentDraft() { return g().draft || null; }
-export function setCurrentDraft(draft) { g().draft = draft; }
+export function setCurrentDraft(draft, overview = false) { g().draft = draft; g().draftOverview = !!overview; }
+export function takeDraftOverview() { const on = !!g().draftOverview; g().draftOverview = false; return on; }
 
 // 首页下次显示时直接走到哪一层（AI 排课的结果加入自拟方案以后，回首页直接打开自拟方案那一层）。取一次就清掉
 export function setOpenPath(path) { g().openPath = path; }

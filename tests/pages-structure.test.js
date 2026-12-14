@@ -138,4 +138,16 @@ for (const rel of [...jsFiles('rules'), ...jsFiles('data')]) {
 for (const rel of jsFiles('platform')) {
   for (const spec of badImports(read(rel), BAD.pages)) check(false, `${rel}: 平台接口导入了页面「${spec}」`);
 }
+
+// ---- 动作示意图：带动画的动作都要有裁好的静态图 assets/moves/<sprite>.png ----
+const { MOVES } = require('../data/moves.js');
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+const missingFigures = [];
+for (const [slug, m] of Object.entries(MOVES)) {
+  if (!m.hasSprite) continue;
+  const fig = path.join(root, 'assets', 'moves', `${m.sprite}.png`);
+  if (!fs.existsSync(fig) || !fs.readFileSync(fig).subarray(0, 8).equals(PNG_SIG)) missingFigures.push(`${slug}:${m.sprite}`);
+}
+check(missingFigures.length === 0, `缺少动作示意图（运行 node tools/gen_move_figures.js 生成）: ${missingFigures.slice(0, 5).join(', ')} (共 ${missingFigures.length} 个)`);
+
 console.done(`pages-structure.test.js: ${n} checks`);

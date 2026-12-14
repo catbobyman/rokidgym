@@ -9,6 +9,7 @@ import { loadMemory, saveMemory, loadRecords, loadPlans, savePlans } from '../..
 import { setCurrentPlan, setOpenPath } from '../../platform/appstate.js';
 import { menuAction } from '../../rules/menu.js';
 import { createAiMenu } from '../../rules/ai-plan.js';
+import { planOverview, overviewActions, overviewActionStyle, overviewButtonWidth } from '../../rules/plan-overview.js';
 import { defaults, likesOf, notePick } from '../../rules/memory.js';
 import { manualDraft, persist } from '../../rules/plan-edit.js';
 import { wakeOn, showVoicePage, hideVoicePage, exitAgent, voiceBack } from '../../platform/voice-page.js';
@@ -28,7 +29,8 @@ const PAGES = { train: '/pages/train/index', plan: '/pages/plan/index' };
 // 手机：点行进入。列表比一屏长时右上角有「‹ ›」，点一下翻一屏。不判断设备。
 // 每一层显示什么、怎么排，在 rules/ai-plan.js 和 rules/planner.js；打开时的默认条件和好感度从偏好记忆和训练记录里来。
 export default {
-  data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '' },
+  data: { voiceListening: false, tag: '', name: '', nameSize: 23, nameH: 27, context: '', hasContext: false, pos: '', rows: [], gapT: 0, gapB: 0, gapF: 0, prev: false, next: false, hint: '',
+    showOverview: false, overviewCls: 'root overview-root hidden', listCls: 'root', overviewName: '', overviewSummary: '', moveRows: [], moveCards: [], overviewRows: [], moreStyle: { w: 107, bg: '#0D2110', border: '#244B2A', color: '#8FC397' } },
 
   onLoad() {
     const mem = loadMemory(), records = loadRecords();
@@ -55,7 +57,15 @@ export default {
   refresh() {
     const menu = this.menu;
     if (menu.zone() === 'rows') menu.select(menu.sel());            // 不抢走明细展开入口上的焦点
-    this.setData(menu.draw());
+    const view = menu.draw();
+    const plan = menu.level().plan;
+    const moreCount = view.hasMore ? 1 : 0;
+    const show = !!(plan && !view.inInfo);
+    const overview = show
+      ? { ...planOverview(plan), overviewCls: 'root overview-root', listCls: 'root hidden', overviewRows: overviewActions(view.rows, moreCount),
+        moreStyle: overviewActionStyle(false, !!view.moreHot, overviewButtonWidth(view.rows.length + moreCount)) }
+      : { showOverview: false, overviewCls: 'root overview-root hidden', listCls: 'root', moveRows: [], moveCards: [], overviewRows: [] };
+    this.setData({ ...view, ...overview });
   },
 
   // 被叫醒：听一句话，交给对话那条路（platform/agent.js）。排出来的方案放上工作台，去排课页看和改
@@ -105,7 +115,38 @@ export default {
 </script>
 
 <page>
-  <view class="root">
+  <view class="{{overviewCls}}">
+    <view class="bar">
+      <view class="voice-chip" ink:if="{{voiceModeHint}}">
+        <text class="voice-chip-ic">{{voiceIcon}}</text>
+        <text class="voice-chip-tx">{{voiceModeHint}}</text>
+      </view>
+      <text class="tag" ink:else>{{tag}}</text>
+      <text class="pos">{{pos}}</text>
+    </view>
+    <view class="overview">
+      <view class="heading">
+        <text class="ov-title">{{overviewName}}</text>
+        <text class="ov-summary">{{overviewSummary}}</text>
+      </view>
+      <view class="board">
+        <view ink:for="{{moveCards}}" ink:key="id" class="move-card" style="left: {{item.x}}px; top: {{item.y}}px; width: {{item.width}}px; height: {{item.height}}px">
+          <text class="move-num">{{item.num}}</text>
+          <image class="move-fig" ink:if="{{item.src}}" src="{{item.src}}" mode="aspectFit" style="width: {{item.figureW}}px; height: {{item.figureH}}px"></image>
+          <text class="move-name" style="font-size: {{item.font}}px">{{item.name}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="overview-actions">
+      <view ink:for="{{overviewRows}}" ink:key="id" class="overview-action" style="width: {{item.w}}px; background-color: {{item.bg}}; border-color: {{item.border}}" data-i="{{item.i}}" bindtap="tapRow">
+        <text class="overview-label" style="color: {{item.color}}">{{item.text}}</text>
+      </view>
+      <view class="overview-action" ink:if="{{hasMore}}" style="width: {{moreStyle.w}}px; background-color: {{moreStyle.bg}}; border-color: {{moreStyle.border}}" bindtap="tapMore">
+        <text class="overview-label" style="color: {{moreStyle.color}}">明细</text>
+      </view>
+    </view>
+  </view>
+  <view class="{{listCls}}">
     <view class="bar">
       <view class="voice-chip" ink:if="{{voiceModeHint}}">
         <text class="voice-chip-ic">{{voiceIcon}}</text>
@@ -219,4 +260,18 @@ export default {
 .fact-m { text-align: right; }
 .fact-line { display: block; width: 100%; height: 1px; background-color: #25412A; }
 .foot { display: block; width: 100%; height: 20px; font-size: 12px; line-height: 20px; color: #72A47A; flex-shrink: 0; }
+.overview-root { padding: 8px 19px; }
+.overview { display: flex; flex-direction: column; align-items: stretch; width: 442px; height: 280px; flex-shrink: 0; }
+.heading { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 442px; height: 36px; flex-shrink: 0; }
+.ov-title { display: block; font-size: 21px; line-height: 26px; font-weight: bold; color: #40FF5E; }
+.ov-summary { display: block; font-size: 11px; line-height: 16px; color: #8FC397; }
+.board { position: relative; display: block; width: 442px; height: 244px; flex-shrink: 0; }
+.move-card { box-sizing: border-box; position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; background-color: #0D2110; border: 1px solid #244B2A; flex-shrink: 0; }
+.move-fig { display: block; flex-shrink: 0; }
+.move-num { display: block; position: absolute; left: 4px; top: 2px; font-family: 'Rokidgym Mono', sans-serif; font-size: 9px; line-height: 12px; color: #8FC397; }
+.move-name { display: block; height: 17px; line-height: 17px; font-weight: bold; color: #40FF5E; white-space: nowrap; }
+.overview-actions { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 442px; height: 30px; flex-shrink: 0; }
+.overview-action { box-sizing: border-box; display: flex; flex-direction: row; align-items: center; justify-content: center; height: 28px; border: 1px solid #244B2A; border-radius: 4px; flex-shrink: 0; }
+.overview-label { display: block; font-size: 12px; line-height: 20px; font-weight: bold; color: #8FC397; white-space: nowrap; }
+.root.hidden { display: none; }
 </style>
