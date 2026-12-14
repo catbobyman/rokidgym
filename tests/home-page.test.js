@@ -48,6 +48,10 @@ global.getApp = () => app;
   console.assert(page.data.pos === '2 / 3' && sel(page) === 'HIIT 间歇' && page.data.rows.filter((r) => r.sel).length === 1, '向前滑选中第二行');
   page.onKeyUp(key('Enter'));
   console.assert(page.data.name === 'HIIT 间歇' && page.data.tag === '跟练 / 确认方案' && page.data.context === '6 个动作 · 18 组 · 17:40' && page.data.hint === '需准备：器械' && names(page) === '开始这套训练,返回换方案' && page.data.pos === '1 / 2' && page.data.info.map((r) => r.text).join() === '波比跳,跳箱,…还有 16 段' && page.data.hasInfo === true && page.data.showHint === true, '进确认方案：开始在最上面，返回换方案在它下面，每个动作在详情块里（放不下 5 个，先给两个，其余并成一行）: ' + page.data.info.map((r) => r.text).join());
+  // 系统方案的确认页用动作图览：整套方案的动作示意图同屏看全，排到什么显示什么
+  const cards = (p) => (p.data.moveCards || []).map((c) => c.name).join();
+  console.assert(page.data.showOverview === true && cards(page) === '波比跳,跳箱,深蹲跳,原地高抬腿,战绳,跳绳' && page.data.moveRows.map((r) => r.cards.length).join() === '3,3' && page.data.moveCards.every((c) => c.src.startsWith('/assets/moves/')), '系统方案确认页：6 个动作的示意图 3×2 同屏: ' + cards(page));
+  console.assert(page.data.overviewCls === 'root overview-root' && page.data.listCls === 'root hidden' && page.data.overviewRows.map((r) => r.text).join() === '开始这套训练,返回换方案' && page.data.hasMore === true && page.data.overviewRows.every((r) => r.w === 144) && page.data.moreStyle.w === 144, '确认页图览下面是定宽 144px 的 开始这套训练 / 返回换方案 / 明细');
   console.assert(page.data.rows[0].hasBand === true && page.data.rows[0].bandColor === '#40FF5E' && page.data.rows[0].color === '#002008' && page.data.rows[0].icon === '\uE3D0' && page.data.rows[1].icon === '\uE058', '确认方案：选中的开始是亮绿底深字，返回换方案是左箭头');
   console.assert(page.data.rows[0].main === true && page.data.rows[0].sel === true && page.data.rows[1].body === true, '一进来选中就在「开始这套训练」上');
   page.onKeyUp(key('Enter'));
@@ -150,6 +154,7 @@ global.getApp = () => app;
   page.tapRow(tap(0));
   page.tapRow(tap(0));
   console.assert(page.data.name === '周日胸肩' && page.data.tag === '自拟方案' && names(page) === '开始跟练,编辑方案' && page.data.info.map((r) => r.text).join() === '俯卧撑' && page.data.pos === '1 / 2', '打开一套: ' + names(page));
+  console.assert(page.data.showOverview === true && cards(page) === '俯卧撑' && page.data.moveCards[0].width === 442, '自拟方案详情页也用动作图览（单动作占满一行）');
   page.tapRow(tap(1));
   console.assert(global.wx.navigated[2] === '/pages/plan/index' && app.globalData.draft.id === 'm1' && app.globalData.draft.name === '周日胸肩', '点编辑方案 → 带着这套去排课页');
   page.onShow();
@@ -169,6 +174,7 @@ global.getApp = () => app;
   console.assert(other.data.name === '自拟方案' && other.data.tag === '跟练 / 选方案' && names(other) === '周日胸肩' && metas(other) === '1 个动作 · 2 组 · 01:15', '开始跟练 → 自拟方案：每套一行: ' + metas(other));
   other.tapRow(tap(0));
   console.assert(other.data.tag === '跟练 / 确认方案' && names(other) === '开始这套训练,返回换方案' && other.data.info.map((r) => r.text).join() === '俯卧撑', '选一套 → 确认方案；动作在下面的详情块里');
+  console.assert(other.data.showOverview === true && cards(other) === '俯卧撑', '自拟方案确认页同样是动作图览');
   other.onKeyUp(key('ArrowDown'));                                    // 第一行向后滑，绕到「返回换方案」
   console.assert(sel(other) === '返回换方案' && other.data.pos === '2 / 2', '确认方案只有两个选项，滑不到动作上');
   const hist = await open();
