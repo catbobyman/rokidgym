@@ -10,4 +10,9 @@ function restProgress(total, elapsed) {
   return Math.min(1, Math.max(0, elapsed / total));
 }
 
-module.exports = { restRemaining, restProgress };
+// 把剩余秒数写成「分:秒」，秒数固定两位，例如 65 写成 1:05。
+function restLabel(seconds) {
+  return Math.floor(seconds / 60) + ':' + (seconds % 60);
+}
+
+module.exports = { restRemaining, restProgress, restLabel };
