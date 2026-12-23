@@ -1,0 +1,3 @@
+# 改审查流程或编码规范要仓库所有者批准，免得 PR 自己放宽门槛。
+/.github/ @catbobyman
+/CODING_STANDARDS.md @catbobyman
