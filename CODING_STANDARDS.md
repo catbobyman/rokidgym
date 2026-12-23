@@ -66,3 +66,4 @@
 - `npm test` 全过，退出码为 0。
 - `tests/pages-structure.test.js` 覆盖的结构规则不要绕过：要改规则就改检查本身，不要删检查。
 - UI 改动只在 AIUI Studio 模拟器里验收。浏览器能渲染不代表 AIUI 能渲染。
+
