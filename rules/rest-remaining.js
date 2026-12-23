@@ -12,7 +12,7 @@ function restProgress(total, elapsed) {
 
 // 把剩余秒数写成「分:秒」，秒数固定两位，例如 65 写成 1:05。
 function restLabel(seconds) {
-  return Math.floor(seconds / 60) + ':' + (seconds % 60);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 
 module.exports = { restRemaining, restProgress, restLabel };
